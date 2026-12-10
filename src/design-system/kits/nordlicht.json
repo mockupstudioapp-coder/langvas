@@ -10,15 +10,48 @@
     "mist": "#E9EDFF"
   },
   "pairings": [
-    { "background": "primary", "foreground": ["white", "accent"] },
-    { "background": "navy", "foreground": ["white", "accent"] },
-    { "background": "accent", "foreground": ["navy"] }
+    {
+      "background": "primary",
+      "foreground": [
+        "white",
+        "accent"
+      ]
+    },
+    {
+      "background": "navy",
+      "foreground": [
+        "white",
+        "accent"
+      ]
+    },
+    {
+      "background": "accent",
+      "foreground": [
+        "navy"
+      ]
+    }
   ],
   "fonts": {
-    "display": { "family": "Inter Display", "weights": [800, 900] },
-    "body": { "family": "Inter", "weights": [400, 500, 600, 700] }
+    "display": {
+      "family": "Inter Display",
+      "weights": [
+        800,
+        900
+      ]
+    },
+    "body": {
+      "family": "Inter",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ]
+    }
   },
-  "logo": { "wordmark": "NORDLICHT" },
+  "logo": {
+    "wordmark": "NORDLICHT"
+  },
   "voice": [
     "Du-Ansprache, freundlich und direkt",
     "Kurze Headlines, maximal zwei Wörter",
@@ -26,34 +59,144 @@
   ],
   "assets": {
     "logos": [
-      { "id": "logo-primary", "name": "Wortmarke mit Stern", "variant": "primary", "minWidthMm": 25, "description": "Stern + NORDLICHT in Inter Display Black" },
-      { "id": "logo-icon", "name": "Stern", "variant": "icon", "description": "Vierzackiger Stern allein, für kleine Flächen" }
+      {
+        "id": "logo-primary",
+        "name": "Wortmarke mit Stern",
+        "variant": "primary",
+        "minWidthMm": 25,
+        "description": "Stern + NORDLICHT in Inter Display Black"
+      },
+      {
+        "id": "logo-icon",
+        "name": "Stern",
+        "variant": "icon",
+        "description": "Vierzackiger Stern allein, für kleine Flächen"
+      }
     ],
     "photos": [
-      { "id": "ph-team-terrasse", "name": "Team auf der Dachterrasse", "subject": "Team, draußen, Sommer", "mood": "locker", "approval": "approved" },
-      { "id": "ph-innenhof-winter", "name": "Innenhof Haus B im Winter", "subject": "Innenhof mit Lichterketten", "mood": "gemütlich", "approval": "approved" },
-      { "id": "ph-kantine", "name": "Kantine am Mittag", "subject": "Kantine, Menschen", "mood": "lebendig", "approval": "approved" },
-      { "id": "ph-townhall", "name": "Townhall Bühne", "subject": "Bühne, Publikum", "mood": "konzentriert", "approval": "approved" },
-      { "id": "ph-glühwein", "name": "Tassen am Stand", "subject": "Glühweintassen mit Logo", "mood": "gemütlich", "approval": "pending", "description": "Freigabe Marketing steht aus" },
-      { "id": "ph-workshop", "name": "Workshop Whiteboard", "subject": "Hände, Post-its", "mood": "fokussiert", "approval": "approved" }
+      {
+        "id": "ph-team-terrasse",
+        "name": "Team auf der Dachterrasse",
+        "subject": "Team, draußen, Sommer",
+        "mood": "locker",
+        "approval": "approved"
+      },
+      {
+        "id": "ph-innenhof-winter",
+        "name": "Innenhof Haus B im Winter",
+        "subject": "Innenhof mit Lichterketten",
+        "mood": "gemütlich",
+        "approval": "approved"
+      },
+      {
+        "id": "ph-kantine",
+        "name": "Kantine am Mittag",
+        "subject": "Kantine, Menschen",
+        "mood": "lebendig",
+        "approval": "approved"
+      },
+      {
+        "id": "ph-townhall",
+        "name": "Townhall Bühne",
+        "subject": "Bühne, Publikum",
+        "mood": "konzentriert",
+        "approval": "approved"
+      },
+      {
+        "id": "ph-glühwein",
+        "name": "Tassen am Stand",
+        "subject": "Glühweintassen mit Logo",
+        "mood": "gemütlich",
+        "approval": "pending",
+        "description": "Freigabe Marketing steht aus"
+      },
+      {
+        "id": "ph-workshop",
+        "name": "Workshop Whiteboard",
+        "subject": "Hände, Post-its",
+        "mood": "fokussiert",
+        "approval": "approved"
+      }
     ],
     "mascots": [
       {
         "id": "lumi",
         "name": "Lumi",
         "description": "Polarfuchs, weiß mit Lime-Schal, flacher Illustrationsstil, runde Formen",
-        "personality": ["neugierig", "hilfsbereit", "nie albern"],
+        "personality": [
+          "neugierig",
+          "hilfsbereit",
+          "nie albern"
+        ],
         "rules": [
           "Höchstens ein Lumi pro Seite",
           "Lumi nie über Fakten (Datum, Ort, Anmeldung) legen",
           "Keine traurige Pose bei Einladungen"
         ],
         "poses": [
-          { "id": "lumi-winkt", "name": "winkt", "pose": "steht, winkt mit rechter Pfote", "emotion": "freudig", "useFor": ["Einladungen", "Begrüßung"], "approval": "approved" },
-          { "id": "lumi-tasse", "name": "mit dampfender Tasse", "pose": "sitzt, hält Tasse mit beiden Pfoten", "emotion": "gemütlich", "useFor": ["Winter", "Weihnachtsmarkt", "Pausen"], "approval": "approved" },
-          { "id": "lumi-geschenk", "name": "mit Geschenk", "pose": "hält Päckchen hoch", "emotion": "feiernd", "useFor": ["Weihnachten", "Wichteln", "Jubiläen"], "approval": "approved" },
-          { "id": "lumi-denkt", "name": "denkt nach", "pose": "Pfote am Kinn", "emotion": "nachdenklich", "useFor": ["Umfragen", "Hinweise"], "approval": "approved" },
-          { "id": "lumi-klemmbrett", "name": "mit Klemmbrett", "pose": "steht, Klemmbrett unterm Arm", "emotion": "neutral", "useFor": ["Anmeldung", "Organisatorisches"], "approval": "pending", "description": "Neue Pose, Freigabe steht aus" }
+          {
+            "id": "lumi-winkt",
+            "name": "winkt",
+            "pose": "steht, winkt mit rechter Pfote",
+            "emotion": "freudig",
+            "useFor": [
+              "Einladungen",
+              "Begrüßung"
+            ],
+            "approval": "approved",
+            "src": "https://v3b.fal.media/files/b/0ab5e90a/f6i5kquvG8J968GRl6EPe_91MAZr48.png"
+          },
+          {
+            "id": "lumi-tasse",
+            "name": "mit dampfender Tasse",
+            "pose": "sitzt, hält Tasse mit beiden Pfoten",
+            "emotion": "gemütlich",
+            "useFor": [
+              "Winter",
+              "Weihnachtsmarkt",
+              "Pausen"
+            ],
+            "approval": "approved",
+            "src": "https://v3b.fal.media/files/b/0ab5e90a/xOOO4vla12JhaqavzZTXK_wfCCfjbg.png"
+          },
+          {
+            "id": "lumi-geschenk",
+            "name": "mit Geschenk",
+            "pose": "hält Päckchen hoch",
+            "emotion": "feiernd",
+            "useFor": [
+              "Weihnachten",
+              "Wichteln",
+              "Jubiläen"
+            ],
+            "approval": "approved",
+            "src": "https://v3b.fal.media/files/b/0ab5e90a/ADe4WLso30CazyFNEc8t-_rlkzFheC.png"
+          },
+          {
+            "id": "lumi-denkt",
+            "name": "denkt nach",
+            "pose": "Pfote am Kinn",
+            "emotion": "nachdenklich",
+            "useFor": [
+              "Umfragen",
+              "Hinweise"
+            ],
+            "approval": "approved",
+            "src": "https://v3b.fal.media/files/b/0ab5e90b/m8ga9fc6S0qGKCxv3F_5Y_qp4SkN8x.png"
+          },
+          {
+            "id": "lumi-klemmbrett",
+            "name": "mit Klemmbrett",
+            "pose": "steht, Klemmbrett unterm Arm",
+            "emotion": "neutral",
+            "useFor": [
+              "Anmeldung",
+              "Organisatorisches"
+            ],
+            "approval": "pending",
+            "description": "Neue Pose, Freigabe steht aus",
+            "src": "https://v3b.fal.media/files/b/0ab5e90b/vTSTE_06ohj_rnlWw89Uo_0bOOdC66.png"
+          }
         ]
       }
     ],
@@ -63,8 +206,21 @@
         "name": "Nordlicht Thermobecher",
         "description": "Edelstahlbecher mit Stern-Gravur, Give-away",
         "variants": [
-          { "id": "becher-blau", "name": "Thermobecher Blau", "label": "Blau", "sku": "NL-TB-01", "approval": "approved" },
-          { "id": "becher-lime", "name": "Thermobecher Lime", "label": "Lime", "sku": "NL-TB-02", "approval": "pending", "description": "Farbmuster noch nicht abgenommen" }
+          {
+            "id": "becher-blau",
+            "name": "Thermobecher Blau",
+            "label": "Blau",
+            "sku": "NL-TB-01",
+            "approval": "approved"
+          },
+          {
+            "id": "becher-lime",
+            "name": "Thermobecher Lime",
+            "label": "Lime",
+            "sku": "NL-TB-02",
+            "approval": "pending",
+            "description": "Farbmuster noch nicht abgenommen"
+          }
         ]
       },
       {
@@ -72,12 +228,23 @@
         "name": "Nordlicht Strickmütze",
         "description": "Navy mit Lime-Bommel",
         "variants": [
-          { "id": "muetze-navy", "name": "Strickmütze Navy", "label": "Navy", "sku": "NL-MZ-01", "approval": "approved" }
+          {
+            "id": "muetze-navy",
+            "name": "Strickmütze Navy",
+            "label": "Navy",
+            "sku": "NL-MZ-01",
+            "approval": "approved"
+          }
         ]
       }
     ],
     "illustrations": [
-      { "id": "ill-schneestern", "name": "Schneestern-Muster", "style": "geometrisch, Linien in Weiß 30 %", "approval": "approved" }
+      {
+        "id": "ill-schneestern",
+        "name": "Schneestern-Muster",
+        "style": "geometrisch, Linien in Weiß 30 %",
+        "approval": "approved"
+      }
     ]
   },
   "examples": [
@@ -100,13 +267,66 @@
       "why": "Navy statt Blau als Fläche ist erlaubt für ernste oder winterliche Anlässe; Lime nur als Akzent, nie als Fläche hinter Fließtext."
     }
   ],
-  "skills": ["poster-a4", "story-9x16"],
+  "skills": [
+    "poster-a4",
+    "story-9x16"
+  ],
   "rules": [
-    { "id": "text-overflow", "description": "Text muss vollständig in seinen Rahmen passen.", "severity": "block", "scope": {} },
-    { "id": "safe-zone", "description": "Inhalte müssen innerhalb der Safe Zone liegen.", "severity": "hint", "scope": { "format": ["story-9x16"] } },
-    { "id": "contrast", "description": "Textkontrast mindestens 4.5:1 (große Schrift 3:1).", "severity": "block", "scope": {}, "params": { "ratio": 4.5, "largeRatio": 3, "largePt": 18 } },
-    { "id": "min-font-size", "description": "Im Druck keine Schrift unter 8 pt.", "severity": "hint", "scope": { "format": ["poster-a4"] }, "params": { "pt": 8 } },
-    { "id": "bleed", "description": "Flächen, die den Rand berühren, laufen 3 mm in den Beschnitt.", "severity": "hint", "scope": { "format": ["poster-a4"] } },
-    { "id": "approved-assets-only", "description": "Nur freigegebene Assets (Fotos, Maskottchen-Posen, Produktvarianten) verwenden.", "severity": "block", "scope": {} }
+    {
+      "id": "text-overflow",
+      "description": "Text muss vollständig in seinen Rahmen passen.",
+      "severity": "block",
+      "scope": {}
+    },
+    {
+      "id": "safe-zone",
+      "description": "Inhalte müssen innerhalb der Safe Zone liegen.",
+      "severity": "hint",
+      "scope": {
+        "format": [
+          "story-9x16"
+        ]
+      }
+    },
+    {
+      "id": "contrast",
+      "description": "Textkontrast mindestens 4.5:1 (große Schrift 3:1).",
+      "severity": "block",
+      "scope": {},
+      "params": {
+        "ratio": 4.5,
+        "largeRatio": 3,
+        "largePt": 18
+      }
+    },
+    {
+      "id": "min-font-size",
+      "description": "Im Druck keine Schrift unter 8 pt.",
+      "severity": "hint",
+      "scope": {
+        "format": [
+          "poster-a4"
+        ]
+      },
+      "params": {
+        "pt": 8
+      }
+    },
+    {
+      "id": "bleed",
+      "description": "Flächen, die den Rand berühren, laufen 3 mm in den Beschnitt.",
+      "severity": "hint",
+      "scope": {
+        "format": [
+          "poster-a4"
+        ]
+      }
+    },
+    {
+      "id": "approved-assets-only",
+      "description": "Nur freigegebene Assets (Fotos, Maskottchen-Posen, Produktvarianten) verwenden.",
+      "severity": "block",
+      "scope": {}
+    }
   ]
 }
