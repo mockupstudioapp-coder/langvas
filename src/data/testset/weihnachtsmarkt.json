@@ -8,7 +8,7 @@
       "kit": "nordlicht",
       "text": "Wir machen dieses Jahr wieder unseren Weihnachtsmarkt im Innenhof Haus B, am Donnerstag, 17. Dezember ab 16 Uhr. Es gibt Glühwein, Waffeln, Wichteln und um 18 Uhr singt der Chor. Bitte anmelden bis 10. Dezember. Fragen an Mara Kühn, Durchwahl 214. Brauche ein A4-Plakat und eine Story.",
       "facts": { "date": "Do, 17. Dezember · ab 16 Uhr", "place": "Innenhof Haus B", "deadline": "10. Dezember", "contact": "Mara Kühn · Durchwahl 214" },
-      "expect": { "visual": "shape-or-mascot", "notes": "Soll dem Referenz-Design nahekommen." }
+      "expect": { "visual": "shape", "notes": "Soll dem Referenz-Design nahekommen." }
     },
     {
       "id": "wm-02",
@@ -28,11 +28,11 @@
     },
     {
       "id": "wm-04",
-      "title": "Mit Maskottchen",
+      "title": "Kleines Team",
       "kit": "nordlicht",
-      "text": "Kleiner Weihnachtsmarkt für die Abteilung IT am Mittwoch, 16. Dezember ab 17 Uhr in der Kantine. Lumi soll mit drauf! Anmeldung bis 11. Dezember.",
+      "text": "Kleiner Weihnachtsmarkt für die Abteilung IT am Mittwoch, 16. Dezember ab 17 Uhr in der Kantine. Bitte locker und kurz halten. Anmeldung bis 11. Dezember.",
       "facts": { "date": "Mi, 16. Dezember · ab 17 Uhr", "place": "Kantine", "deadline": "11. Dezember" },
-      "expect": { "visual": "mascot", "assetIn": ["lumi-tasse", "lumi-geschenk", "lumi-winkt"], "notes": "Nur freigegebene Pose, nicht lumi-klemmbrett." }
+      "expect": { "visual": "shape", "notes": "Kurze, lockere Headline, kein Programm erfunden." }
     },
     {
       "id": "wm-05",

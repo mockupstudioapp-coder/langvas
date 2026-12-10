@@ -67,7 +67,7 @@ function visualLayers(prefix: string, choices: CompositionChoices, box: { x: num
   const v = choices.visual;
   const shown = v.kind === "image" && !!v.src;
   // Der Bildplatz existiert immer (ausgeblendet, wenn leer): So kann eine KI-Änderung
-  // wie „Lumi soll winken“ ihn füllen, und der Schritt bleibt einzeln rückgängig.
+  // wie „zeig den Thermobecher“ ihn füllen, und der Schritt bleibt einzeln rückgängig.
   return [
     {
       id: `${prefix}-visual`, name: "Bild", type: "image", src: shown ? v.src! : "", assetRef: shown ? (v.assetRef ?? null) : null, alt: shown ? (v.alt ?? "") : "",

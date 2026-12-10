@@ -536,7 +536,7 @@ function AssistantPanel({ context, kit, issues, design, selection, onAiEdit, onF
           className="lv-composer-field"
           rows={2}
           value={draft}
-          placeholder="Ändere etwas am Design, z. B. „Headline größer“ oder „Lumi soll winken“"
+          placeholder="Ändere etwas am Design, z. B. „Headline größer“ oder „Hintergrund in Blau“"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {

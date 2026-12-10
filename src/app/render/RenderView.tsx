@@ -36,7 +36,7 @@ export function RenderView() {
       const el = document.querySelector<HTMLElement>(".lv-page");
       return el && page ? measurePage(el, page, cssPxPerUnit(page), page.bleed) : {};
     };
-    // Bereit erst, wenn Schriften und Bilder (z. B. Lumi von FAL) geladen sind
+    // Bereit erst, wenn Schriften und Bilder (z. B. Produktfotos) geladen sind
     const images = Promise.all([...document.images].map((img) => (img.complete ? Promise.resolve() : img.decode().catch(() => undefined))));
     Promise.all([document.fonts.ready, images]).then(() => requestAnimationFrame(() => (window.__LANGVAS_READY__ = true)));
   }, [job]);

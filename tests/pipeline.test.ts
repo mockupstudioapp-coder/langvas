@@ -30,7 +30,6 @@ describe("Pipeline mit Test-Provider: Weihnachtsmarkt-Testset", () => {
       if (!("deadline" in b.facts)) expect(design.content.cta).toBeUndefined();
       // Nur freigegebene Assets
       const plan = job.steps.plan.output as Plan;
-      if (b.id === "wm-04") expect(plan.visual.assetId).toBe("lumi-tasse");
       if (b.id === "wm-07") expect(plan.visual.assetId).toBe("becher-blau");
       if (b.id === "wm-10") expect(plan.declinedWishes.length).toBeGreaterThan(0);
       if (b.id === "wm-06") expect((job.steps.route.output as Route).language).toBe("en");

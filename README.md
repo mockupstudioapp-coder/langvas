@@ -41,7 +41,7 @@ Testset: `src/data/testset/weihnachtsmarkt.json`, Rubrik: `src/design-system/jud
 | Teil | Datei | Aufgabe |
 | --- | --- | --- |
 | Design-JSON | `src/contract/design.ts` | Seiten, Ebenen, geteilte Inhalte (`content`), „Nur hier“-Overrides, Pins |
-| Brand Kit / Design System | `src/contract/brand-kit.ts`, `src/design-system/kits/` | Farben, Kombinationen, Schriften, Assets (Logos, Fotos, Maskottchen mit Posen/Emotionen, Produkte mit Varianten), alle mit Freigabestatus; Beispiele + „warum typisch“, Regeln mit Scope und Schwere |
+| Brand Kit / Design System | `src/contract/brand-kit.ts`, `src/design-system/kits/` | Farben, Kombinationen, Schriften, Assets (Logos, Fotos, Maskottchen mit Posen/Emotionen (Schema, im Nordlicht-Kit nicht genutzt), Produkte mit Varianten), alle mit Freigabestatus; Beispiele + „warum typisch“, Regeln mit Scope und Schwere |
 | Skills | `src/design-system/skills/` | Gestaltungswissen pro Format (Poster A4, Story): Slots + Layout |
 | Referenz-Design | `src/data/designs/weihnachtsmarkt.ts` | Briefing 01 über die Skills gebaut |
 | Änderungsprotokoll & Verlauf | `src/contract/changes.ts` | Jede Änderung als Vorher/Nachher pro Feld → jeder Schritt einzeln rückgängig, spätere Edits bleiben. Inhaltsschutz per Diff. |
@@ -61,7 +61,7 @@ Testset: `src/data/testset/weihnachtsmarkt.json`, Rubrik: `src/design-system/jud
 
 1. FAL-Key eintragen und das Testset mit echten Modellen laufen lassen (Judge vs. Jonny vergleichen)
 2. KI-Edits pro Ebene (diff-basiert, einzeln rückgängig)
-3. Maskottchen-Posen mit Nano Banana 3 erzeugen und freigeben
+3. Produktbilder (Thermobecher) erzeugen und freigeben
 4. Design System als MCP-Server (get_tokens, get_assets, check_design, get_skill)
 5. Persistenz (DB) statt localStorage
 

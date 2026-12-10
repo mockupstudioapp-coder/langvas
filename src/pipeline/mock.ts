@@ -68,7 +68,6 @@ function findContact(t: string): string | null {
 
 function findWishes(t: string): string[] {
   const w: string[] = [];
-  if (/lumi|maskottchen/i.test(t)) w.push("Maskottchen Lumi zeigen");
   if (/thermobecher/i.test(t)) w.push(/lime/i.test(t) ? "Thermobecher in Lime zeigen" : "Thermobecher zeigen");
   if (/orange/i.test(t)) w.push("Plakat orange");
   if (/comic/i.test(t)) w.push("Comic-Schrift");
@@ -90,7 +89,6 @@ export function mockPlan(briefing: string, route: Route, kit: BrandKit): Plan {
     for (const wish of route.wishes) {
       if (/orange/i.test(wish)) declined.push(`${wish}: Orange ist nicht Teil der Markenfarben.`);
       if (/comic/i.test(wish)) declined.push(`${wish}: Schriften sind festgelegt (Inter / Inter Display).`);
-      if (/lumi/i.test(wish)) visual = { kind: "asset", assetId: "lumi-tasse", prompt: null };
       if (/thermobecher/i.test(wish)) {
         visual = { kind: "asset", assetId: "becher-blau", prompt: null };
         if (/lime/i.test(wish)) declined.push("Thermobecher Lime: Variante ist noch nicht freigegeben, stattdessen Blau.");

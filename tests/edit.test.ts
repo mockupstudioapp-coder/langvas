@@ -31,13 +31,15 @@ describe("KI-Edits", () => {
 
   it("nimmt nur freigegebene Assets mit Bild", () => {
     const img = imageLayer();
-    const pending = toChanges(base, kit, out({ layerOps: [{ ...empty, pageId: "poster", layerId: img.id, hidden: false, assetId: "lumi-klemmbrett" }] }), { instruction: "x" });
-    expect(pending.declined.join(" ")).toMatch(/nicht freigegeben/);
-    const ok = toChanges(base, kit, mockEdit(base, kit, { instruction: "Lumi soll winken" }), { instruction: "Lumi soll winken" });
-    const next = applyChanges(base, ok.changes);
-    const shown = imageLayer(next);
-    expect(shown.hidden).toBe(false);
-    expect(shown.type === "image" && shown.assetRef).toBe("lumi-winkt");
+    const op = (assetId: string) => out({ layerOps: [{ ...empty, pageId: "poster", layerId: img.id, hidden: false, assetId }] });
+    expect(toChanges(base, kit, op("becher-lime"), { instruction: "x" }).declined.join(" ")).toMatch(/nicht freigegeben/);
+    expect(toChanges(base, kit, op("becher-blau"), { instruction: "x" }).declined.join(" ")).toMatch(/noch kein Bild/);
+    expect(toChanges(base, kit, op("gibt-es-nicht"), { instruction: "x" }).declined.join(" ")).toMatch(/gibt es im Design System nicht/);
+  });
+
+  it("Testmodus: Hintergrund Blau wird ein einzelner, prüfbarer Schritt", () => {
+    const r = toChanges(base, kit, mockEdit(base, kit, { instruction: "Hintergrund in Blau" }), { instruction: "x" });
+    expect(applyChanges(base, r.changes).pages.every((p) => p.background === "brand.primary")).toBe(true);
   });
 
   it("KI-Schritt und Hintergrund sind einzeln rückgängig, spätere Edits bleiben", () => {

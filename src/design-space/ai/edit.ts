@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { findAsset, type BrandKit } from "@/contract/brand-kit";
+import { findAsset, listAssets, type BrandKit } from "@/contract/brand-kit";
 import { contentChange, layerChange, type Change, type LayerPatch } from "@/contract/changes";
 import { textOf, type Design, type Layer, type Page } from "@/contract/design";
 import { kitSummary } from "@/pipeline/prompts";
@@ -211,16 +211,21 @@ export function mockEdit(design: Design, kit: BrandKit, req: EditRequest): EditO
     out.label = "Headline größer";
     out.summary = "Die Headline ist in allen Formaten etwas größer.";
   }
-  if (/lumi|maskottchen/.test(t)) {
-    const pose = kit.assets.mascots[0]?.poses.find((p) => p.approval === "approved" && p.src && (/wink/.test(t) ? p.id.includes("wink") : true));
+  if (/becher|thermobecher/.test(t)) {
+    const asset = listAssets(kit).find((a) => a.kind === "product-variant" && a.approval === "approved" && a.src);
     for (const p of design.pages) {
       const l = p.layers.find((x) => x.type === "image");
-      if (l && pose) out.layerOps.push({ ...empty, pageId: p.id, layerId: l.id, hidden: false, assetId: pose.id });
+      if (l && asset) out.layerOps.push({ ...empty, pageId: p.id, layerId: l.id, hidden: false, assetId: asset.id });
     }
-    out.label = pose ? `Lumi: ${pose.name}` : out.label;
-    out.summary = pose ? `Lumi (${pose.name}) ist jetzt auf jeder Seite.` : "Lumi hat noch kein freigegebenes Bild.";
+    out.label = asset ? asset.name : out.label;
+    out.summary = asset ? `${asset.name} ist jetzt auf jeder Seite.` : "Für den Thermobecher gibt es noch kein freigegebenes Bild.";
+  }
+  if (/blau|blue/.test(t)) {
+    for (const p of design.pages) out.pageBackground.push({ pageId: p.id, color: "brand.primary" });
+    out.label = "Hintergrund Blau";
+    out.summary = "Der Hintergrund ist jetzt Blau.";
   }
   if (/orange|comic/.test(t)) out.declined.push("Orange und Comic-Schrift sind nicht im Design System. Ich bleibe bei Navy, Blau und Lime.");
-  if (!out.layerOps.length && !out.declined.length) out.summary = "Testmodus ohne FAL-Key: versteht nur „größer“, „Lumi“ und Farbwünsche.";
+  if (!out.layerOps.length && !out.declined.length) out.summary = "Testmodus ohne FAL-Key: versteht nur „größer“, „blau“, „Thermobecher“ und Farbwünsche.";
   return out;
 }
