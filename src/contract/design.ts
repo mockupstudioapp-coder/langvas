@@ -67,6 +67,8 @@ export const LogoLayerSchema = LayerBase.extend({
 export const ImageLayerSchema = LayerBase.extend({
   type: z.literal("image"),
   src: z.string(),
+  /** Verweis auf ein Asset im Design System (Freigabe wird geprüft). */
+  assetRef: z.string().nullable().default(null),
   fit: z.enum(["cover", "contain"]).default("cover"),
   alt: z.string().default(""),
 });
@@ -146,3 +148,18 @@ export function isShared(design: Design, layer: TextLayer): boolean {
     for (const l of p.layers) if (l.type === "text" && l.contentRef === layer.contentRef && l.override === null) uses++;
   return uses > 1;
 }
+
+/** Messwerte des Renderers für eine Text-Ebene, in Seiteneinheiten. */
+export interface TextMeasure {
+  /** Benötigte Größe des Inhalts (scrollWidth/scrollHeight). */
+  contentW: number;
+  contentH: number;
+  /** Verfügbare Größe im Rahmen. */
+  boxW: number;
+  boxH: number;
+  /** Tatsächlich bedruckte Fläche der Zeichen, relativ zur Seite. */
+  ink: { x: number; y: number; w: number; h: number } | null;
+}
+
+export type Measurements = Record<string, Record<string, TextMeasure>>; // pageId -> layerId -> measure
+

@@ -1,16 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PageRenderer } from "@/components/PageRenderer";
-import { getBrandKit } from "@/data/brand-kits";
-import { resolveColor } from "@/lib/design/brand";
-import { cssPxPerUnit, DesignSchema, type Design } from "@/lib/design/schema";
+import { PageRenderer } from "@/design-space/renderer/PageRenderer";
+import { getBrandKit } from "@/design-system/kits";
+import { resolveColor } from "@/contract/brand-kit";
+import { measurePage } from "@/design-space/measure";
+import { cssPxPerUnit, DesignSchema, type Design } from "@/contract/design";
 
 declare global {
   interface Window {
     __LANGVAS__?: { design: unknown; pageId: string };
     __LANGVAS_READY__?: boolean;
     __LANGVAS_ERROR__?: string;
+    __LANGVAS_MEASURE__?: () => unknown;
   }
 }
 
@@ -29,6 +31,11 @@ export function RenderView() {
 
   useEffect(() => {
     if (!job) return;
+    const page = job.design.pages.find((p) => p.id === job.pageId);
+    window.__LANGVAS_MEASURE__ = () => {
+      const el = document.querySelector<HTMLElement>(".lv-page");
+      return el && page ? measurePage(el, page, cssPxPerUnit(page), page.bleed) : {};
+    };
     document.fonts.ready.then(() => requestAnimationFrame(() => (window.__LANGVAS_READY__ = true)));
   }, [job]);
 

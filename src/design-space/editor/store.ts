@@ -1,7 +1,7 @@
 "use client";
 
-import { applyChanges, newId, undoEntry, type Change, type HistoryEntry, type HistorySource } from "@/lib/design/ops";
-import type { Design } from "@/lib/design/schema";
+import { applyChanges, newId, undoEntry, type Change, type HistoryEntry, type HistorySource } from "@/contract/changes";
+import type { Design } from "@/contract/design";
 
 export interface Selection {
   pageId: string;

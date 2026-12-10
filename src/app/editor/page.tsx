@@ -1,7 +1,11 @@
-import { Editor } from "@/components/editor/Editor";
-import { getBrandKit } from "@/data/brand-kits";
-import { sommerfest } from "@/data/designs/sommerfest";
+import { Suspense } from "react";
+import { weihnachtsmarkt } from "@/data/designs/weihnachtsmarkt";
+import { EditorLoader } from "./EditorLoader";
 
 export default function EditorPage() {
-  return <Editor seed={sommerfest} kit={getBrandKit(sommerfest.brandKit)} />;
+  return (
+    <Suspense>
+      <EditorLoader fallback={weihnachtsmarkt} />
+    </Suspense>
+  );
 }

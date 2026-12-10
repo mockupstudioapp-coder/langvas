@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
-import { fontFamily, resolveColor, type BrandKit } from "@/lib/design/brand";
-import { textOf, type Design, type Layer, type Page, type TextLayer } from "@/lib/design/schema";
+import { fontFamily, resolveColor, type BrandKit } from "@/contract/brand-kit";
+import { textOf, type Design, type Layer, type Page, type TextLayer } from "@/contract/design";
 
 /**
  * Die eine Text- und Layout-Engine für Editor UND Export.

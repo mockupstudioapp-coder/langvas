@@ -1,21 +1,8 @@
-import { resolveColor, type BrandKit, type BrandRule } from "../design/brand";
-import { layerChange, type Change } from "../design/ops";
-import type { Design, Layer, Page, TextLayer } from "../design/schema";
+import { findAsset, resolveColor, type BrandKit, type BrandRule } from "@/contract/brand-kit";
+import { layerChange, type Change } from "@/contract/changes";
+import type { Design, Layer, Measurements, Page, TextLayer, TextMeasure } from "@/contract/design";
+export type { Measurements, TextMeasure } from "@/contract/design";
 import { contrastRatio, parseHex } from "./color";
-
-/** Messwerte des Renderers für eine Text-Ebene, in Seiteneinheiten. */
-export interface TextMeasure {
-  /** Benötigte Größe des Inhalts (scrollWidth/scrollHeight). */
-  contentW: number;
-  contentH: number;
-  /** Verfügbare Größe im Rahmen. */
-  boxW: number;
-  boxH: number;
-  /** Tatsächlich bedruckte Fläche der Zeichen, relativ zur Seite. */
-  ink: { x: number; y: number; w: number; h: number } | null;
-}
-
-export type Measurements = Record<string, Record<string, TextMeasure>>; // pageId -> layerId -> measure
 
 export interface LintFix {
   label: string;
@@ -190,6 +177,23 @@ function bleed(design: Design, page: Page, layer: Layer, rule: BrandRule): LintI
   };
 }
 
+function approvedAssets(design: Design, kit: BrandKit, page: Page, layer: Layer, rule: BrandRule): LintIssue | null {
+  if (layer.type !== "image" || !layer.assetRef) return null;
+  const asset = findAsset(kit, layer.assetRef);
+  const status = asset?.approval ?? "unbekannt";
+  if (status === "approved") return null;
+  return {
+    key: `${rule.id}:${page.id}:${layer.id}`,
+    ruleId: rule.id,
+    severity: rule.severity,
+    pageId: page.id,
+    layerId: layer.id,
+    title: `${layer.name}: Asset nicht freigegeben`,
+    detail: `${asset?.name ?? layer.assetRef} · Status ${status} · Regel „Nur freigegebene Assets“`,
+    fix: { label: "Ebene ausblenden", changes: [layerChange(design, page.id, layer.id, { hidden: true })] },
+  };
+}
+
 export function lintDesign(design: Design, kit: BrandKit, measurements: Measurements): LintIssue[] {
   const issues: LintIssue[] = [];
   for (const page of design.pages) {
@@ -214,6 +218,9 @@ export function lintDesign(design: Design, kit: BrandKit, measurements: Measurem
             break;
           case "bleed":
             issue = bleed(design, page, layer, rule);
+            break;
+          case "approved-assets-only":
+            issue = approvedAssets(design, kit, page, layer, rule);
             break;
         }
         if (issue && !(issue.ruleId === "safe-zone" && issues.some((i) => i.ruleId === "text-overflow" && i.layerId === layer.id && i.pageId === page.id)))

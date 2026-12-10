@@ -1,5 +1,4 @@
-import type { Page } from "../design/schema";
-import type { TextMeasure } from "./lint";
+import type { Page, TextMeasure } from "@/contract/design";
 
 /**
  * Misst alle Text-Ebenen einer gerenderten Seite. Läuft im Browser auf dem DOM des

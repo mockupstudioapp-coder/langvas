@@ -1,4 +1,4 @@
-import type { ContentField, Design, Layer, Page } from "./schema";
+import type { ContentField, Design, Layer, Page } from "@/contract/design";
 
 /**
  * Änderungen am Design laufen immer über `Change`s. Jede Bearbeitung (Hand, KI,

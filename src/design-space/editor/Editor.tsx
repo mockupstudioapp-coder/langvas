@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
-import { PageRenderer } from "@/components/PageRenderer";
-import type { BrandKit } from "@/lib/design/brand";
-import { applyChanges, applyTextSafe, ContentGuardError, contentChange, layerChange, newId, type Change, type HistoryEntry } from "@/lib/design/ops";
-import { DesignSchema, isShared, textOf, type Design, type Layer, type Page, type TextLayer } from "@/lib/design/schema";
-import { lintDesign, type LintIssue, type Measurements } from "@/lib/lint/lint";
-import { measurePage } from "@/lib/lint/measure";
+import { PageRenderer } from "@/design-space/renderer/PageRenderer";
+import type { BrandKit } from "@/contract/brand-kit";
+import { applyChanges, applyTextSafe, ContentGuardError, contentChange, layerChange, newId, type Change, type HistoryEntry } from "@/contract/changes";
+import { DesignSchema, isShared, textOf, type Design, type Layer, type Page, type TextLayer } from "@/contract/design";
+import { lintDesign, type LintIssue, type Measurements } from "@/design-system/lint/lint";
+import { measurePage } from "@/design-space/measure";
 import { Icon } from "./icons";
 import { initialState, reducer, type Selection } from "./store";
 
@@ -25,7 +25,13 @@ interface DragState {
   moved: boolean;
 }
 
-export function Editor({ seed, kit }: { seed: Design; kit: BrandKit }) {
+export interface EditorContext {
+  briefing: string;
+  rationale?: string;
+  declined?: string[];
+}
+
+export function Editor({ seed, kit, context }: { seed: Design; kit: BrandKit; context?: EditorContext }) {
   const [state, dispatch] = useReducer(reducer, seed, (d) => initialState(d));
   const [hydrated, setHydrated] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -229,7 +235,7 @@ export function Editor({ seed, kit }: { seed: Design; kit: BrandKit }) {
 
   return (
     <div className="lv-app">
-      <AssistantPanel issues={issues} design={state.design} onFix={applyFix} onDismiss={(k) => dispatch({ type: "dismiss", key: k })} onFocus={(i) => dispatch({ type: "select", selection: { pageId: i.pageId, layerId: i.layerId } })} />
+      <AssistantPanel context={context} kit={kit} issues={issues} design={state.design} onFix={applyFix} onDismiss={(k) => dispatch({ type: "dismiss", key: k })} onFocus={(i) => dispatch({ type: "select", selection: { pageId: i.pageId, layerId: i.layerId } })} />
 
       <div className="lv-main">
         <TopBar
@@ -443,7 +449,7 @@ function IssueCard({ issue, onFix, onDismiss, compact }: { issue: LintIssue; onF
   );
 }
 
-function AssistantPanel({ issues, design, onFix, onDismiss, onFocus }: { issues: LintIssue[]; design: Design; onFix: (i: LintIssue) => void; onDismiss: (k: string) => void; onFocus: (i: LintIssue) => void }) {
+function AssistantPanel({ context, kit, issues, design, onFix, onDismiss, onFocus }: { context?: EditorContext; kit: BrandKit; issues: LintIssue[]; design: Design; onFix: (i: LintIssue) => void; onDismiss: (k: string) => void; onFocus: (i: LintIssue) => void }) {
   const protectedFields = Object.values(design.content).filter((f) => f.protected);
   return (
     <aside className="lv-assistant">
@@ -451,11 +457,15 @@ function AssistantPanel({ issues, design, onFix, onDismiss, onFocus }: { issues:
         <span className="lv-logo-dot" /> Open Canvas
       </div>
       <div className="lv-assistant-body">
-        <div className="lv-bubble-user">Erstelle eine Einladung zum Sommerfest als A4-Poster und Story.</div>
+        <div className="lv-bubble-user">{context?.briefing ?? "Erstelle eine Einladung zum Weihnachtsmarkt als A4-Poster und Story."}</div>
         <p className="lv-assistant-text">
-          Handgebauter Entwurf aus dem Brand Kit „Nordlicht“. Die Generierung per KI kommt in Schritt 2, bis dahin kannst du alles direkt bearbeiten:
-          Doppelklick auf Text, Ziehen zum Verschieben, Ecken zum Skalieren.
+          {context?.rationale ?? `Entwurf aus ${kit.isDesignSystem ? `dem Design System „${kit.name}“` : "dem neutralen Stil (ohne Design System)"}.`}{" "}
+          Doppelklick auf Text bearbeitet, Ziehen verschiebt, Ecken skalieren.
         </p>
+        {context?.declined && context.declined.length > 0 && (
+          <div className="lv-issue"><div className="lv-issue-title"><Icon name="info" size={15} /> Nicht übernommen</div>{context.declined.map((d) => <div key={d} className="lv-issue-detail">{d}</div>)}</div>
+        )}
+        <a className="lv-btn" href="/new" style={{ alignSelf: "flex-start" }}><Icon name="sparkle" size={14} /> Neues Briefing</a>
         {protectedFields.length > 0 && (
           <div className="lv-chip-row">
             {protectedFields.map((f) => (
@@ -522,13 +532,13 @@ function TopBar({
       <button className="lv-icon-btn" title="Schließen" disabled><Icon name="x" size={18} /></button>
       <div className="lv-title">
         <div className="lv-title-main">{design.title}</div>
-        <div className="lv-title-sub">Lokal gespeichert · Handgebauter Entwurf · Prüfung: {hints === 0 ? "alles ok" : `${hints} ${hints === 1 ? "Hinweis" : "Hinweise"}`}</div>
+        <div className="lv-title-sub">Lokal gespeichert · Prüfung: {hints === 0 ? "alles ok" : `${hints} ${hints === 1 ? "Hinweis" : "Hinweise"}`}</div>
       </div>
       <span className="lv-pill"><Icon name="grid" size={14} /> {activePage.name}</span>
       <button className="lv-icon-btn" onClick={onUndo} disabled={!canUndo} title="Rückgängig (⌘Z)"><Icon name="undo" size={17} /></button>
       <button className="lv-icon-btn" onClick={onRedo} disabled={!canRedo} title="Wiederholen (⇧⌘Z)"><Icon name="redo" size={17} /></button>
       <div className="lv-spacer" />
-      <span className="lv-pill"><Icon name="palette" size={14} /> Brand Kit: {kit.name}</span>
+      <span className="lv-pill"><Icon name="palette" size={14} /> {kit.isDesignSystem ? `Design System: ${kit.name}` : "Ohne Design System"}</span>
       <button className="lv-btn" onClick={onReset} title="Auf das Ausgangsdesign zurücksetzen"><Icon name="reset" size={14} /> Zurücksetzen</button>
       <div className="lv-export-wrap">
         <button className="lv-btn-primary" onClick={() => setOpen((o) => !o)}>Exportieren</button>

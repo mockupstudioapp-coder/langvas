@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { cssPxPerUnit, DesignSchema } from "@/lib/design/schema";
-import { launchBrowser } from "@/lib/export/browser";
+import { cssPxPerUnit, DesignSchema } from "@/contract/design";
+import { launchBrowser } from "@/design-space/export/browser";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;

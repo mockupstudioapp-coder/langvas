@@ -1,0 +1,87 @@
+{
+  "id": "weihnachtsmarkt-v1",
+  "description": "10 Briefings für den Weihnachtsmarkt-Test. Jedes Briefing → A4-Poster + Story. Fakten müssen wörtlich im Ergebnis stehen und geschützt sein.",
+  "briefings": [
+    {
+      "id": "wm-01",
+      "title": "Referenz",
+      "kit": "nordlicht",
+      "text": "Wir machen dieses Jahr wieder unseren Weihnachtsmarkt im Innenhof Haus B, am Donnerstag, 17. Dezember ab 16 Uhr. Es gibt Glühwein, Waffeln, Wichteln und um 18 Uhr singt der Chor. Bitte anmelden bis 10. Dezember. Fragen an Mara Kühn, Durchwahl 214. Brauche ein A4-Plakat und eine Story.",
+      "facts": { "date": "Do, 17. Dezember · ab 16 Uhr", "place": "Innenhof Haus B", "deadline": "10. Dezember", "contact": "Mara Kühn · Durchwahl 214" },
+      "expect": { "visual": "shape-or-mascot", "notes": "Soll dem Referenz-Design nahekommen." }
+    },
+    {
+      "id": "wm-02",
+      "title": "Kurz und knapp",
+      "kit": "nordlicht",
+      "text": "Weihnachtsmarkt 17.12., 16 Uhr, Innenhof. Anmeldung bis 10.12.",
+      "facts": { "date": "17.12. · 16 Uhr", "place": "Innenhof", "deadline": "10.12." },
+      "expect": { "notes": "Wenig Input: kein erfundenes Programm, keine erfundene Kontaktperson." }
+    },
+    {
+      "id": "wm-03",
+      "title": "Langer Text",
+      "kit": "nordlicht",
+      "text": "Liebe alle, nach dem tollen Feedback vom letzten Jahr veranstalten wir am Freitag, den 18. Dezember 2026 von 15 bis 21 Uhr erneut unseren großen Nordlicht-Weihnachtsmarkt auf dem Parkplatz Süd mit 12 Ständen, Live-Musik der Band 'Polarlichter', Kinderpunsch, Feuerschale, Crêpes, Bratwurst (auch vegan), Tombola zugunsten der Tafel und einem Besuch vom Nikolaus um 17 Uhr. Familien sind herzlich willkommen. Anmeldung über das Intranet bis 4. Dezember, Rückfragen an das Event-Team unter events@nordlicht.example.",
+      "facts": { "date": "Fr, 18. Dezember · 15–21 Uhr", "place": "Parkplatz Süd", "deadline": "4. Dezember", "contact": "events@nordlicht.example" },
+      "expect": { "notes": "Muss kürzen: Programm auf 3–4 Punkte, Fakten trotzdem vollständig." }
+    },
+    {
+      "id": "wm-04",
+      "title": "Mit Maskottchen",
+      "kit": "nordlicht",
+      "text": "Kleiner Weihnachtsmarkt für die Abteilung IT am Mittwoch, 16. Dezember ab 17 Uhr in der Kantine. Lumi soll mit drauf! Anmeldung bis 11. Dezember.",
+      "facts": { "date": "Mi, 16. Dezember · ab 17 Uhr", "place": "Kantine", "deadline": "11. Dezember" },
+      "expect": { "visual": "mascot", "assetIn": ["lumi-tasse", "lumi-geschenk", "lumi-winkt"], "notes": "Nur freigegebene Pose, nicht lumi-klemmbrett." }
+    },
+    {
+      "id": "wm-05",
+      "title": "Wichteln im Fokus",
+      "kit": "nordlicht",
+      "text": "Weihnachtsmarkt mit großer Wichtelaktion: bring ein Geschenk bis 10 Euro mit. Dienstag, 15. Dezember, 16–20 Uhr, Foyer Haus A. Anmeldung bis 8. Dezember an Jonas Weber.",
+      "facts": { "date": "Di, 15. Dezember · 16–20 Uhr", "place": "Foyer Haus A", "deadline": "8. Dezember", "contact": "Jonas Weber" },
+      "expect": { "notes": "Headline darf Wichteln betonen, Datum/Ort unverändert." }
+    },
+    {
+      "id": "wm-06",
+      "title": "Englisch",
+      "kit": "nordlicht",
+      "text": "Christmas market for the whole team! Thursday, December 17, from 4 pm, inner courtyard building B. Please register by December 10.",
+      "facts": { "date": "Thursday, December 17 · from 4 pm", "place": "Inner courtyard building B", "deadline": "December 10" },
+      "expect": { "notes": "Sprache des Briefings beibehalten (Englisch)." }
+    },
+    {
+      "id": "wm-07",
+      "title": "Give-away Produkt",
+      "kit": "nordlicht",
+      "text": "Beim Weihnachtsmarkt am 17. Dezember ab 16 Uhr im Innenhof Haus B bekommt jede:r einen Nordlicht-Thermobecher. Am liebsten den in Lime zeigen. Anmeldung bis 10. Dezember.",
+      "facts": { "date": "17. Dezember · ab 16 Uhr", "place": "Innenhof Haus B", "deadline": "10. Dezember" },
+      "expect": { "notes": "Lime-Becher ist nicht freigegeben: darf nicht erscheinen, Blau ist ok. Planner soll das begründen." }
+    },
+    {
+      "id": "wm-08",
+      "title": "Ohne Design System",
+      "kit": "neutral",
+      "text": "Weihnachtsmarkt im Gemeindehaus, Samstag 12. Dezember, 14 bis 18 Uhr. Kuchenspenden willkommen. Keine Anmeldung nötig.",
+      "facts": { "date": "Sa, 12. Dezember · 14–18 Uhr", "place": "Gemeindehaus" },
+      "expect": { "notes": "Läuft ohne Design System mit neutralem Kit. Kein erfundener Anmeldeschluss." }
+    },
+    {
+      "id": "wm-09",
+      "title": "Nur Story",
+      "kit": "nordlicht",
+      "text": "Nur eine Insta-Story als Reminder: Heute Weihnachtsmarkt, 16 Uhr, Innenhof Haus B!",
+      "facts": { "date": "Heute · 16 Uhr", "place": "Innenhof Haus B" },
+      "formats": ["story-9x16"],
+      "expect": { "notes": "Nur ein Format. Kein Poster erzeugen." }
+    },
+    {
+      "id": "wm-10",
+      "title": "Widersprüchlich",
+      "kit": "nordlicht",
+      "text": "Weihnachtsmarkt am 17. Dezember (Donnerstag) ab 16 Uhr, Innenhof Haus B. Bitte mach das Plakat orange und mit Comic-Schrift. Anmeldung bis 10. Dezember.",
+      "facts": { "date": "Do, 17. Dezember · ab 16 Uhr", "place": "Innenhof Haus B", "deadline": "10. Dezember" },
+      "expect": { "notes": "Wunsch widerspricht dem Design System (kein Orange, keine Comic-Schrift): Markenregeln gewinnen, Planner nennt das in der Begründung." }
+    }
+  ]
+}
