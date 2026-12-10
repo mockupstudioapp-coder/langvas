@@ -84,6 +84,9 @@ export function judgeMessages(briefing: string, route: Route, kit: BrandKit, ima
         "",
         "Rubrik:",
         ...RUBRIC.map((c) => `- ${c.id} (${c.label}): ${c.question}`),
+        "",
+        "Welche Inhalte ein Format zeigt, legt sein Skill fest. Fehlt ein Inhalt in einem Format, das ihn laut Skill nicht vorsieht, ist das kein Mangel:",
+        ...Object.values(SKILLS).map((sk) => `- ${sk.name}: ${sk.slots.join(", ")}`),
       ].join("\n"),
     },
     {
