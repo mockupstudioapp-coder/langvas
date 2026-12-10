@@ -1,5 +1,7 @@
 import type { Browser } from "puppeteer-core";
 
+let executable: Promise<string> | undefined;
+
 /** Lokal: CHROME_PATH (oder Standardpfade). Auf Vercel: @sparticuz/chromium. */
 export async function launchBrowser(): Promise<Browser> {
   const puppeteer = await import("puppeteer-core");
@@ -8,8 +10,13 @@ export async function launchBrowser(): Promise<Browser> {
     return puppeteer.launch({ executablePath: local, headless: true, args: ["--no-sandbox", "--font-render-hinting=none"] });
   }
   const chromium = (await import("@sparticuz/chromium")).default;
+  // Parallele Anfragen in derselben Instanz dürfen Chromium nicht gleichzeitig entpacken (ETXTBSY).
+  executable ??= chromium.executablePath().catch((e) => {
+    executable = undefined;
+    throw e;
+  });
   return puppeteer.launch({
-    executablePath: await chromium.executablePath(),
+    executablePath: await executable,
     args: [...chromium.args, "--font-render-hinting=none"],
     headless: true,
   });

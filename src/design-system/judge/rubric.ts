@@ -12,7 +12,7 @@ export interface Criterion {
 }
 
 export const RUBRIC: Criterion[] = [
-  { id: "facts", label: "Fakten", question: "Stehen alle Fakten aus dem Briefing (Datum, Uhrzeit, Ort, Frist, Kontakt) vollständig, korrekt und lesbar drauf? Nichts erfunden?", weight: 3, must: { minScore: 5 } },
+  { id: "facts", label: "Fakten", question: "Stehen alle Fakten aus dem Briefing (Datum, Uhrzeit, Ort, Frist, Kontakt) vollständig, korrekt und lesbar drauf? Nichts erfunden? Programmpunkte und sonstige Details zählen hier nicht.", weight: 3, must: { minScore: 5 } },
   { id: "hierarchy", label: "Hierarchie", question: "Ist in 3 Sekunden klar, worum es geht, wann und wo? Headline > Datum > Ort > Rest?", weight: 2, must: { minScore: 3 } },
   { id: "brand", label: "Markentreue", question: "Wirkt es wie die Beispiele des Design Systems (Farben, Schrift, Kreis-Motiv, Pille)? Nur freigegebene Assets?", weight: 2, must: { minScore: 3 } },
   { id: "format", label: "Format", question: "Passt alles ins Format (Safe Zone der Story, nichts angeschnitten, Druck mit Beschnitt)?", weight: 1, must: { minScore: 4 } },

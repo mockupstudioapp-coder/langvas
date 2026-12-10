@@ -193,7 +193,7 @@ const STEP_FNS: Record<StepName, (job: Job, kit: BrandKit, p: P) => Promise<unkn
     const images = [];
     for (const page of check.design.pages) images.push({ name: page.name, dataUrl: await p.renderer.screenshot(check.design, page.id) });
     const texts = [...textSnapshot(check.design).entries()].map(([k, v]) => `${k}: ${v.replaceAll("­", "")}`).join("\n");
-    const out = await p.llm.json({ role: "judge", messages: judgeMessages(job.briefing, route, kit, images, texts), schema: JudgeOutputSchema, schemaName: "judge" });
+    const out = await p.llm.json({ role: "judge", messages: judgeMessages(job.briefing, route, kit, images, texts, check.issues.map((i) => `${i.ruleId} (${i.severity}): ${i.title}`)), schema: JudgeOutputSchema, schemaName: "judge" });
     return evaluate(out.scores, out.suggestions, p.llm.name);
   },
 };

@@ -112,9 +112,10 @@ export const story916: Skill = {
   compose(content, choices) {
     const headline = content.headline?.value ?? "";
     const layers: Layer[] = [
-      { id: "s-circle", name: "Kreis", type: "shape", shape: "ellipse", x: 500, y: -300, w: 900, h: 900, fill: "brand.accent", rotation: 0, hidden: false, pinned: false, strokeWidth: 0, radius: 0 },
-      ...visualLayers("s", choices, { x: 560, y: 260, w: 420, h: 420 }),
-      text("s-eyebrow", "Absender", "eyebrow", 90, 300, 700, 36, { font: "body", size: 26, weight: 700, lineHeight: 1.2, letterSpacing: 0.22, color: "brand.white", uppercase: true }),
+      { id: "s-circle", name: "Kreis", type: "shape", shape: "ellipse", x: 640, y: -400, w: 900, h: 900, fill: "brand.accent", rotation: 0, hidden: false, pinned: false, strokeWidth: 0, radius: 0 },
+      // Absender links, Kreis und Motiv rechts: nichts überlappt (weiß auf Lime wäre unlesbar)
+      ...visualLayers("s", choices, { x: 600, y: 230, w: 400, h: 400 }),
+      text("s-eyebrow", "Absender", "eyebrow", 90, 300, 480, 36, { font: "body", size: 26, weight: 700, lineHeight: 1.2, letterSpacing: 0.22, color: "brand.white", uppercase: true }),
       text("s-headline", "Headline", "headline", 90, 640, 900, 440, { font: "display", size: headlineSize(headline, 900, 230), weight: 900, lineHeight: 0.88, letterSpacing: -0.035, color: "brand.white", verticalAlign: "bottom" }),
       text("s-date", "Datum", "date", 90, 1300, 900, 84, { font: "body", size: 64, weight: 700, lineHeight: 1.15, letterSpacing: -0.01, color: "brand.white" }),
       text("s-place", "Ort", "place", 90, 1400, 900, 56, { font: "body", size: 40, weight: 500, lineHeight: 1.3, color: "brand.white" }),

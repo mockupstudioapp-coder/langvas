@@ -72,7 +72,7 @@ export function plannerMessages(briefing: string, route: Route, kit: BrandKit): 
   ];
 }
 
-export function judgeMessages(briefing: string, route: Route, kit: BrandKit, images: { name: string; dataUrl: string }[], texts: string): ChatMessage[] {
+export function judgeMessages(briefing: string, route: Route, kit: BrandKit, images: { name: string; dataUrl: string }[], texts: string, lint: string[] = []): ChatMessage[] {
   return [
     {
       role: "system",
@@ -92,7 +92,7 @@ export function judgeMessages(briefing: string, route: Route, kit: BrandKit, ima
     {
       role: "user",
       content: [
-        { type: "text", text: `Briefing:\n${briefing}\n\nFakten:\n${JSON.stringify(route.facts)}\n\nTexte im Design:\n${texts}` },
+        { type: "text", text: `Briefing:\n${briefing}\n\nFakten:\n${JSON.stringify(route.facts)}\n\nTexte im Design:\n${texts}\n\nTechnische Prüfung (gemessen: Safe Zone, Überlauf, Kontrast, Beschnitt):\n${lint.length ? lint.join("\n") : "keine Verstöße"}\nWas die Prüfung misst, gilt. Bewerte bei format nur, was sie nicht erfassen kann.` },
         ...images.flatMap((i) => [
           { type: "text" as const, text: i.name },
           { type: "image_url" as const, image_url: { url: i.dataUrl } },
