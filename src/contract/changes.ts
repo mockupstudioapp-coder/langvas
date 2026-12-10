@@ -9,7 +9,8 @@ export type LayerPatch = Partial<Omit<Layer, "id" | "type">> & Record<string, un
 
 export type Change =
   | { kind: "layer"; pageId: string; layerId: string; before: LayerPatch; after: LayerPatch }
-  | { kind: "content"; contentId: string; before: Partial<ContentField>; after: Partial<ContentField> };
+  | { kind: "content"; contentId: string; before: Partial<ContentField>; after: Partial<ContentField> }
+  | { kind: "page"; pageId: string; before: { background?: string }; after: { background?: string } };
 
 export type HistorySource = "user" | "ai" | "autofix";
 
@@ -58,6 +59,10 @@ function applyPatch(design: Design, change: Change, which: "before" | "after", o
   if (change.kind === "layer") {
     const { layer } = findLayer(design, change.pageId, change.layerId);
     for (const [k, v] of Object.entries(patch)) if (!only || only.has(k)) (layer as Record<string, unknown>)[k] = clone(v);
+  } else if (change.kind === "page") {
+    const page = design.pages.find((x) => x.id === change.pageId) as Record<string, unknown> | undefined;
+    if (!page) throw new Error(`Seite nicht gefunden: ${change.pageId}`);
+    for (const [k, v] of Object.entries(patch)) if (!only || only.has(k)) page[k] = v;
   } else {
     const field = design.content[change.contentId] as Record<string, unknown>;
     for (const [k, v] of Object.entries(patch)) if (!only || only.has(k)) field[k] = v;
@@ -70,8 +75,9 @@ export function applyChanges(design: Design, changes: Change[]): Design {
   return next;
 }
 
-const fieldKeys = (c: Change) =>
-  Object.keys(c.after).map((k) => (c.kind === "layer" ? `L:${c.pageId}/${c.layerId}.${k}` : `C:${c.contentId}.${k}`));
+const fieldKey = (c: Change, k: string) =>
+  c.kind === "layer" ? `L:${c.pageId}/${c.layerId}.${k}` : c.kind === "page" ? `P:${c.pageId}.${k}` : `C:${c.contentId}.${k}`;
+const fieldKeys = (c: Change) => Object.keys(c.after).map((k) => fieldKey(c, k));
 
 export interface UndoResult {
   design: Design;
@@ -99,7 +105,7 @@ export function undoEntry(design: Design, history: HistoryEntry[], entryId: stri
   for (const c of entry.changes) {
     const allowed = new Set<string>();
     for (const k of Object.keys(c.after)) {
-      const key = c.kind === "layer" ? `L:${c.pageId}/${c.layerId}.${k}` : `C:${c.contentId}.${k}`;
+      const key = fieldKey(c, k);
       if (laterTouched.has(key)) skipped.push(key);
       else allowed.add(k);
     }

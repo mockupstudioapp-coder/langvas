@@ -178,3 +178,6 @@ button:disabled { cursor: default; opacity: 0.45; }
 .lv-steps .lv-err { color: var(--block); flex-basis: 100%; }
 .lv-plan p { margin: 4px 0; font-size: 13.5px; line-height: 1.45; color: #2b2e36; }
 .lv-plan ul { margin: 4px 0; padding-left: 18px; font-size: 13px; color: #2b2e36; }
+.lv-composer-field { width: 100%; border: 0; outline: none; resize: none; font: inherit; font-size: 14px; color: var(--ink, #111); padding: 2px 2px 10px; background: transparent; }
+.lv-composer-field::placeholder { color: #8a8f9c; }
+.lv-ai-turn { display: flex; flex-direction: column; gap: 8px; }

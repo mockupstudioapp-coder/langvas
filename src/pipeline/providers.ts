@@ -13,7 +13,7 @@ export interface ChatMessage {
 }
 
 export interface LlmCall<T> {
-  role: "router" | "planner" | "judge";
+  role: "router" | "planner" | "judge" | "editor";
   messages: ChatMessage[];
   schema: z.ZodType<T>;
   schemaName: string;
@@ -34,6 +34,7 @@ export const MODELS = {
   router: process.env.LANGVAS_ROUTER_MODEL ?? "google/gemini-3.5-flash-lite",
   planner: process.env.LANGVAS_PLANNER_MODEL ?? "anthropic/claude-sonnet-5.5",
   judge: process.env.LANGVAS_JUDGE_MODEL ?? "google/gemini-3.7-flash",
+  editor: process.env.LANGVAS_EDITOR_MODEL ?? "anthropic/claude-sonnet-5.5",
   image: process.env.LANGVAS_IMAGE_MODEL ?? "google/nano-banana-3",
 };
 

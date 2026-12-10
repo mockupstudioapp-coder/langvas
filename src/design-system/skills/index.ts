@@ -65,11 +65,13 @@ function headlineSize(text: string, boxW: number, max: number): number {
 
 function visualLayers(prefix: string, choices: CompositionChoices, box: { x: number; y: number; w: number; h: number }): Layer[] {
   const v = choices.visual;
-  if (v.kind !== "image" || !v.src) return [];
+  const shown = v.kind === "image" && !!v.src;
+  // Der Bildplatz existiert immer (ausgeblendet, wenn leer): So kann eine KI-Änderung
+  // wie „Lumi soll winken“ ihn füllen, und der Schritt bleibt einzeln rückgängig.
   return [
     {
-      id: `${prefix}-visual`, name: "Bild", type: "image", src: v.src, assetRef: v.assetRef ?? null, alt: v.alt ?? "",
-      fit: "contain", ...box, rotation: 0, hidden: false, pinned: false,
+      id: `${prefix}-visual`, name: "Bild", type: "image", src: shown ? v.src! : "", assetRef: shown ? (v.assetRef ?? null) : null, alt: shown ? (v.alt ?? "") : "",
+      fit: "contain", ...box, rotation: 0, hidden: !shown, pinned: false,
     },
   ];
 }

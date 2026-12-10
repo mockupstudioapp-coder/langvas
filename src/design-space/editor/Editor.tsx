@@ -235,7 +235,7 @@ export function Editor({ seed, kit, context }: { seed: Design; kit: BrandKit; co
 
   return (
     <div className="lv-app">
-      <AssistantPanel context={context} kit={kit} issues={issues} design={state.design} onFix={applyFix} onDismiss={(k) => dispatch({ type: "dismiss", key: k })} onFocus={(i) => dispatch({ type: "select", selection: { pageId: i.pageId, layerId: i.layerId } })} />
+      <AssistantPanel context={context} kit={kit} issues={issues} design={state.design} selection={state.selection} onAiEdit={(label, changes) => dispatch({ type: "commit", label, source: "ai", changes })} onFix={applyFix} onDismiss={(k) => dispatch({ type: "dismiss", key: k })} onFocus={(i) => dispatch({ type: "select", selection: { pageId: i.pageId, layerId: i.layerId } })} />
 
       <div className="lv-main">
         <TopBar
@@ -449,8 +449,39 @@ function IssueCard({ issue, onFix, onDismiss, compact }: { issue: LintIssue; onF
   );
 }
 
-function AssistantPanel({ context, kit, issues, design, onFix, onDismiss, onFocus }: { context?: EditorContext; kit: BrandKit; issues: LintIssue[]; design: Design; onFix: (i: LintIssue) => void; onDismiss: (k: string) => void; onFocus: (i: LintIssue) => void }) {
+interface AiTurn {
+  id: number;
+  instruction: string;
+  state: "busy" | "done" | "error";
+  summary?: string;
+  declined?: string[];
+  count?: number;
+}
+
+function AssistantPanel({ context, kit, issues, design, selection, onAiEdit, onFix, onDismiss, onFocus }: { context?: EditorContext; kit: BrandKit; issues: LintIssue[]; design: Design; selection: Selection | null; onAiEdit: (label: string, changes: Change[]) => void; onFix: (i: LintIssue) => void; onDismiss: (k: string) => void; onFocus: (i: LintIssue) => void }) {
   const protectedFields = Object.values(design.content).filter((f) => f.protected);
+  const [draft, setDraft] = useState("");
+  const [turns, setTurns] = useState<AiTurn[]>([]);
+  const busy = turns.some((t) => t.state === "busy");
+  const selLayer = selection ? design.pages.find((p) => p.id === selection.pageId)?.layers.find((l) => l.id === selection.layerId) : undefined;
+
+  const send = async () => {
+    const instruction = draft.trim();
+    if (!instruction || busy) return;
+    const id = Date.now();
+    setDraft("");
+    setTurns((t) => [...t, { id, instruction, state: "busy" }]);
+    const update = (patch: Partial<AiTurn>) => setTurns((t) => t.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+    try {
+      const res = await fetch("/api/edit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ design, instruction, selection }) });
+      const out = await res.json();
+      if (!res.ok) throw new Error(out.error ?? res.statusText);
+      if (out.changes.length) onAiEdit(out.label, out.changes);
+      update({ state: "done", summary: out.changes.length ? out.summary : "Nichts geändert.", declined: out.declined, count: out.changes.length });
+    } catch (e) {
+      update({ state: "error", summary: e instanceof Error ? e.message : String(e) });
+    }
+  };
   return (
     <aside className="lv-assistant">
       <div className="lv-assistant-head">
@@ -484,13 +515,40 @@ function AssistantPanel({ context, kit, issues, design, onFix, onDismiss, onFocu
           ))
         )}
         <p className="lv-footnote">Auto-Fix ändert nie Text: jede Korrektur wird vor dem Anwenden gegen die Inhaltsfelder geprüft.</p>
+        {turns.map((t) => (
+          <div key={t.id} className="lv-ai-turn">
+            <div className="lv-bubble-user">{t.instruction}</div>
+            {t.state === "busy" ? (
+              <p className="lv-assistant-text"><Icon name="loader" size={14} /> Ändere das Design …</p>
+            ) : (
+              <>
+                <p className="lv-assistant-text">{t.summary}{t.count ? ` Einzeln rückgängig im Verlauf.` : ""}</p>
+                {t.declined && t.declined.length > 0 && (
+                  <div className="lv-issue"><div className="lv-issue-title"><Icon name="info" size={15} /> Nicht übernommen</div>{t.declined.map((d) => <div key={d} className="lv-issue-detail">{d}</div>)}</div>
+                )}
+              </>
+            )}
+          </div>
+        ))}
       </div>
       <div className="lv-composer">
-        <div className="lv-composer-input">Ändere etwas am Design, @ für Kontext</div>
+        <textarea
+          className="lv-composer-field"
+          rows={2}
+          value={draft}
+          placeholder="Ändere etwas am Design, z. B. „Headline größer“ oder „Lumi soll winken“"
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              void send();
+            }
+          }}
+        />
         <div className="lv-composer-row">
-          <span className="lv-chip is-blue"><Icon name="palette" size={12} /> Design</span>
-          <span className="lv-composer-note">KI ab Schritt 2</span>
-          <button className="lv-send" disabled><Icon name="send" size={14} /></button>
+          <span className="lv-chip is-blue"><Icon name="palette" size={12} /> {kit.isDesignSystem ? kit.name : "Ohne Design System"}</span>
+          <span className="lv-composer-note">{selLayer ? `Auswahl: ${selLayer.name}` : "Fakten bleiben geschützt"}</span>
+          <button className="lv-send" disabled={busy || !draft.trim()} onClick={() => void send()}><Icon name="send" size={14} /></button>
         </div>
       </div>
     </aside>
