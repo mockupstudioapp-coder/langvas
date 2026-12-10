@@ -1,0 +1,656 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { PageRenderer } from "@/components/PageRenderer";
+import type { BrandKit } from "@/lib/design/brand";
+import { applyChanges, applyTextSafe, ContentGuardError, contentChange, layerChange, newId, type Change, type HistoryEntry } from "@/lib/design/ops";
+import { DesignSchema, isShared, textOf, type Design, type Layer, type Page, type TextLayer } from "@/lib/design/schema";
+import { lintDesign, type LintIssue, type Measurements } from "@/lib/lint/lint";
+import { measurePage } from "@/lib/lint/measure";
+import { Icon } from "./icons";
+import { initialState, reducer, type Selection } from "./store";
+
+const BASE_HEIGHT: Record<Page["format"], number> = { "poster-a4": 520, "story-9x16": 460 };
+const STORAGE_KEY = (id: string) => `langvas:v1:${id}`;
+
+type Handle = "move" | "nw" | "ne" | "sw" | "se";
+interface DragState {
+  pageId: string;
+  layerId: string;
+  handle: Handle;
+  startX: number;
+  startY: number;
+  scale: number;
+  orig: { x: number; y: number; w: number; h: number };
+  moved: boolean;
+}
+
+export function Editor({ seed, kit }: { seed: Design; kit: BrandKit }) {
+  const [state, dispatch] = useReducer(reducer, seed, (d) => initialState(d));
+  const [hydrated, setHydrated] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const [dragDelta, setDragDelta] = useState<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
+  const [measurements, setMeasurements] = useState<Measurements>({});
+  const [fontsReady, setFontsReady] = useState(false);
+  const pageEls = useRef<Record<string, HTMLDivElement | null>>({});
+
+  // --- Laden / Speichern (lokal, bis es eine Datenbank gibt) ---
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY(seed.id));
+      if (raw) {
+        const saved = JSON.parse(raw) as { design: unknown; history?: HistoryEntry[] };
+        dispatch({ type: "load", design: DesignSchema.parse(saved.design), history: saved.history ?? [] });
+      }
+    } catch {
+      localStorage.removeItem(STORAGE_KEY(seed.id));
+    }
+    setHydrated(true);
+    document.fonts.ready.then(() => setFontsReady(true));
+  }, [seed.id]);
+  const history = state.history;
+
+  useEffect(() => {
+    if (!hydrated) return;
+    localStorage.setItem(STORAGE_KEY(seed.id), JSON.stringify({ design: state.design, history }));
+  }, [state.design, history, hydrated, seed.id]);
+
+  // --- Live-Vorschau beim Ziehen ---
+  const dragChange: Change | null = useMemo(() => {
+    if (!drag || !drag.moved) return null;
+    const { dx, dy } = dragDelta;
+    const o = drag.orig;
+    let { x, y, w, h } = o;
+    if (drag.handle === "move") { x += dx; y += dy; }
+    if (drag.handle.includes("e")) w = Math.max(4, o.w + dx);
+    if (drag.handle.includes("s")) h = Math.max(4, o.h + dy);
+    if (drag.handle.includes("w")) { x = o.x + Math.min(dx, o.w - 4); w = o.w - Math.min(dx, o.w - 4); }
+    if (drag.handle.includes("n")) { y = o.y + Math.min(dy, o.h - 4); h = o.h - Math.min(dy, o.h - 4); }
+    const r = (n: number) => Math.round(n * 10) / 10;
+    return layerChange(state.design, drag.pageId, drag.layerId, { x: r(x), y: r(y), w: r(w), h: r(h), pinned: true });
+  }, [drag, dragDelta, state.design]);
+
+  const design = useMemo(() => (dragChange ? applyChanges(state.design, [dragChange]) : state.design), [state.design, dragChange]);
+
+  useEffect(() => {
+    if (!drag) return;
+    const move = (e: PointerEvent) => {
+      const dx = (e.clientX - drag.startX) / drag.scale;
+      const dy = (e.clientY - drag.startY) / drag.scale;
+      if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 3) return;
+      if (!drag.moved) setDrag({ ...drag, moved: true });
+      setDragDelta({ dx, dy });
+    };
+    const up = () => {
+      if (drag.moved && dragChange) {
+        const layer = design.pages.find((p) => p.id === drag.pageId)!.layers.find((l) => l.id === drag.layerId)!;
+        // `before` muss gegen den gespeicherten Stand gebildet werden, nicht gegen die Vorschau.
+        const change = layerChange(state.design, drag.pageId, drag.layerId, dragChange.after);
+        dispatch({
+          type: "commit",
+          label: drag.handle === "move" ? `${layer.name} verschoben` : `${layer.name} skaliert`,
+          changes: [change],
+        });
+      }
+      setDrag(null);
+      setDragDelta({ dx: 0, dy: 0 });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up, { once: true });
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+  }, [drag, dragChange, design, state.design]);
+
+  // --- Messen + Prüfen (gleiche Engine wie Export) ---
+  useLayoutEffect(() => {
+    if (!fontsReady || drag) return;
+    const m: Measurements = {};
+    for (const page of state.design.pages) {
+      const el = pageEls.current[page.id];
+      if (el) m[page.id] = measurePage(el, page, pageScale(page, zoom));
+    }
+    setMeasurements(m);
+  }, [state.design, zoom, fontsReady, drag]);
+
+  const issues = useMemo(
+    () => lintDesign(state.design, kit, measurements).filter((i) => !state.dismissed.includes(i.key)),
+    [state.design, kit, measurements, state.dismissed],
+  );
+
+  // --- Tastatur ---
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (state.editing) return;
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        dispatch({ type: e.shiftKey ? "redo" : "undoLast" });
+      } else if (e.key === "Escape") dispatch({ type: "select", selection: null });
+      else if (state.selection && e.key.startsWith("Arrow")) {
+        e.preventDefault();
+        const { pageId, layerId } = state.selection;
+        const layer = findLayer(state.design, pageId, layerId);
+        const step = e.shiftKey ? 10 : 1;
+        const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+        const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+        dispatch({
+          type: "commit",
+          label: `${layer.name} verschoben`,
+          changes: [layerChange(state.design, pageId, layerId, { x: layer.x + dx, y: layer.y + dy, pinned: true })],
+        });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [state.editing, state.selection, state.design]);
+
+  useEffect(() => {
+    if (!state.toast) return;
+    const t = setTimeout(() => dispatch({ type: "toast", message: null }), 3500);
+    return () => clearTimeout(t);
+  }, [state.toast]);
+
+  // --- Aktionen ---
+  const startDrag = useCallback(
+    (page: Page, layer: Layer, handle: Handle, e: React.PointerEvent) => {
+      if (state.editing?.layerId === layer.id) return;
+      e.stopPropagation();
+      e.preventDefault();
+      dispatch({ type: "select", selection: { pageId: page.id, layerId: layer.id } });
+      setDrag({
+        pageId: page.id,
+        layerId: layer.id,
+        handle,
+        startX: e.clientX,
+        startY: e.clientY,
+        scale: pageScale(page, zoom),
+        orig: { x: layer.x, y: layer.y, w: layer.w, h: layer.h },
+        moved: false,
+      });
+    },
+    [state.editing, zoom],
+  );
+
+  const startEdit = (page: Page, layer: Layer) => {
+    if (layer.type !== "text") return;
+    const field = state.design.content[layer.contentRef];
+    if (layer.override === null && field?.protected) {
+      dispatch({ type: "toast", message: `„${field.label}“ ist geschützt. Zum Bearbeiten das Schloss in den Ebenen öffnen.` });
+      return;
+    }
+    dispatch({ type: "edit", selection: { pageId: page.id, layerId: layer.id } });
+  };
+
+  const commitText = (page: Page, layer: TextLayer, raw: string) => {
+    dispatch({ type: "edit", selection: null });
+    // Weiche Trennstriche bleiben erhalten, wenn der sichtbare Text gleich ist.
+    const current = textOf(state.design, layer);
+    if (raw === current || raw === current.replaceAll("­", "")) return;
+    if (layer.override !== null) {
+      dispatch({ type: "commit", label: `${layer.name} (nur hier) geändert`, changes: [layerChange(state.design, page.id, layer.id, { override: raw })] });
+    } else {
+      dispatch({ type: "commit", label: `Text „${layer.name}“ geändert`, changes: [contentChange(state.design, layer.contentRef, { value: raw })] });
+    }
+  };
+
+  const applyFix = (issue: LintIssue) => {
+    if (!issue.fix) return;
+    try {
+      // Auto-Fix darf nie Text ändern: per Diff der Inhaltsfelder abgesichert.
+      applyTextSafe(state.design, issue.fix.changes);
+      dispatch({ type: "commit", label: `Fix: ${issue.fix.label}`, source: "autofix", changes: issue.fix.changes });
+    } catch (err) {
+      dispatch({ type: "toast", message: err instanceof ContentGuardError ? err.message : "Fix fehlgeschlagen" });
+    }
+  };
+
+  const addText = () => {
+    const page = state.design.pages.find((p) => p.id === state.activePageId)!;
+    const id = newId("t");
+    const contentId = newId("c");
+    const size = page.unit === "pt" ? 18 : 48;
+    const next = structuredClone(state.design);
+    next.content[contentId] = { id: contentId, label: "Neuer Text", value: "Neuer Text", protected: false };
+    const p = next.pages.find((pp) => pp.id === page.id)!;
+    p.layers.push({
+      id, name: "Neuer Text", type: "text", contentRef: contentId, override: null,
+      x: page.width * 0.1, y: page.height * 0.45, w: page.width * 0.6, h: size * 1.4,
+      rotation: 0, hidden: false, pinned: false,
+      style: { font: "body", size, weight: 600, lineHeight: 1.2, letterSpacing: 0, color: "brand.white", align: "left", uppercase: false, paddingX: 0, paddingY: 0, radius: 0, verticalAlign: "top" },
+    });
+    dispatch({ type: "replaceDesign", design: next, selection: { pageId: page.id, layerId: id } });
+  };
+
+  const sel = state.selection ? findLayerSafe(design, state.selection) : null;
+  const blocking = issues.filter((i) => i.severity === "block").length;
+
+  return (
+    <div className="lv-app">
+      <AssistantPanel issues={issues} design={state.design} onFix={applyFix} onDismiss={(k) => dispatch({ type: "dismiss", key: k })} onFocus={(i) => dispatch({ type: "select", selection: { pageId: i.pageId, layerId: i.layerId } })} />
+
+      <div className="lv-main">
+        <TopBar
+          design={state.design}
+          kit={kit}
+          issues={issues}
+          activePage={state.design.pages.find((p) => p.id === state.activePageId)!}
+          canUndo={history.some((h) => !h.undone)}
+          canRedo={state.redoStack.length > 0}
+          onUndo={() => dispatch({ type: "undoLast" })}
+          onRedo={() => dispatch({ type: "redo" })}
+          blocking={blocking}
+          onReset={() => {
+            localStorage.removeItem(STORAGE_KEY(seed.id));
+            dispatch({ type: "reset", design: seed });
+          }}
+        />
+
+        <div className="lv-workspace">
+          <ToolRail onAddText={addText} />
+
+          <div className="lv-canvas" onPointerDown={() => dispatch({ type: "select", selection: null })}>
+            <div className="lv-pages">
+              {design.pages.map((page) => {
+                const scale = pageScale(page, zoom);
+                const pageIssues = issues.filter((i) => i.pageId === page.id);
+                const selected = sel && state.selection?.pageId === page.id ? sel : null;
+                return (
+                  <div key={page.id} className="lv-page-col" onPointerDown={(e) => e.stopPropagation()}>
+                    <div className="lv-page-label">
+                      {page.name}
+                      {selected ? " · ausgewählt" : ""}
+                    </div>
+                    <div className={`lv-page-frame ${state.activePageId === page.id ? "is-active" : ""}`} onPointerDown={() => { dispatch({ type: "select", selection: null }); dispatch({ type: "activatePage", pageId: page.id }); }}>
+                      <PageRenderer
+                        design={design}
+                        kit={kit}
+                        page={page}
+                        scale={scale}
+                        mode="edit"
+                        pageRef={(el) => { pageEls.current[page.id] = el; }}
+                        editingLayerId={state.editing?.pageId === page.id ? state.editing.layerId : null}
+                        onLayerPointerDown={(layer, e) => startDrag(page, layer, "move", e)}
+                        onLayerDoubleClick={(layer) => startEdit(page, layer)}
+                        onTextCommit={(layer, text) => commitText(page, layer, text)}
+                        onTextCancel={() => dispatch({ type: "edit", selection: null })}
+                        overlay={
+                          <>
+                            {page.safeZone && (state.activePageId === page.id || pageIssues.some((i) => i.ruleId === "safe-zone")) && (
+                              <div
+                                className="lv-safezone"
+                                style={{
+                                  left: page.safeZone.left,
+                                  top: page.safeZone.top,
+                                  width: page.width - page.safeZone.left - page.safeZone.right,
+                                  height: page.height - page.safeZone.top - page.safeZone.bottom,
+                                  borderWidth: 2 / scale,
+                                }}
+                              />
+                            )}
+                            {selected && (
+                              <SelectionBox
+                                layer={selected.layer}
+                                scale={scale}
+                                onHandle={(h, e) => startDrag(page, selected.layer, h, e)}
+                              />
+                            )}
+                          </>
+                        }
+                      />
+                      {selected && selected.layer.type === "text" && !state.editing && (
+                        <TextToolbar
+                          design={state.design}
+                          page={page}
+                          layer={selected.layer as TextLayer}
+                          scale={scale}
+                          history={history}
+                          onCommit={(label, changes) => dispatch({ type: "commit", label, changes })}
+                          onUndoEntry={(id) => dispatch({ type: "undoEntry", id })}
+                        />
+                      )}
+                    </div>
+                    {pageIssues.slice(0, 2).map((issue) => (
+                      <IssueCard key={issue.key} issue={issue} onFix={() => applyFix(issue)} onDismiss={() => dispatch({ type: "dismiss", key: issue.key })} compact />
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <RightPanel
+            design={state.design}
+            page={state.design.pages.find((p) => p.id === state.activePageId)!}
+            history={history}
+            selection={state.selection}
+            onSelect={(s) => dispatch({ type: "select", selection: s })}
+            onCommit={(label, changes) => dispatch({ type: "commit", label, changes })}
+            onUndoEntry={(id) => dispatch({ type: "undoEntry", id })}
+          />
+        </div>
+
+        <div className="lv-bottombar">
+          {state.design.pages.map((p, i) => (
+            <button key={p.id} className={`lv-tab ${state.activePageId === p.id ? "is-active" : ""}`} onClick={() => dispatch({ type: "activatePage", pageId: p.id })}>
+              <Icon name={p.format === "poster-a4" ? "file" : "phone"} size={14} /> {i + 1} · {p.name}
+            </button>
+          ))}
+          <button className="lv-tab" disabled title="Kommt nach v1">
+            <Icon name="plus" size={14} /> Format hinzufügen
+          </button>
+          <div className="lv-zoom">
+            <button onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.1).toFixed(2)))}>−</button>
+            <span>{Math.round(zoom * 100)} %</span>
+            <button onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.1).toFixed(2)))}>+</button>
+          </div>
+        </div>
+      </div>
+
+      {state.toast && <div className="lv-toast">{state.toast}</div>}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function pageScale(page: Page, zoom: number) {
+  return (zoom * BASE_HEIGHT[page.format]) / page.height;
+}
+
+function findLayer(design: Design, pageId: string, layerId: string): Layer {
+  return design.pages.find((p) => p.id === pageId)!.layers.find((l) => l.id === layerId)!;
+}
+
+function findLayerSafe(design: Design, s: Selection) {
+  const page = design.pages.find((p) => p.id === s.pageId);
+  const layer = page?.layers.find((l) => l.id === s.layerId);
+  return page && layer ? { page, layer } : null;
+}
+
+function SelectionBox({ layer, scale, onHandle }: { layer: Layer; scale: number; onHandle: (h: Handle, e: React.PointerEvent) => void }) {
+  const hs = 8 / scale;
+  const handles: Handle[] = ["nw", "ne", "sw", "se"];
+  return (
+    <div className="lv-selection" style={{ left: layer.x, top: layer.y, width: layer.w, height: layer.h, borderWidth: 1.5 / scale }}>
+      {layer.pinned && (
+        <div className="lv-pinned-badge" style={{ transform: `scale(${1 / scale})`, transformOrigin: "0 100%" }}>
+          <Icon name="pin" size={11} /> bewusst platziert
+        </div>
+      )}
+      {handles.map((h) => (
+        <div
+          key={h}
+          className={`lv-handle lv-handle-${h}`}
+          style={{ width: hs, height: hs, borderWidth: 1.5 / scale, margin: -hs / 2 }}
+          onPointerDown={(e) => onHandle(h, e)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function TextToolbar({
+  design, page, layer, scale, history, onCommit, onUndoEntry,
+}: {
+  design: Design; page: Page; layer: TextLayer; scale: number; history: HistoryEntry[];
+  onCommit: (label: string, changes: Change[]) => void; onUndoEntry: (id: string) => void;
+}) {
+  const shared = isShared(design, layer);
+  const others = design.pages.filter((p) => p.id !== page.id && p.layers.some((l) => l.type === "text" && l.contentRef === layer.contentRef && l.override === null));
+  const lastForLayer = [...history].reverse().find((h) => !h.undone && h.changes.some((c) => (c.kind === "layer" && c.layerId === layer.id) || (c.kind === "content" && c.contentId === layer.contentRef)));
+  const top = Math.max(4, layer.y * scale - 46);
+  return (
+    <div className="lv-floatbar" style={{ left: layer.x * scale, top }} onPointerDown={(e) => e.stopPropagation()}>
+      <button className="lv-fb-ai" disabled title="KI-Edits kommen in Schritt 2">
+        <Icon name="sparkle" size={14} /> KI-Edit
+      </button>
+      <span className="lv-fb-sep" />
+      {layer.override !== null ? (
+        <>
+          <span className="lv-fb-muted"><Icon name="pin" size={13} /> nur hier</span>
+          <button onClick={() => onCommit(`${layer.name} wieder geteilt`, [layerChange(design, page.id, layer.id, { override: null })])}>Wieder teilen</button>
+        </>
+      ) : shared ? (
+        <>
+          <span className="lv-fb-muted"><Icon name="link" size={13} /> geteilt mit {others.map((p) => p.name.replace("Instagram ", "")).join(", ")}</span>
+          <button onClick={() => onCommit(`${layer.name}: nur hier`, [layerChange(design, page.id, layer.id, { override: textOf(design, layer) })])}>Nur hier</button>
+        </>
+      ) : (
+        <span className="lv-fb-muted">nur auf dieser Seite</span>
+      )}
+      <button className="lv-icon-btn" disabled={!lastForLayer} title={lastForLayer ? `Rückgängig: ${lastForLayer.label}` : "Nichts rückgängig zu machen"} onClick={() => lastForLayer && onUndoEntry(lastForLayer.id)}>
+        <Icon name="undo" size={14} />
+      </button>
+    </div>
+  );
+}
+
+function IssueCard({ issue, onFix, onDismiss, compact }: { issue: LintIssue; onFix: () => void; onDismiss: () => void; compact?: boolean }) {
+  return (
+    <div className={`lv-issue ${issue.severity === "block" ? "is-block" : ""} ${compact ? "is-compact" : ""}`}>
+      <div className="lv-issue-title">
+        <Icon name={issue.severity === "block" ? "alert" : "info"} size={15} /> {issue.title}
+      </div>
+      <div className="lv-issue-detail">{issue.detail}</div>
+      <div className="lv-issue-actions">
+        {issue.fix && <button className="lv-btn-primary" onClick={onFix}>{issue.fix.label}</button>}
+        <button className="lv-btn" onClick={onDismiss}>Ignorieren</button>
+      </div>
+    </div>
+  );
+}
+
+function AssistantPanel({ issues, design, onFix, onDismiss, onFocus }: { issues: LintIssue[]; design: Design; onFix: (i: LintIssue) => void; onDismiss: (k: string) => void; onFocus: (i: LintIssue) => void }) {
+  const protectedFields = Object.values(design.content).filter((f) => f.protected);
+  return (
+    <aside className="lv-assistant">
+      <div className="lv-assistant-head">
+        <span className="lv-logo-dot" /> Open Canvas
+      </div>
+      <div className="lv-assistant-body">
+        <div className="lv-bubble-user">Erstelle eine Einladung zum Sommerfest als A4-Poster und Story.</div>
+        <p className="lv-assistant-text">
+          Handgebauter Entwurf aus dem Brand Kit „Nordlicht“. Die Generierung per KI kommt in Schritt 2, bis dahin kannst du alles direkt bearbeiten:
+          Doppelklick auf Text, Ziehen zum Verschieben, Ecken zum Skalieren.
+        </p>
+        {protectedFields.length > 0 && (
+          <div className="lv-chip-row">
+            {protectedFields.map((f) => (
+              <span key={f.id} className="lv-chip"><Icon name="lock" size={12} /> {f.label} geschützt</span>
+            ))}
+          </div>
+        )}
+        <div className="lv-section-label">Prüfung</div>
+        {issues.length === 0 ? (
+          <div className="lv-ok"><Icon name="check" size={15} /> Keine offenen Hinweise</div>
+        ) : (
+          issues.map((i) => (
+            <div key={i.key} onMouseEnter={() => onFocus(i)}>
+              <IssueCard issue={i} onFix={() => onFix(i)} onDismiss={() => onDismiss(i.key)} />
+            </div>
+          ))
+        )}
+        <p className="lv-footnote">Auto-Fix ändert nie Text: jede Korrektur wird vor dem Anwenden gegen die Inhaltsfelder geprüft.</p>
+      </div>
+      <div className="lv-composer">
+        <div className="lv-composer-input">Ändere etwas am Design, @ für Kontext</div>
+        <div className="lv-composer-row">
+          <span className="lv-chip is-blue"><Icon name="palette" size={12} /> Design</span>
+          <span className="lv-composer-note">KI ab Schritt 2</span>
+          <button className="lv-send" disabled><Icon name="send" size={14} /></button>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+function TopBar({
+  design, kit, issues, activePage, canUndo, canRedo, onUndo, onRedo, blocking, onReset,
+}: {
+  design: Design; kit: BrandKit; issues: LintIssue[]; activePage: Page; canUndo: boolean; canRedo: boolean;
+  onUndo: () => void; onRedo: () => void; blocking: number; onReset: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const exportPage = async (page: Page, format: "pdf" | "png") => {
+    setBusy(`${page.id}-${format}`);
+    setError(null);
+    try {
+      const res = await fetch("/api/export", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ design, pageId: page.id, format }),
+      });
+      if (!res.ok) throw new Error((await res.text()) || res.statusText);
+      const blob = await res.blob();
+      download(blob, `${design.id}-${page.id}.${format}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const hints = issues.length;
+  return (
+    <header className="lv-topbar">
+      <button className="lv-icon-btn" title="Schließen" disabled><Icon name="x" size={18} /></button>
+      <div className="lv-title">
+        <div className="lv-title-main">{design.title}</div>
+        <div className="lv-title-sub">Lokal gespeichert · Handgebauter Entwurf · Prüfung: {hints === 0 ? "alles ok" : `${hints} ${hints === 1 ? "Hinweis" : "Hinweise"}`}</div>
+      </div>
+      <span className="lv-pill"><Icon name="grid" size={14} /> {activePage.name}</span>
+      <button className="lv-icon-btn" onClick={onUndo} disabled={!canUndo} title="Rückgängig (⌘Z)"><Icon name="undo" size={17} /></button>
+      <button className="lv-icon-btn" onClick={onRedo} disabled={!canRedo} title="Wiederholen (⇧⌘Z)"><Icon name="redo" size={17} /></button>
+      <div className="lv-spacer" />
+      <span className="lv-pill"><Icon name="palette" size={14} /> Brand Kit: {kit.name}</span>
+      <button className="lv-btn" onClick={onReset} title="Auf das Ausgangsdesign zurücksetzen"><Icon name="reset" size={14} /> Zurücksetzen</button>
+      <div className="lv-export-wrap">
+        <button className="lv-btn-primary" onClick={() => setOpen((o) => !o)}>Exportieren</button>
+        {open && (
+          <div className="lv-menu">
+            {blocking > 0 && (
+              <div className="lv-menu-warn"><Icon name="alert" size={14} /> {blocking} offene {blocking === 1 ? "Stelle" : "Stellen"} blockieren den Druck. Export ist trotzdem möglich.</div>
+            )}
+            {design.pages.map((p) => (
+              <button key={p.id} className="lv-menu-item" disabled={!!busy} onClick={() => exportPage(p, p.format === "poster-a4" ? "pdf" : "png")}>
+                <Icon name={busy === `${p.id}-${p.format === "poster-a4" ? "pdf" : "png"}` ? "loader" : "download"} size={14} className={busy ? "lv-spin" : undefined} />
+                <span>
+                  <strong>{p.name}</strong>
+                  <small>{p.format === "poster-a4" ? "Druck-PDF · A4 + 3 mm Beschnitt" : "PNG · 1080 × 1920"}</small>
+                </span>
+              </button>
+            ))}
+            <button className="lv-menu-item" onClick={() => download(new Blob([JSON.stringify(design, null, 2)], { type: "application/json" }), `${design.id}.json`)}>
+              <Icon name="file" size={14} />
+              <span><strong>Design-JSON</strong><small>Seiten, Ebenen, Inhalte</small></span>
+            </button>
+            {error && <div className="lv-menu-error">{error}</div>}
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}
+
+function download(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function ToolRail({ onAddText }: { onAddText: () => void }) {
+  const items: { icon: string; label: string; onClick?: () => void }[] = [
+    { icon: "sparkle", label: "KI" },
+    { icon: "grid", label: "Vorlagen" },
+    { icon: "shape", label: "Elemente" },
+    { icon: "text", label: "Text", onClick: onAddText },
+    { icon: "bookmark", label: "Brand" },
+    { icon: "download", label: "Uploads" },
+    { icon: "image", label: "Bilder" },
+  ];
+  return (
+    <nav className="lv-rail">
+      {items.map((it) => (
+        <button key={it.label} className={`lv-rail-item ${it.label === "KI" ? "is-active" : ""}`} onClick={it.onClick} disabled={!it.onClick && it.label !== "KI"} title={it.onClick ? it.label : `${it.label} (später)`}>
+          <Icon name={it.icon} size={18} />
+          <span>{it.label}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+function RightPanel({
+  design, page, history, selection, onSelect, onCommit, onUndoEntry,
+}: {
+  design: Design; page: Page; history: HistoryEntry[]; selection: Selection | null;
+  onSelect: (s: Selection) => void; onCommit: (label: string, changes: Change[]) => void; onUndoEntry: (id: string) => void;
+}) {
+  const layers = [...page.layers].reverse();
+  return (
+    <aside className="lv-right">
+      <div className="lv-panel-title">Ebenen</div>
+      <div className="lv-panel-sub">{page.name}</div>
+      <div className="lv-layers">
+        {layers.map((l) => {
+          const active = selection?.pageId === page.id && selection.layerId === l.id;
+          const field = l.type === "text" ? design.content[l.contentRef] : undefined;
+          const isProt = l.type === "text" && l.override === null && field?.protected;
+          return (
+            <div key={l.id} className={`lv-layer-row ${active ? "is-active" : ""}`} onClick={() => onSelect({ pageId: page.id, layerId: l.id })}>
+              <Icon name={l.type === "text" ? "text" : l.type === "logo" ? "bookmark" : l.type === "image" ? "image" : "shape"} size={14} />
+              <span className="lv-layer-name">{l.name}</span>
+              <span className="lv-layer-flags">
+                {l.type === "text" && isShared(design, l) && <span title="Inhalt mit anderen Formaten geteilt"><Icon name="link" size={13} /></span>}
+                {l.type === "text" && l.override !== null && <span className="lv-flag-text" title="Eigener Text nur auf dieser Seite">nur hier</span>}
+                {l.pinned && (
+                  <button className="lv-flag-btn" title="Bewusst platziert, klicken zum Lösen" onClick={(e) => { e.stopPropagation(); onCommit(`${l.name} gelöst`, [layerChange(design, page.id, l.id, { pinned: false })]); }}>
+                    <Icon name="pin" size={13} />
+                  </button>
+                )}
+                {l.type === "text" && field && l.override === null && (
+                  <button
+                    className={`lv-flag-btn ${isProt ? "" : "is-faint"}`}
+                    title={isProt ? "Geschützt: KI und Auto-Fix ändern diesen Text nie. Klicken zum Entsperren." : "Klicken zum Schützen"}
+                    onClick={(e) => { e.stopPropagation(); onCommit(`${field.label} ${isProt ? "entsperrt" : "geschützt"}`, [contentChange(design, field.id, { protected: !isProt })]); }}
+                  >
+                    <Icon name={isProt ? "lock" : "unlock"} size={13} />
+                  </button>
+                )}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <p className="lv-legend">
+        Link: Inhalt mit anderem Format geteilt<br />Pin: bewusst platziert, Auto-Layout lässt es stehen<br />Schloss: geschützt
+      </p>
+
+      <div className="lv-panel-title">Verlauf</div>
+      <div className="lv-history">
+        {history.length === 0 && <div className="lv-panel-sub">Noch keine Änderungen</div>}
+        {[...history].reverse().map((h) => (
+          <div key={h.id} className={`lv-history-row ${h.undone ? "is-undone" : ""}`}>
+            <Icon name={h.source === "autofix" ? "check" : h.source === "ai" ? "sparkle" : "pin"} size={13} />
+            <span>{h.source === "autofix" ? "" : h.source === "ai" ? "KI: " : ""}{h.label}</span>
+            {!h.undone && (
+              <button className="lv-flag-btn" title="Nur diesen Schritt rückgängig machen" onClick={() => onUndoEntry(h.id)}>
+                <Icon name="undo" size={13} />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <p className="lv-legend">Jeder Schritt lässt sich einzeln zurücknehmen. Spätere Edits bleiben.</p>
+    </aside>
+  );
+}
