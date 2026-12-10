@@ -187,6 +187,7 @@ const STEP_FNS: Record<StepName, (job: Job, kit: BrandKit, p: P) => Promise<unkn
     const route = job.steps.route.output as Route;
     const check = job.steps.check.output as CheckResult;
     if (p.llm.name === "mock" || !p.renderer.screenshot) {
+      if (p.llm.name !== "mock") job.log.push("judge: kein Screenshot möglich, regelbasierte Ersatzbewertung");
       return mockJudge(job);
     }
     const images = [];
