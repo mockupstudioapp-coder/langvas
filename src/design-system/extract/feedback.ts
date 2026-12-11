@@ -66,6 +66,8 @@ export interface DsCorrection {
   patch: FeedbackOut;
   /** Kam die Erklärung von einer Entscheidungskarte, steht hier deren Id. */
   questionId?: string;
+  /** Weitere offene Karten zur selben Angabe, die diese Erklärung mit beantwortet hat. */
+  alsoAnswers?: string[];
   at: string;
 }
 

@@ -181,7 +181,7 @@ export function textsMessages(input: { brand: MeasuredBrand; look: LookOut | nul
         "- Jede Aussage über Haltung und Prinzipien braucht ein wörtliches Zitat aus den Quellen (quote, exakt kopiert, höchstens 200 Zeichen). Ohne passendes Zitat: quote leer lassen und confidence low.",
         "- stance (Haltung): ein, zwei Sätze, wofür die Marke steht und was daraus für Gestaltung folgt. meaning: ein englischer Satz für ein Bildmodell. Nur wenn die Texte es hergeben, sonst null.",
         "- principles: 3 bis 5. Jedes Prinzip nennt in visibleAs mindestens eine SICHTBARE Gestaltungsentscheidung aus dem Gemessenen oder Gesehenen (Farbe, Fläche, Schrift, Titel, Bild, Form). Ein Prinzip ohne sichtbare Entscheidung ist wertlos. why: warum, aus Sicht der Marke.",
-        "- voice: Anrede (du/Sie/ihr), Ton (3 bis 5 Wörter), was der Ton nie ist, ein typischer Satzbau (houseMove), Gruß oder Schlussformel falls sichtbar, sample: ein kurzes wörtliches Beispiel aus den Texten.",
+        "- voice: address = genau ein Wort: du, Sie, ihr oder you (englische Texte); alles Weitere zur Ansprache gehört in houseMove. Ton (3 bis 5 Wörter), was der Ton nie ist, ein typischer Satzbau (houseMove), Gruß oder Schlussformel falls sichtbar, sample: ein kurzes wörtliches Beispiel aus den Texten.",
         "- pairingsNever: höchstens 3 Farbkombinationen (Hexwerte aus der Messung), die erkennbar nicht zur Marke passen, z. B. weil sie zu wenig Kontrast haben oder nie vorkommen. why: kurz.",
         "- questions: höchstens 2 echte Unklarheiten, die nur ein Mensch der Marke beantworten kann, mit Belegen und 2 bis 3 Antworten.",
         "- notCovered: was sich aus diesem Material NICHT sagen lässt (z. B. Druckfarben, Print-Regeln).",

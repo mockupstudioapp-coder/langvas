@@ -174,9 +174,35 @@ export async function explain(
       q.answer = "explained";
     }
   }
+  // Andere offene Karten zur selben Angabe sind damit auch beantwortet
+  // (z. B. „Wird pk-recoleta künftig geladen?“, nachdem die Schrift erklärt wurde).
+  const words = mentionsOf(run, target);
+  const also = words.length
+    ? r.questions.filter((q) => q.answer === null && q.id !== questionId && q.kind !== "stance" && words.some((w) => `${q.title} ${q.sub}`.toLowerCase().includes(w)))
+    : [];
+  for (const q of also) {
+    if (!q.options.some((o) => o.id === "explained")) q.options.push({ id: "explained", label: "Schon erklärt", detail: input.text.slice(0, 160) });
+    q.answer = "explained";
+  }
+  if (also.length) correction.alsoAnswers = also.map((q) => q.id);
   rebuild(r);
   r.updatedAt = new Date().toISOString();
   return { run: r, correction, question: null };
+}
+
+/** Woran man eine Angabe in anderen Fragen wiedererkennt: Schriftname, Hexwert, Farbname. */
+function mentionsOf(run: DsRun, t: DsTarget): string[] {
+  const e = run.essence;
+  if (!e) return [];
+  if (t.kind === "font") {
+    const f = e.fixed.fonts.find((x) => x.id === t.id);
+    return f && f.family.length >= 4 ? [f.family.toLowerCase()] : [];
+  }
+  if (t.kind === "color") {
+    const c = e.fixed.colors.find((x) => x.id === t.id);
+    return c ? [c.hex.toLowerCase(), ...(c.name.length >= 4 ? [c.name.toLowerCase()] : [])] : [];
+  }
+  return [];
 }
 
 export function undoCorrection(run: DsRun, id: string): DsRun {
@@ -184,9 +210,10 @@ export function undoCorrection(run: DsRun, id: string): DsRun {
   const c = (r.corrections ?? []).find((x) => x.id === id);
   r.corrections = (r.corrections ?? []).filter((x) => x.id !== id);
   const qid = c?.questionId ?? (c?.target.kind === "question" ? c.target.id : undefined);
-  if (qid) {
-    const q = r.questions.find((x) => x.id === qid);
-    if (q && q.answer === "explained" && !r.corrections.some((x) => x.questionId === qid || (x.target.kind === "question" && x.target.id === qid))) q.answer = null;
+  for (const id of [...(qid ? [qid] : []), ...(c?.alsoAnswers ?? [])]) {
+    const q = r.questions.find((x) => x.id === id);
+    const still = r.corrections.some((x) => x.questionId === id || (x.target.kind === "question" && x.target.id === id) || x.alsoAnswers?.includes(id));
+    if (q && q.answer === "explained" && !still) q.answer = null;
   }
   rebuild(r);
   r.updatedAt = new Date().toISOString();

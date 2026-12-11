@@ -152,7 +152,7 @@ export function buildEssence(input: EssenceInput): { essence: BrandEssence | nul
     .map((p, i) => ({ id: `prinzip-${i + 1}`, name: p.name, visibleAs: p.visibleAs, why: p.why, weight: p.weight, origin: read(p.quote, !!checks?.principles[i], host, p.confidence) }));
 
   const voice: BrandEssence["voice"] = texts
-    ? { address: texts.voice.address, tone: texts.voice.tone, toneNot: texts.voice.toneNot, ...(texts.voice.houseMove ? { houseMove: texts.voice.houseMove } : {}), ...(texts.voice.signoff ? { signoff: texts.voice.signoff } : {}), origin: read(texts.voice.sample, !!texts.voice.sample && texts.voice.sample.length >= 12, host, "medium") }
+    ? { address: shortAddress(texts.voice.address), tone: texts.voice.tone, toneNot: texts.voice.toneNot, ...(texts.voice.houseMove ? { houseMove: texts.voice.houseMove } : {}), ...(texts.voice.signoff ? { signoff: texts.voice.signoff } : {}), origin: read(texts.voice.sample, !!texts.voice.sample && texts.voice.sample.length >= 12, host, "medium") }
     : { address: "offen", tone: [], toneNot: [], origin: seen("low") };
 
   const media: BrandEssence["media"] = [
@@ -191,4 +191,15 @@ export function buildEssence(input: EssenceInput): { essence: BrandEssence | nul
   const corrected = BrandEssenceSchema.safeParse(applyCorrections(parsed.data, input.corrections ?? []));
   if (!corrected.success) return { essence: parsed.data, errors: corrected.error.issues.map((i) => `Korrektur: ${i.path.join(".")}: ${i.message}`) };
   return { essence: corrected.data, errors: checkEssence(corrected.data) };
+}
+
+/** Anrede als ein Wort. Modelle schreiben hier manchmal einen ganzen Satz. */
+export function shortAddress(a: string): string {
+  const t = a.trim();
+  if (t.length <= 8) return t || "offen";
+  const m = t.match(/[„"(]?\b(du|Sie|ihr|you)\b/);
+  if (m) return m[1];
+  if (/\bduzen|\bgeduzt/i.test(t)) return "du";
+  if (/\bsiezen|\bgesiezt/i.test(t)) return "Sie";
+  return "gemischt";
 }

@@ -414,9 +414,9 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
               <p className={s.sub}>{q.sub}</p>
               <div className={s.options} style={{ gridTemplateColumns: q.options.length === 2 || q.options.some((o) => o.swatch || o.image) ? "repeat(2, 1fr)" : "1fr" }}>
                 {q.options.map((o) => {
-                  const on = (picked[q.id] ?? q.recommended) === o.id;
+                  const on = explainQ !== q.id && (picked[q.id] ?? q.recommended) === o.id;
                   return (
-                    <button key={o.id} className={`${s.option} ${on ? s.optionOn : ""}`} onClick={() => setPicked((p) => ({ ...p, [q.id]: o.id }))}>
+                    <button key={o.id} className={`${s.option} ${on ? s.optionOn : ""}`} onClick={() => { setPicked((p) => ({ ...p, [q.id]: o.id })); setExplainQ(null); }}>
                       <OptionPreview o={o} run={run} />
                       <div className={s.optionBody}>
                         <div className={s.optionLabel}>{o.label}</div>

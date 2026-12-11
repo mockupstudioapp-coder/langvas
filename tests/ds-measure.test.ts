@@ -4,6 +4,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { aggregate, cleanFamily } from "@/design-system/extract/aggregate";
+import { shortAddress } from "@/design-system/extract/essence";
 import { measureSite } from "@/design-system/extract/measure";
 import { answer, explain, newRun, runStep, undoCorrection, type DsRun } from "@/design-system/extract/run";
 import type { LlmProvider } from "@/pipeline/providers";
@@ -191,6 +192,14 @@ describe.skipIf(!chrome)("Einlese-Lauf (Schritte, Karten, Modell)", () => {
     const viaQ = await explain(run, { target: { kind: "question", id: q.id }, text: "Keins davon, wir sind einfach der Kiosk." }, { llm: reply({ learned: "Der Kiosk will einfach Kiosk sein." }) });
     expect(viaQ.run.questions[0].answer).toBe("explained");
     expect(viaQ.run.essenceErrors).toEqual([]);
+    // Eine Erklärung zur Schrift beantwortet auch eine offene Karte, die nach derselben Schrift fragt
+    const withQ: DsRun = structuredClone(run);
+    const fam = withQ.essence!.fixed.fonts.find((f) => f.role === "Überschriften")!;
+    withQ.questions.push({ id: "open-9", kind: "open", title: `Wird ${fam.family} künftig geladen?`, sub: "", options: [{ id: "o0", label: "Ja", detail: "" }, { id: "o1", label: "Nein", detail: "" }], recommended: "o0", evidence: [], answer: null });
+    const byFont = await explain(withQ, { target: { kind: "font", id: fam.id! }, text: "Heißt bei uns Kiosk Serif." }, { llm: reply({ name: "Kiosk Serif" }) });
+    expect(byFont.run.questions.find((x) => x.id === "open-9")?.answer).toBe("explained");
+    expect(byFont.correction?.alsoAnswers).toContain("open-9");
+    expect(undoCorrection(byFont.run, byFont.correction!.id).questions.find((x) => x.id === "open-9")?.answer).toBeNull();
   });
 
   it("Testbetrieb ohne Modelle liefert trotzdem ein gültiges Modell", async () => {
@@ -215,5 +224,15 @@ describe("Schriftnamen säubern", () => {
     expect(cleanFamily("Inter")).toEqual({ family: "Inter", weight: null });
     expect(cleanFamily("Recoletaalt")).toEqual({ family: "Recoletaalt", weight: null });
     expect(cleanFamily("pk-recoleta")).toEqual({ family: "pk-recoleta", weight: null });
+  });
+});
+
+describe("Anrede kurz halten", () => {
+  it("macht aus einem Satz ein Wort", () => {
+    expect(shortAddress("du")).toBe("du");
+    expect(shortAddress("Wir sprechen die Kundschaft direkt an, meist im Imperativ („Pop one in“); Englisch, informelles „you/we“.")).toBe("you");
+    expect(shortAddress("Wir duzen alle Kundinnen und Kunden")).toBe("du");
+    expect(shortAddress("Förmlich, mit Sie und Nachnamen")).toBe("Sie");
+    expect(shortAddress("Mal so, mal so je nach Kanal")).toBe("gemischt");
   });
 });

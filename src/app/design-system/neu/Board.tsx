@@ -141,7 +141,7 @@ export function Board({ run, skipped, deciding, focus, onFocus }: { run: DsRun |
   const stanceText: string | null = ess ? (ess.stance?.statement ?? null) : stanceDropped ? null : (texts?.stance?.statement ?? null);
   const stanceSrc = ess?.stance?.origin.source === "Erklärt in der Einrichtung" ? "von euch formuliert" : `${run?.checks?.stance ? `aus ${host(texts?.stance?.source ?? "")}` : "abgeleitet, ohne wörtlichen Beleg"}${stanceQ?.answer === "yes" ? " · bestätigt" : ""}`;
   const princ = ess ? ess.principles.map((p) => ({ name: p.name, unsure: p.origin.method === "inferred" })) : (texts?.principles ?? []).map((p, i) => ({ name: p.name, unsure: run?.checks?.principles[i] === false }));
-  const voiceAddr = ess?.voice.address ?? texts?.voice.address ?? "";
+  const voiceAddr = ess?.voice.address ?? (texts && texts.voice.address.length <= 8 ? texts.voice.address : "");
   const voiceTone = ess?.voice.tone ?? texts?.voice.tone ?? [];
   const haltState: TileState = !run ? "empty" : !done("texts") ? pending("texts") : askState(["stance"], "done");
   const pillCls = stage === "ready" ? s.pillOk : stage === "empty" ? "" : s.pillBlue;
