@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, u
 import { PageRenderer } from "@/design-space/renderer/PageRenderer";
 import { resolveColor, type BrandKit } from "@/contract/brand-kit";
 import { applyChanges, applyTextSafe, ContentGuardError, contentChange, layerChange, newId, type Change, type HistoryEntry } from "@/contract/changes";
-import { DesignSchema, isShared, textOf, type Design, type Layer, type Page, type TextLayer } from "@/contract/design";
+import { DesignSchema, isShared, textOf, type Design, type ImageLayer, type Layer, type Page, type TextLayer } from "@/contract/design";
 import { brandChanges, planBrandApply, type BrandChoice } from "@/design-system/apply-brand";
 import { getBrandKit, listBrandKits } from "@/design-system/kits";
 import { checkFacts } from "@/design-system/lint/facts";
@@ -15,6 +15,8 @@ import { contentCheck, factsFromDesign } from "@/design-space/review/content-che
 import { BrandCanvas, BrandPanel, BrandSummary, type BrandView } from "./BrandPanel";
 import { ExportPanel } from "./ExportPanel";
 import { Icon } from "./icons";
+import { ImagePanel, ImageToolbar, swapImageChanges, type Crop } from "./ImageTools";
+import { cropChange } from "@/design-space/image-ops";
 import { SYNC_LABEL, useDesignSync, type Snapshot, type SyncStatus } from "./sync";
 import { HintCard, layerLabel, OpenSpotCard, SpotMarkers } from "./Review";
 import { initialState, reducer, type Selection } from "./store";
@@ -84,7 +86,18 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
     return layerChange(state.design, drag.pageId, drag.layerId, { x: r(x), y: r(y), w: r(w), h: r(h), pinned: true });
   }, [drag, dragDelta, state.design]);
 
-  const design = useMemo(() => (dragChange ? applyChanges(state.design, [dragChange]) : state.design), [state.design, dragChange]);
+  // Vorschau beim Zuschneiden (erst beim Loslassen ein Verlaufsschritt)
+  const [cropPreview, setCropPreview] = useState<{ pageId: string; layerId: string; crop: Crop } | null>(null);
+  const [imagePanel, setImagePanel] = useState(false);
+  const imageTarget = useMemo(() => {
+    const sel = state.selection;
+    const l = sel && state.design.pages.find((p) => p.id === sel.pageId)?.layers.find((x) => x.id === sel.layerId);
+    return l && l.type === "image" ? sel : null;
+  }, [state.selection, state.design]);
+  const design = useMemo(() => {
+    const preview = [dragChange, cropPreview && cropChange(state.design, cropPreview.pageId, cropPreview.layerId, cropPreview.crop)].filter((c): c is Change => !!c);
+    return preview.length ? applyChanges(state.design, preview) : state.design;
+  }, [state.design, dragChange, cropPreview]);
 
   useEffect(() => {
     if (!drag) return;
@@ -133,6 +146,30 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
     () => [...checkFacts(state.design, facts), ...lintDesign(state.design, kit, measurements)].filter((i) => !state.dismissed.includes(i.key)),
     [state.design, kit, measurements, state.dismissed, facts],
   );
+  // Der Archetyp hilft weiter: Nach einer Textänderung zieht das Layout nach (Rahmen breiter
+  // oder höher, Folgendes rückt nach), im selben Verlaufsschritt. Bewusst Platziertes bleibt.
+  const sessionStart = useRef(Date.now());
+  const flowChecked = useRef(new Set<string>());
+  useEffect(() => {
+    if (drag || state.editing || !fontsReady) return;
+    const last = state.history[state.history.length - 1];
+    if (!last || last.undone || last.at < sessionStart.current || flowChecked.current.has(last.id)) return;
+    flowChecked.current.add(last.id);
+    const contents = new Set(last.changes.flatMap((c) => (c.kind === "content" && "value" in c.after ? [c.contentId] : [])));
+    const layers = new Set(last.changes.flatMap((c) => (c.kind === "layer" && "override" in c.after ? [`${c.pageId}/${c.layerId}`] : [])));
+    if (!contents.size && !layers.size) return;
+    const touched = (i: LintIssue) => {
+      const l = state.design.pages.find((p) => p.id === i.pageId)?.layers.find((x) => x.id === i.layerId);
+      return !!l && l.type === "text" && (layers.has(`${i.pageId}/${l.id}`) || (l.override === null && contents.has(l.contentRef)));
+    };
+    const follow = issues.filter((i) => i.ruleId === "text-overflow" && i.fix?.follows && touched(i));
+    if (!follow.length) return;
+    const pageName = (id: string) => state.design.pages.find((p) => p.id === id)?.name.replace("Instagram ", "") ?? id;
+    dispatch({ type: "amend", id: last.id, note: "Layout rückt nach", changes: follow.flatMap((i) => i.fix!.changes) });
+    dispatch({ type: "toast", message: `Layout nachgezogen: ${follow.map((i) => `${i.fix!.label} (${pageName(i.pageId)})`).join(" · ")}` });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [measurements]);
+
   const openSpots = useMemo(() => issues.filter((i) => i.severity === "block").map((issue, idx) => ({ n: idx + 1, issue })), [issues]);
   const hints = useMemo(() => issues.filter((i) => i.severity === "hint"), [issues]);
   const content = useMemo(() => contentCheck(seed, state.design, facts), [seed, state.design, facts]);
@@ -174,6 +211,9 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (state.editing) return;
+      // Eingaben (Regler, Textfelder) behalten ihre Tasten
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === "z") {
         e.preventDefault();
@@ -334,7 +374,7 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
         />
 
         <div className={`lv-workspace ${brand ? "is-brand" : ""}`}>
-          <ToolRail onAddText={addText} onBrand={() => (brand ? setBrand(null) : openBrand())} brandActive={!!brand} />
+          <ToolRail onAddText={addText} onBrand={() => (brand ? setBrand(null) : openBrand())} brandActive={!!brand} onImages={() => setImagePanel((v) => !v)} imagesActive={imagePanel} />
 
           {brand && brandResult && (
             <div className="lv-canvas">
@@ -352,6 +392,21 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
             </div>
           )}
           <div className="lv-canvas" style={brand && brandResult ? { display: "none" } : undefined} onPointerDown={() => dispatch({ type: "select", selection: null })}>
+            {imagePanel && (
+              <ImagePanel
+                design={state.design}
+                kit={kit}
+                target={imageTarget}
+                onClose={() => setImagePanel(false)}
+                onSwap={(img, label) => {
+                  const t = imageTarget ?? defaultImageTarget(state.design, state.activePageId);
+                  if (!t) return dispatch({ type: "toast", message: "Dieses Design hat keinen Bildplatz." });
+                  dispatch({ type: "commit", label: `Bild getauscht: ${label}`, changes: swapImageChanges(state.design, t.pageId, t.layerId, img) });
+                  dispatch({ type: "select", selection: t });
+                  setImagePanel(false);
+                }}
+              />
+            )}
             {store.conflict && (
               <div className="lv-sync-conflict" onPointerDown={(e) => e.stopPropagation()}>
                 <div className="lv-issue-title"><Icon name="alert" size={15} /> Dieses Design wurde woanders geändert</div>
@@ -423,6 +478,20 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
                           history={history}
                           onCommit={(label, changes) => dispatch({ type: "commit", label, changes })}
                           onUndoEntry={(id) => dispatch({ type: "undoEntry", id })}
+                        />
+                      )}
+                      {selected && selected.layer.type === "image" && !drag && (
+                        <ImageToolbar
+                          key={selected.layer.id}
+                          design={state.design}
+                          page={page}
+                          layer={findLayer(state.design, page.id, selected.layer.id) as ImageLayer}
+                          scale={scale}
+                          history={history}
+                          onCommit={(label, changes) => dispatch({ type: "commit", label, changes })}
+                          onUndoEntry={(id) => dispatch({ type: "undoEntry", id })}
+                          onPreview={(crop) => setCropPreview(crop ? { pageId: page.id, layerId: selected.layer.id, crop } : null)}
+                          onOpenImages={() => setImagePanel(true)}
                         />
                       )}
                     </div>
@@ -736,7 +805,7 @@ function TopBar({
   );
 }
 
-function ToolRail({ onAddText, onBrand, brandActive }: { onAddText: () => void; onBrand: () => void; brandActive: boolean }) {
+function ToolRail({ onAddText, onBrand, brandActive, onImages, imagesActive }: { onAddText: () => void; onBrand: () => void; brandActive: boolean; onImages: () => void; imagesActive: boolean }) {
   const items: { icon: string; label: string; onClick?: () => void }[] = [
     { icon: "sparkle", label: "KI" },
     { icon: "grid", label: "Vorlagen" },
@@ -744,12 +813,13 @@ function ToolRail({ onAddText, onBrand, brandActive }: { onAddText: () => void; 
     { icon: "text", label: "Text", onClick: onAddText },
     { icon: "bookmark", label: "Brand", onClick: onBrand },
     { icon: "download", label: "Uploads" },
-    { icon: "image", label: "Bilder" },
+    { icon: "image", label: "Bilder", onClick: onImages },
   ];
+  const active = brandActive ? "Brand" : imagesActive ? "Bilder" : "KI";
   return (
     <nav className="lv-rail">
       {items.map((it) => (
-        <button key={it.label} className={`lv-rail-item ${(brandActive ? it.label === "Brand" : it.label === "KI") ? "is-active" : ""}`} onClick={it.onClick} disabled={!it.onClick && it.label !== "KI"} title={it.onClick ? it.label : `${it.label} (später)`}>
+        <button key={it.label} className={`lv-rail-item ${it.label === active ? "is-active" : ""}`} onClick={it.onClick} disabled={!it.onClick && it.label !== "KI"} title={it.onClick ? it.label : `${it.label} (später)`}>
           <Icon name={it.icon} size={18} />
           <span>{it.label}</span>
         </button>
@@ -827,4 +897,14 @@ function RightPanel({
 function steps(history: HistoryEntry[]): string {
   const n = history.filter((h) => !h.undone).length;
   return `${n} ${n === 1 ? "Schritt" : "Schritte"}`;
+}
+
+/** Hauptbild der Seite (Bildplatz des Archetyps), auch wenn er noch leer und ausgeblendet ist. */
+function defaultImageTarget(design: Design, pageId: string): Selection | null {
+  const pages = [design.pages.find((p) => p.id === pageId), ...design.pages].filter((p): p is Page => !!p);
+  for (const p of pages) {
+    const l = p.layers.find((x) => x.type === "image");
+    if (l) return { pageId: p.id, layerId: l.id };
+  }
+  return null;
 }

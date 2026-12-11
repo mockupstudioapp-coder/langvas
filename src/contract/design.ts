@@ -71,6 +71,13 @@ export const ImageLayerSchema = LayerBase.extend({
   assetRef: z.string().nullable().default(null),
   fit: z.enum(["cover", "contain"]).default("cover"),
   alt: z.string().default(""),
+  /**
+   * Ausschnitt nur für diese Seite: Fokuspunkt (0–1) und Zoom (≥ 1). null = Zuschnitt
+   * des Archetyps (mittig, ohne Zoom).
+   */
+  crop: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), zoom: z.number().min(1).max(4) }).nullable().default(null),
+  /** Bildplätze mit demselben Schlüssel zeigen in allen Formaten dasselbe Bild (wie geteilte Texte). */
+  shared: z.string().nullable().default(null),
 });
 
 export const LayerSchema = z.discriminatedUnion("type", [

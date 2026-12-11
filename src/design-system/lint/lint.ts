@@ -4,10 +4,16 @@ import { isShared, textOf, type Design, type Layer, type Measurements, type Page
 export type { Measurements, TextMeasure } from "@/contract/design";
 import { contrastRatio, parseHex } from "./color";
 import { proposeShorter } from "./shorten";
+import { flowGrow } from "../layout/flow";
 
 export interface LintFix {
   label: string;
   changes: Change[];
+  /**
+   * Layoutvariante des Archetyps (breiter, höher mit Nachrücken): Der Editor wendet sie
+   * nach einer Textänderung von selbst an, im selben Verlaufsschritt. Schriftgröße bleibt.
+   */
+  follows?: boolean;
 }
 
 /**
@@ -76,11 +82,17 @@ function textOverflow(design: Design, kit: BrandKit, page: Page, layer: TextLaye
 
   // 1. Breiter, wenn nur die Breite fehlt und bis zum Rand (Safe Zone bzw. gleicher Abstand wie links) Platz ist
   if (!layer.pinned && overW > 1 && overH <= 1) {
-    const margin = page.safeZone ? Math.max(page.safeZone.right, 0) : Math.max(layer.x, 0);
+    // Story: bis zur Safe Zone. Poster: gleicher Abstand wie links (Satzspiegel), mindestens der Sicherheitsabstand
+    const margin = Math.max(page.safeZone?.right ?? 0, page.unit === "pt" ? Math.max(layer.x, 0) : 0);
     const needW = round1(layer.w + overW + 2);
     if (layer.x + needW <= page.width - margin) {
-      fix = { label: `Rahmen breiter (${round1(layer.w)} → ${needW})`, changes: [layerChange(design, page.id, layer.id, { w: needW })] };
+      fix = { label: `Rahmen breiter (${round1(layer.w)} → ${needW})`, changes: [layerChange(design, page.id, layer.id, { w: needW })], follows: true };
     }
+  }
+  // 1b. Höher: Text wird z. B. zweizeilig, der Rahmen wächst, Folgendes rückt nach (bewusst Platziertes bleibt)
+  if (!fix && overH > 1 && overW <= 1) {
+    const flow = flowGrow(design, page, layer, overH);
+    if (flow) fix = { label: flow.label, changes: flow.changes, follows: true };
   }
   // 2. Kleiner, aber nicht unter die Mindestschrift
   if (!fix) {
@@ -140,7 +152,9 @@ function safeZone(design: Design, page: Page, layer: Layer, m: TextMeasure | und
   const side = worst === out.r ? "rechts" : worst === out.l ? "links" : worst === out.t ? "oben" : "unten";
   let fix: LintFix | undefined;
 
-  if (layer.type === "text" && (side === "rechts" || side === "links") && m?.ink) {
+  // Bewusst verschoben und passt eigentlich hinein: zurückschieben statt verkleinern
+  const fitsWidth = box.w <= zone.r - zone.l + EPS;
+  if (layer.type === "text" && (side === "rechts" || side === "links") && m?.ink && (!layer.pinned || !fitsWidth)) {
     // Zu breiter Text: Schrift verkleinern, Text bleibt.
     const avail = zone.r - Math.max(box.x, zone.l);
     const newSize = shrinkSize(layer.style.size, avail / box.w);
@@ -148,7 +162,8 @@ function safeZone(design: Design, page: Page, layer: Layer, m: TextMeasure | und
       label: `Schrift ${round1(layer.style.size)} → ${newSize}`,
       changes: [layerChange(design, page.id, layer.id, { style: { ...layer.style, size: newSize } })],
     };
-  } else if (!layer.pinned) {
+  } else {
+    // Auch bei bewusst platzierten Ebenen als Vorschlag (die Pipeline wendet ihn dort nicht an)
     const dx = out.l > 0 ? out.l : out.r > 0 ? -out.r : 0;
     const dy = out.t > 0 ? out.t : out.b > 0 ? -out.b : 0;
     fix = {

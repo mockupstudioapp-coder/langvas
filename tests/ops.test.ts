@@ -82,10 +82,10 @@ describe("Linter", () => {
     expect(() => applyTextSafe(base, overflow.fix!.changes)).not.toThrow();
   });
 
-  it("meldet Safe-Zone-Verletzung auf der Story, nicht auf dem Poster", () => {
+  it("Story-Ränder sind strenger als der Sicherheitsabstand im Druck", () => {
     const issues = lintDesign(base, kit, {
       story: { "s-headline": { contentW: 900, contentH: 300, boxW: 900, boxH: 440, ink: { x: 90, y: 640, w: 930, h: 300 } } },
-      poster: { "p-headline": { contentW: 520, contentH: 200, boxW: 520, boxH: 230, ink: { x: 44, y: 262, w: 580, h: 200 } } },
+      poster: { "p-headline": { contentW: 520, contentH: 200, boxW: 520, boxH: 230, ink: { x: 44, y: 262, w: 500, h: 200 } } },
     });
     expect(issues.filter((i) => i.ruleId === "safe-zone").map((i) => i.pageId)).toEqual(["story"]);
   });

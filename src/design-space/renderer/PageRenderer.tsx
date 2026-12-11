@@ -106,7 +106,7 @@ function LayerView(props: PageRendererProps & { layer: Layer }) {
       return (
         <div {...handlers} className="lv-layer" style={{ ...base, overflow: "hidden" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={layer.src} alt={layer.alt} style={{ width: "100%", height: "100%", objectFit: layer.fit }} />
+          <img src={layer.src} alt={layer.alt} style={imageStyle(layer)} />
         </div>
       );
     case "text":
@@ -213,4 +213,12 @@ export function Logo({ color, wordmark, font }: { color: string; wordmark: strin
       </text>
     </svg>
   );
+}
+
+/** Ausschnitt: Fokuspunkt als object-position, Zoom um denselben Punkt. */
+function imageStyle(layer: Extract<Layer, { type: "image" }>): CSSProperties {
+  const c = layer.crop;
+  if (!c) return { width: "100%", height: "100%", objectFit: layer.fit };
+  const pos = `${(c.x * 100).toFixed(2)}% ${(c.y * 100).toFixed(2)}%`;
+  return { width: "100%", height: "100%", objectFit: layer.fit, objectPosition: pos, transform: c.zoom > 1 ? `scale(${c.zoom})` : undefined, transformOrigin: pos };
 }

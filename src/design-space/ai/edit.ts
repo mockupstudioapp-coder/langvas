@@ -2,6 +2,7 @@ import { z } from "zod";
 import { findAsset, listAssets, type BrandKit } from "@/contract/brand-kit";
 import { contentChange, layerChange, type Change, type LayerPatch } from "@/contract/changes";
 import { textOf, type Design, type Layer, type Page } from "@/contract/design";
+import { imageGroup } from "@/design-space/image-ops";
 import { kitSummary } from "@/pipeline/prompts";
 import type { ChatMessage } from "@/pipeline/providers";
 
@@ -119,6 +120,7 @@ function colorOk(kit: BrandKit, c: string): boolean {
 export function toChanges(design: Design, kit: BrandKit, out: EditOutput, req: EditRequest): EditResult {
   const changes: Change[] = [];
   const declined = [...out.declined];
+  const swaps: { pageId: string; layerId: string; src: string; assetRef: string; alt: string }[] = [];
 
   for (const op of out.contentOps) {
     const field = design.content[op.contentId];
@@ -164,7 +166,10 @@ export function toChanges(design: Design, kit: BrandKit, out: EditOutput, req: E
       else if (!asset) declined.push(`Asset ${op.assetId} gibt es im Design System nicht.`);
       else if (asset.approval !== "approved") declined.push(`${asset.name} ist noch nicht freigegeben.`);
       else if (!asset.src) declined.push(`${asset.name} hat noch kein Bild.`);
-      else Object.assign(patch, { src: asset.src, assetRef: asset.id, alt: asset.name });
+      else {
+        Object.assign(patch, { src: asset.src, assetRef: asset.id, alt: asset.name, crop: null });
+        swaps.push({ pageId: page.id, layerId: layer.id, src: asset.src, assetRef: asset.id, alt: asset.name });
+      }
     }
 
     const colorFields: [keyof typeof op, string][] = [["color", "Farbe"], ["background", "Hintergrund"]];
@@ -193,6 +198,17 @@ export function toChanges(design: Design, kit: BrandKit, out: EditOutput, req: E
       // Bewusst angepasst: Position und Größe bleiben bei späteren Auto-Fixes stehen
       if ("x" in patch || "y" in patch || "w" in patch || "h" in patch) patch.pinned = true;
       changes.push(layerChange(design, page.id, layer.id, patch));
+    }
+  }
+
+  // Bild tauschen gilt für alle Formate (wie geteilter Text): fehlende Seiten im selben Schritt nachziehen
+  const touched = new Set(changes.flatMap((c) => (c.kind === "layer" && "src" in c.after ? [`${c.pageId}/${c.layerId}`] : [])));
+  for (const sw of swaps) {
+    for (const g of imageGroup(design, sw.pageId, sw.layerId)) {
+      const key = `${g.pageId}/${g.layer.id}`;
+      if (touched.has(key)) continue;
+      touched.add(key);
+      changes.push(layerChange(design, g.pageId, g.layer.id, { src: sw.src, assetRef: sw.assetRef, alt: sw.alt, crop: null, hidden: false }));
     }
   }
 

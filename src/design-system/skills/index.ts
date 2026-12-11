@@ -71,7 +71,7 @@ function visualLayers(prefix: string, choices: CompositionChoices, box: { x: num
   return [
     {
       id: `${prefix}-visual`, name: "Bild", type: "image", src: shown ? v.src! : "", assetRef: shown ? (v.assetRef ?? null) : null, alt: shown ? (v.alt ?? "") : "",
-      fit: "contain", ...box, rotation: 0, hidden: !shown, pinned: false,
+      fit: "contain", crop: null, shared: "visual", ...box, rotation: 0, hidden: !shown, pinned: false,
     },
   ];
 }
@@ -103,7 +103,12 @@ export const posterA4: Skill = {
     if (has(content, "contact")) layers.push(text("p-contact", "Kontakt", "contact", 48, 794, 340, 16, { font: "body", size: 9, weight: 500, lineHeight: 1.3, color: "#FFFFFFCC" }));
     // Der Logo-Platz existiert immer, ohne Wortmarke ausgeblendet: So kann „Marke anwenden“ ihn später zeigen.
     layers.push({ id: "p-logo", name: "Logo", type: "logo", x: 431, y: 790, w: 116, h: 20, color: "brand.white", rotation: 0, hidden: !kit.logo.wordmark, pinned: false });
-    return { id: "poster", name: "A4 Poster", format: "poster-a4", unit: "pt", width: W, height: H, bleed: mmToPt(3), background: `brand.${choices.background}`, layers };
+    // Sicherheitsabstand im Druck: 5 mm zum Schnitt, damit nichts angeschnitten wird
+    const safe = mmToPt(5);
+    return {
+      id: "poster", name: "A4 Poster", format: "poster-a4", unit: "pt", width: W, height: H, bleed: mmToPt(3),
+      safeZone: { top: safe, right: safe, bottom: safe, left: safe }, background: `brand.${choices.background}`, layers,
+    };
   },
 };
 
@@ -118,7 +123,7 @@ export const story916: Skill = {
       { id: "s-circle", name: "Kreis", type: "shape", shape: "ellipse", x: 640, y: -400, w: 900, h: 900, fill: "brand.accent", rotation: 0, hidden: false, pinned: false, strokeWidth: 0, radius: 0 },
       // Absender links, Kreis und Motiv rechts: nichts überlappt (weiß auf Lime wäre unlesbar).
       // Gesperrte Versalien brauchen Platz: Der Absender darf zweizeilig laufen statt unter 24 px zu schrumpfen.
-      ...visualLayers("s", choices, { x: 600, y: 230, w: 400, h: 400 }),
+      ...visualLayers("s", choices, { x: 610, y: 250, w: 380, h: 380 }),
       text("s-eyebrow", "Absender", "eyebrow", 90, 300, 480, 68, { font: "body", size: 26, weight: 700, lineHeight: 1.2, letterSpacing: 0.22, color: "brand.white", uppercase: true }),
       text("s-headline", "Headline", "headline", 90, 640, 900, 440, { font: "display", size: headlineSize(headline, 900, 230), weight: 900, lineHeight: 0.88, letterSpacing: -0.035, color: "brand.white", verticalAlign: "bottom" }),
       text("s-date", "Datum", "date", 90, 1300, 900, 84, { font: "body", size: 64, weight: 700, lineHeight: 1.15, letterSpacing: -0.01, color: "brand.white" }),

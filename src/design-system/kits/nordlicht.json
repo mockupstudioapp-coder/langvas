@@ -199,10 +199,11 @@
     },
     {
       "id": "safe-zone",
-      "description": "Inhalte müssen innerhalb der Safe Zone liegen.",
+      "description": "Inhalte liegen innerhalb der Safe Zone: Story mit den Instagram-Rändern, Poster mit 5 mm Sicherheitsabstand zum Schnitt.",
       "severity": "hint",
       "scope": {
         "format": [
+          "poster-a4",
           "story-9x16"
         ]
       }

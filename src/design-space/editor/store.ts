@@ -22,6 +22,8 @@ export interface EditorState {
 
 export type EditorAction =
   | { type: "commit"; label: string; source?: HistorySource; changes: Change[] }
+  /** Layout, das der Archetyp nach einer Textänderung nachzieht: gehört zum selben Verlaufsschritt. */
+  | { type: "amend"; id: string; note: string; changes: Change[] }
   | { type: "undoEntry"; id: string }
   | { type: "undoLast" }
   | { type: "redo" }
@@ -62,6 +64,14 @@ export function reducer(state: EditorState, action: EditorAction): EditorState {
         undone: false,
       };
       return { ...state, design: applyChanges(state.design, changes), history: [...state.history, entry], redoStack: [] };
+    }
+    case "amend": {
+      const last = state.history[state.history.length - 1];
+      if (!last || last.id !== action.id || last.undone) return state;
+      const changes = action.changes.filter((c) => JSON.stringify(c.before) !== JSON.stringify(c.after));
+      if (!changes.length) return state;
+      const entry: HistoryEntry = { ...last, label: `${last.label} · ${action.note}`, changes: [...last.changes, ...changes] };
+      return { ...state, design: applyChanges(state.design, changes), history: [...state.history.slice(0, -1), entry] };
     }
     case "undoEntry": {
       const r = undoEntry(state.design, state.history, action.id);
