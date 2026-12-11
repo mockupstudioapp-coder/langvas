@@ -26,6 +26,7 @@ const paths: Record<string, React.ReactNode> = {
   loader: <path d="M21 12a9 9 0 1 1-6.2-8.6" />,
   send: <><path d="M12 19V5" /><path d="M5 12l7-7 7 7" /></>,
   arrow: <><path d="M5 12h14" /><path d="M13 6l6 6-6 6" /></>,
+  circle: <circle cx="12" cy="12" r="7.5" />,
   reset: <><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></>,
 };
 

@@ -255,3 +255,27 @@ button:disabled { cursor: default; opacity: 0.45; }
 .lv-pill.is-action { background: var(--blue-soft); border-color: #c7d0ff; color: var(--blue); cursor: pointer; }
 button.lv-pill { background: #fff; }
 button.lv-pill.is-action { background: var(--blue-soft); }
+
+/* E1: Job läuft im Rahmen des Editors */
+.lv-job-canvas { position: relative; }
+.lv-job-canvas .lv-pages { padding-bottom: 330px; }
+.lv-jobcard.is-floating { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); width: 520px; max-width: calc(100% - 48px); gap: 10px; padding: 16px 18px; z-index: 5; }
+.lv-jobcard .lv-job-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.lv-jobcard .lv-steps li { padding: 5px 2px; }
+.lv-jobcard .lv-steps li small { text-align: right; }
+.lv-jobcard .lv-steps li.is-running { background: none; }
+.lv-jobcard .lv-steps li.is-pending svg { color: #b4b8c3; }
+.lv-job-foot { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.lv-job-foot .lv-footnote { margin: 0; }
+.lv-job-foot .lv-btn-primary { text-decoration: none; }
+.lv-page-frame.is-growing { opacity: 0.92; }
+.lv-skeleton { position: relative; background: #f4f4f5; border: 1px solid #e2e3e7; overflow: hidden; }
+.lv-skeleton b { position: absolute; left: 7%; height: 3.2%; border-radius: 4px; background: #e3e4e8; animation: lv-pulse 1.6s ease-in-out infinite; }
+.lv-skeleton b.is-big { height: 7.5%; }
+.lv-skeleton b.is-pill { height: 5%; border-radius: 999px; }
+.lv-skel-circle { position: absolute; width: 62%; aspect-ratio: 1; border-radius: 999px; right: -14%; top: -14%; opacity: 0.85; }
+.lv-skel-chip { position: absolute; left: 5%; top: 24%; display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 11px; color: #3a3d46; z-index: 1; }
+@keyframes lv-pulse { 50% { opacity: 0.55; } }
+.lv-field { border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.lv-field-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); }
+.lv-field-value { font-size: 13px; color: var(--ink); line-height: 1.35; }
