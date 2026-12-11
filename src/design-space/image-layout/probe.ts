@@ -14,10 +14,10 @@ import type { Store } from "@/storage/store";
 import { alignToTargets, composeImageDesign, settleLayout, useArtworkHeadline, type FitResult } from "./compose";
 import { falClient, NB3, type FalClient, type FalImageFile, type FalOutcome, type FalPending } from "./fal";
 import { aspectFor, boxToFrame, boxToPixels, coverTransform, type Box } from "./geometry";
-import { mapSvgTexts, mappingMessages, MappingSchema, plateCheckMessages, PlateCheckSchema, type Mapping, type PlateCheck } from "./mapping";
+import { mapSvgTexts, mappingMessages, MappingSchema, motifCheckMessages, MotifCheckSchema, plateCheckMessages, PlateCheckSchema, type Mapping, type PlateCheck } from "./mapping";
 import { MOCK_ART, mockFal, mockPoster } from "./mock";
 import { backdropOf, buildMask, bytesToDataUrl, diffByMask, imageSize, inkShape, loadBytes, localCutout, meanColor, shapeSimilarity, toDataUrl, trimAlpha } from "./pixels";
-import { artMessages, ArtSchema, DECOMPOSE_PROMPT, imageText, posterPrompt, REMOVE_TEXT_PROMPT, usedRefs, type ArtDirection } from "./prompt";
+import { artMessages, contrastRepairPrompt, pairingRules, ArtSchema, DECOMPOSE_PROMPT, imageText, posterPrompt, REMOVE_TEXT_PROMPT, usedRefs, type ArtDirection } from "./prompt";
 
 /**
  * Probe „Plakat aus dem Bild nachbauen“: ein Briefing, drei Wege nebeneinander.
@@ -91,6 +91,8 @@ export function createProbe(input: {
 }
 
 export function nextProbeStep(p: Probe): ProbeStep | null {
+  // Ältere Läufe kennen neuere Schritte nicht: die gelten als offen
+  for (const s of PROBE_STEPS) p.steps[s] ??= { status: "pending", attempts: 0 };
   return PROBE_STEPS.find((s) => p.steps[s].status !== "done") ?? null;
 }
 
@@ -380,6 +382,57 @@ const STEP: Record<ProbeStep, StepFn> = {
     }
     for (const r of [a, b]) if (r.plate) r.plateRaster = r.plate.src;
     return (!!a.plate || a.status === "failed") && (!!b.plate || b.status === "failed");
+  },
+
+  async motif(p, ctx) {
+    const kit = getBrandKit(p.kitId);
+    let waiting = false;
+    for (const id of ROUTES) {
+      const r = p.routes[id];
+      if (r.status === "failed" || !r.plate || r.motif?.done) continue;
+      try {
+        if (!r.motif) {
+          if (ctx.llm.name === "mock") {
+            r.motif = { weak: [], done: true };
+            continue;
+          }
+          const plate = await bytesOf(ctx, r.plateRaster ?? r.plate.src);
+          const colors = Object.entries(kit.colors).map(([k, v]) => `${k} ${v}`).join(", ");
+          const check = await ctx.llm.json({ role: "vision", messages: motifCheckMessages(await toDataUrl(plate, 1024), colors, kit.isDesignSystem ? pairingRules(kit) : ""), schema: MotifCheckSchema, schemaName: "motif_check" });
+          r.motif = { weak: check.weak, done: !check.weak.length };
+          if (!check.weak.length) continue;
+        }
+        // Weg C hat ein SVG als Hintergrund: dort nur melden
+        if (id === "C") {
+          r.motif = { ...r.motif, done: true, note: "nur gemeldet (SVG)" };
+          continue;
+        }
+        const plateRef = r.plate;
+        const weak = r.motif.weak;
+        const out = await falStep<{ images: FalImageFile[] }>(p, ctx, `motif${id}`, NB3.edit, async () => ({
+          prompt: contrastRepairPrompt(weak),
+          image_urls: [await falSrc(ctx, plateRef.src)],
+          mask_url: bytesToDataUrl(await buildMask(weak.flatMap((w) => w.boxes), plateRef.width, plateRef.height), "image/png"),
+          resolution: "2K",
+          output_format: "png",
+          num_images: 1,
+        }));
+        if (!out) {
+          waiting = true;
+          continue;
+        }
+        addCost(p, r, out);
+        const f = out.data.images?.[0];
+        if (!f) throw new Error("Kein Bild vom Umfärben");
+        r.motif = { ...r.motif, done: true, repaired: true, before: plateRef.src };
+        r.plate = await refOf(ctx, f);
+        r.plateRaster = r.plate.src;
+      } catch (e) {
+        // Umfärben ging schief: Hintergrund bleibt, der Fund steht im Bericht
+        r.motif = { weak: r.motif?.weak ?? [], done: true, note: `Nachbessern nicht möglich: ${e instanceof Error ? e.message : e}` };
+      }
+    }
+    return !waiting;
   },
 
   async compose(p, ctx) {

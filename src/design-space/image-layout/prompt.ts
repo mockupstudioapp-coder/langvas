@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { contrastRatio, parseHex } from "@/design-system/lint/color";
 import type { BrandKit } from "@/contract/brand-kit";
 import { FREE_FONT_IDS, FREE_FONTS, freeFont } from "@/contract/fonts";
 import type { Page } from "@/contract/design";
@@ -112,6 +113,7 @@ export function artMessages(briefing: string, route: Route, kit: BrandKit, forma
         "Ein Bildmodell malt danach das komplette Plakat. Deine Idee muss deshalb konkret und malbar sein: Motiv, Stil, Licht, Komposition.",
         "Ziel: hochwertig, stimmungsvoll, passend zum Anlass. Kein Clipart, kein Stockfoto-Look, keine generische Vorlage.",
         kit.isDesignSystem ? "Halte dich an das Design System: Farben, Schriften, Bildsprache, Charakter und Regeln." : "",
+        `Kontrast im Motiv: Auch kleine Details (Augen, Nasen, Sterne, Ornamente) heben sich klar von der Fläche ab, auf der sie sitzen. Nie hell auf hell oder dunkel auf dunkel.${kit.isDesignSystem && pairingRules(kit) ? ` Farbkombinationen nur so: ${pairingRules(kit)}` : ""}`,
         "Keine Personen mit erkennbaren Gesichtern, keine fremden Marken oder Logos.",
         "Lass Platz für die Texte: Headline groß, ein ruhiger Bereich für Datum, Ort und Anmeldung, eine freie Ecke für das Logo.",
         ...extra,
@@ -188,6 +190,7 @@ export function posterPrompt(input: {
     ds
       ? `Typography: all text in a clean sans-serif typeface: "${kit.fonts.display.family}" in black weight for the headline, "${kit.fonts.body.family}" for all other text. Every text line is flat, straight and horizontal: no curved, rotated, 3D, outlined, glowing, shadowed or textured lettering, no script fonts.`
       : `Typography: the headline in ${font.look} (like "${font.family}"), all other text in a clean, simple sans-serif (like "Inter"). Every text line is flat, straight and horizontal: no curved, rotated, 3D, outlined, glowing, shadowed or textured lettering, no script fonts.`,
+    `Contrast: every element, including small details of the imagery (eyes, noses, stars, ornaments), must stand out clearly from the surface it sits on: no light-on-light, no dark-on-dark.${ds && pairingRules(kit, "en") ? ` Color pairings: ${pairingRules(kit, "en")}` : ""}`,
     `Layout: headline in the ${art.layout.headline} part, details block in the ${art.layout.details} part, text aligned ${art.layout.align}.${kit.logo.wordmark ? ` Keep a calm, empty area in the ${art.layout.logoCorner} corner, about 22% of the width, for a logo that is added later.` : ""} Do not draw any logo, emblem, monogram, signature or brand mark.`,
     story
       ? "Margins: keep all text away from the top 14% and the bottom 15% (app interface) and at least 7% from the sides."
@@ -222,3 +225,30 @@ export const REMOVE_TEXT_PROMPT = [
 
 export const DECOMPOSE_PROMPT =
   "Layer 0 is the complete background and imagery with every text, letter, number and button removed and cleanly filled. Put all text and buttons on the foreground layers.";
+
+/**
+ * Farbkombinationen aus dem Design System als Satz: erlaubte (Vordergrund auf Hintergrund)
+ * und verbotene (Vordergrund-Farben auf Markenfarben mit Kontrast unter 2:1, z. B. Lime auf Weiß).
+ */
+export function pairingRules(kit: BrandKit, lang: "de" | "en" = "de"): string {
+  const name = (k: string) => `${k} ${kit.colors[k] ?? ""}`.trim();
+  const allowed = kit.pairings.filter((p) => kit.colors[p.background]).map((p) => `${p.foreground.filter((f) => kit.colors[f]).map(name).join(lang === "en" ? " or " : " oder ")} ${lang === "en" ? "on" : "auf"} ${name(p.background)}`);
+  const fgs = [...new Set(kit.pairings.flatMap((p) => p.foreground))].filter((f) => kit.colors[f]);
+  const never = fgs.flatMap((f) => {
+    const bad = Object.keys(kit.colors).filter((b) => b !== f && contrastRatio(parseHex(kit.colors[f]), parseHex(kit.colors[b])) < 2);
+    return bad.length ? [`${f} ${lang === "en" ? "on" : "auf"} ${bad.join(lang === "en" ? " or " : " oder ")}`] : [];
+  });
+  if (!allowed.length && !never.length) return "";
+  return lang === "en"
+    ? `${allowed.length ? `allowed ${allowed.join("; ")}.` : ""}${never.length ? ` Never ${never.join(", never ")}, not even for small details.` : ""}`.trim()
+    : `${allowed.length ? `erlaubt ${allowed.join("; ")}.` : ""}${never.length ? ` Nie ${never.join(", nie ")}, auch nicht bei kleinen Details.` : ""}`.trim();
+}
+
+/** Auftrag an Nano Banana 3: zu schwache Motiv-Details in der Maske umfärben, sonst nichts. */
+export function contrastRepairPrompt(weak: { detail: string; on: string; color: string }[]): string {
+  return [
+    "Inside the white masked areas, recolor only these details so they stand out clearly from what they sit on:",
+    ...weak.map((w) => `- ${w.detail} (on ${w.on}): make them ${w.color}`),
+    "Keep their shape, size, position and style exactly. Keep everything else exactly as it is. Do not add text, letters or new objects.",
+  ].join("\n");
+}

@@ -4,7 +4,7 @@ import type { Job } from "@/pipeline/types";
 import type { FitResult } from "./compose";
 import type { FalPending } from "./fal";
 import type { Box } from "./geometry";
-import type { Mapping, PlateCheck } from "./mapping";
+import type { Mapping, MotifCheck, PlateCheck } from "./mapping";
 import type { ArtDirection } from "./prompt";
 
 /** Typen und Konstanten der Bild-Probe, ohne Server-Abhängigkeiten (auch für die Seite). */
@@ -17,7 +17,7 @@ export const ROUTE_LABEL: Record<RouteId, string> = {
   C: "SVG mit echtem Text",
 };
 
-export const PROBE_STEPS = ["brief", "art", "generate", "map", "plates", "compose", "cutout", "verify"] as const;
+export const PROBE_STEPS = ["brief", "art", "generate", "map", "plates", "motif", "compose", "cutout", "verify"] as const;
 export type ProbeStep = (typeof PROBE_STEPS)[number];
 export const STEP_LABEL: Record<ProbeStep, string> = {
   brief: "Briefing lesen und planen",
@@ -25,6 +25,7 @@ export const STEP_LABEL: Record<ProbeStep, string> = {
   generate: "Bild und SVG erzeugen",
   map: "Texte vermessen",
   plates: "Hintergrund ohne Text",
+  motif: "Kontrast im Motiv",
   compose: "Echte Texte setzen",
   cutout: "Headline-Artwork ausschneiden",
   verify: "Prüfen und Vorschau",
@@ -78,6 +79,11 @@ export interface RouteResult {
   check?: PlateCheck & { diffOutside: number | null; diffInside: number | null };
   fit?: FitResult[];
   missing?: SlotId[];
+  /**
+   * Kontrast im Motiv: Details, die im Untergrund verschwinden (z. B. Lime-Nasen auf weißen
+   * Köpfen). Einmal nachgebessert per Nano Banana /edit in einer Maske um genau diese Stellen.
+   */
+  motif?: { weak: MotifCheck["weak"]; done: boolean; repaired?: boolean; before?: string; note?: string };
   /** Letzter Schliff vor der Vorschau (Safe Zone, Schriftfarbe für Kontrast). */
   adjusted?: string[];
   headline?: HeadlineDecision;

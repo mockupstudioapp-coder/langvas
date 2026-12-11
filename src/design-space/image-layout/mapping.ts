@@ -76,6 +76,38 @@ export function plateCheckMessages(imageUrl: string): ChatMessage[] {
   ];
 }
 
+export const MotifCheckSchema = z.object({
+  weak: z
+    .array(
+      z.object({
+        label: z.string().describe("Kurz auf Deutsch für den Bericht, z. B. 'Möhrennasen auf weißen Köpfen'"),
+        detail: z.string().describe("Welches Detail, auf Englisch, z. B. 'the carrot noses of the snowmen'"),
+        on: z.string().describe("Worauf es sitzt, auf Englisch, z. B. 'the white snowman heads'"),
+        boxes: z.array(BoxSchema).min(1).max(12).describe("Eine enge Box (0–1000) pro betroffener Stelle, z. B. pro Nase"),
+        color: z.string().describe("Neue Farbe als #RRGGBB, die sich klar abhebt und zur Marke passt"),
+      }),
+    )
+    .max(4)
+    .describe("Wichtige Motiv-Details, die sich kaum von ihrem Untergrund abheben. Leer, wenn alles gut zu sehen ist."),
+});
+export type MotifCheck = z.infer<typeof MotifCheckSchema>;
+
+/** Vision prüft den textfreien Hintergrund auf Details, die im Untergrund verschwinden (z. B. Lime-Nasen auf weißen Köpfen). */
+export function motifCheckMessages(imageUrl: string, colors: string, rules: string): ChatMessage[] {
+  return [
+    {
+      role: "system",
+      content: [
+        "Du prüfst ein Plakat-Motiv auf Kontrast im Bild selbst (nicht auf Text, der ist entfernt).",
+        "Finde wichtige Details, die man aus normaler Entfernung kaum erkennt, weil sie sich farblich fast nicht von dem abheben, worauf sie sitzen: hell auf hell (z. B. Lime oder Gelb auf Weiß), dunkel auf dunkel.",
+        "Melde nur, was ein Betrachter vermissen würde (Augen, Nasen, Münder, Sterne, Ornamente, Symbole). Bewusst zarte Flächen, Verläufe, Schatten und Hintergrundtexturen sind kein Fehler. Wenn alles gut zu sehen ist: leere Liste.",
+        `Schlage pro Fund eine neue Farbe vor, die sich klar abhebt. Bevorzugt eine dieser Farben: ${colors}.${rules ? ` Regeln: ${rules}` : ""}`,
+      ].join(" "),
+    },
+    { role: "user", content: [{ type: "image_url", image_url: { url: imageUrl } }] },
+  ];
+}
+
 /** Aus SVG gelesene Textelemente (Boxen schon in 0–1000). */
 export interface SvgText {
   text: string;

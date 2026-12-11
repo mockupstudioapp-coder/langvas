@@ -372,7 +372,7 @@ function wantedRoutes(p: Probe): RouteId[] {
 }
 
 function currentStep(p: Probe): string {
-  const s = PROBE_STEPS.find((x) => p.steps[x].status !== "done");
+  const s = PROBE_STEPS.find((x) => (p.steps[x]?.status ?? (p.status === "done" ? "done" : "pending")) !== "done");
   return s ? STEP_LABEL[s] : "fertig";
 }
 
@@ -412,9 +412,10 @@ function ProbeDetail({ probe, busy }: { probe: Probe; busy: boolean }) {
         <h2>Ablauf · {probe.briefingId} {probe.title}{probe.variant && probe.variant.of > 1 ? ` · Variante ${probe.variant.index}` : ""}</h2>
         <ul className="lv-abn-crit">
           {PROBE_STEPS.map((s) => {
-            const st = probe.steps[s];
+            // Ältere Läufe kennen neuere Schritte nicht: fertige Läufe zeigen sie als erledigt
+            const st = probe.steps[s] ?? { status: probe.status === "done" ? ("done" as const) : ("pending" as const), attempts: 0 };
             const v = st.status === "done" ? "ok" : st.status === "failed" ? "fail" : "open";
-            const runningHere = busy && probe.status === "running" && st.status !== "done" && PROBE_STEPS.find((x) => probe.steps[x].status !== "done") === s;
+            const runningHere = busy && probe.status === "running" && st.status !== "done" && PROBE_STEPS.find((x) => (probe.steps[x]?.status ?? "pending") !== "done") === s;
             return (
               <li key={s}>
                 <span className={`lv-abn-verdict is-${v}`}><Icon name={v === "ok" ? "check" : v === "fail" ? "x" : runningHere ? "loader" : "circle"} size={13} className={runningHere ? "lv-spin" : undefined} /></span>
@@ -512,6 +513,12 @@ function RouteCard({ id, r, probe }: { id: RouteId; r: RouteResult; probe: Probe
             />
           )}
           {!!r.missing?.length && <Check ok={false} text={`Nicht im Bild, an Standardstelle gesetzt: ${r.missing.map((s) => SLOT_NAME[s]).join(", ")}`} />}
+          {r.motif && (
+            <Check
+              ok={!r.motif.weak.length || !!r.motif.repaired}
+              text={!r.motif.weak.length ? "Kontrast im Motiv: alles gut zu sehen (Vision-Prüfung)" : `Kontrast im Motiv: ${r.motif.weak.map((w) => w.label).join("; ")}${r.motif.repaired ? ` → umgefärbt (${r.motif.weak.map((w) => w.color).join(", ")})` : r.motif.note ? ` · ${r.motif.note}` : ""}`}
+            />
+          )}
           {r.adjusted?.map((a) => <Check key={a} ok text={`Nachgebessert: ${a}`} />)}
         </ul>
       )}
@@ -592,6 +599,7 @@ export function probeReport(p: Probe): string {
     if (r.fit?.length) lines.push(`- Deckung: ${r.fit.map((f) => `${SLOT_NAME[f.slot]} ${Math.round(f.overlap * 100)} %`).join(", ")}`);
     if (r.headline) lines.push(`- Headline: ${r.headline.decision === "text" ? "echte Schrift" : "Artwork"}, Stil ${r.headline.style ?? "?"}, Ähnlichkeit ${r.headline.score ?? "–"}`);
     if (r.missing?.length) lines.push(`- Nicht im Bild: ${r.missing.map((s) => SLOT_NAME[s]).join(", ")}`);
+    if (r.motif) lines.push(`- Kontrast im Motiv: ${r.motif.weak.length ? `${r.motif.weak.map((w) => w.label).join("; ")}${r.motif.repaired ? ` → umgefärbt (${r.motif.weak.map((w) => w.color).join(", ")})` : r.motif.note ? ` (${r.motif.note})` : ""}` : "gut"}`);
     for (const a of r.adjusted ?? []) lines.push(`- Nachgebessert: ${a}`);
     lines.push(`- Zeit ${Math.round(r.ms / 1000)} s, Kosten ${fmtUsd(r.costUsd)}${r.costKnown ? "" : "+"}`, "");
   }
