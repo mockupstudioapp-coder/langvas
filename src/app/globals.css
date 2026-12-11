@@ -104,6 +104,7 @@ button:disabled { cursor: default; opacity: 0.45; }
 .lv-text-inner[contenteditable] { user-select: text; caret-color: currentColor; }
 
 .lv-selection { position: absolute; border: 1.5px solid #6d8bff; pointer-events: none; }
+.lv-selection.is-crop { border-style: dashed; }
 .lv-handle { position: absolute; background: #fff; border: 1.5px solid #6d8bff; pointer-events: auto; }
 .lv-handle-nw { left: 0; top: 0; cursor: nwse-resize; }
 .lv-handle-ne { right: 0; top: 0; cursor: nesw-resize; }
@@ -497,6 +498,12 @@ button.lv-pill.is-action { background: var(--blue-soft); }
 .lv-dsmenu-badge { font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: var(--lime); color: var(--navy); }
 .lv-dsmenu-sep { height: 1px; background: var(--line); margin: 4px 6px; }
 
+.lv-ask { display: flex; gap: 10px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+.lv-ask-icon { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #f3f5fe; color: var(--blue); display: grid; place-items: center; }
+.lv-ask-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.lv-ask-body b { font-weight: 600; }
+.lv-ask-body p { margin: 0; color: var(--muted, #5b6170); line-height: 1.45; }
+.lv-ask-actions { display: flex; gap: 8px; margin-top: 6px; }
 .lv-how { background: #f3f5fe; border: 1px solid #e3e8fd; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .lv-how-title { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: var(--blue); }
 .lv-how-row { display: flex; gap: 8px; flex-wrap: wrap; }

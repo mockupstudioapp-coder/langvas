@@ -257,8 +257,8 @@ function ContentPanel({ design, route, plan, docName }: { design?: Design; route
     const f = route.facts;
     fields = [
       ...(plan ? [{ label: "Headline", value: plan.slots.headline.replaceAll("|", ""), protected: false, shared: true }] : []),
-      { label: "Datum", value: f.date, protected: true, shared: true, source: src("date") },
-      { label: "Ort", value: f.place, protected: true, shared: true, source: src("place") },
+      ...(f.date ? [{ label: "Datum", value: f.date, protected: true, shared: true, source: src("date") }] : []),
+      ...(f.place ? [{ label: "Ort", value: f.place, protected: true, shared: true, source: src("place") }] : []),
       ...(f.deadline ? [{ label: "Anmeldung", value: `bis ${f.deadline}`, protected: true, shared: true, source: src("deadline") }] : []),
       ...(f.contact ? [{ label: "Kontakt", value: f.contact, protected: true, shared: false, source: src("contact") }] : []),
     ];

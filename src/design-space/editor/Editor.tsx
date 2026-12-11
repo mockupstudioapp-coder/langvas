@@ -21,7 +21,7 @@ import { ExportPanel } from "./ExportPanel";
 import type { PrintVersionInput } from "@/design-space/export/print-res";
 import { Icon } from "./icons";
 import { ImagePanel, ImageToolbar, swapImageChanges, type Crop } from "./ImageTools";
-import { cropChange } from "@/design-space/image-ops";
+import { cropChange, panCrop, scaleFromCorner } from "@/design-space/image-ops";
 import { SYNC_LABEL, useDesignSync, type Snapshot, type SyncStatus } from "./sync";
 import { HintCard, layerLabel, OpenSpotCard, SpotMarkers } from "./Review";
 import { initialState, reducer, type Selection } from "./store";
@@ -37,6 +37,8 @@ interface DragState {
   scale: number;
   orig: { x: number; y: number; w: number; h: number };
   moved: boolean;
+  /** Ausschnitt-Modus (Doppelklick aufs Bild): Ziehen verschiebt das Bild im Rahmen (Pixelmaße des Bildes). */
+  pan?: { width: number; height: number };
 }
 
 export interface EditorContext {
@@ -94,17 +96,28 @@ export function Editor({ seed, context, seedStamp, variants, formatSource }: {
     const { dx, dy } = dragDelta;
     const o = drag.orig;
     let { x, y, w, h } = o;
+    // Achtung: „move“ enthält ein „e“. Verschieben darf nie die Breite ändern (das hat Bilder beim Ziehen neu gecroppt).
+    const corner = drag.handle === "move" ? "" : drag.handle;
     if (drag.handle === "move") { x += dx; y += dy; }
-    if (drag.handle.includes("e")) w = Math.max(4, o.w + dx);
-    if (drag.handle.includes("s")) h = Math.max(4, o.h + dy);
-    if (drag.handle.includes("w")) { x = o.x + Math.min(dx, o.w - 4); w = o.w - Math.min(dx, o.w - 4); }
-    if (drag.handle.includes("n")) { y = o.y + Math.min(dy, o.h - 4); h = o.h - Math.min(dy, o.h - 4); }
+    if (corner.includes("e")) w = Math.max(4, o.w + dx);
+    if (corner.includes("s")) h = Math.max(4, o.h + dy);
+    if (corner.includes("w")) { x = o.x + Math.min(dx, o.w - 4); w = o.w - Math.min(dx, o.w - 4); }
+    if (corner.includes("n")) { y = o.y + Math.min(dy, o.h - 4); h = o.h - Math.min(dy, o.h - 4); }
     const r = (n: number) => Math.round(n * 10) / 10;
+    const layer = findLayer(state.design, drag.pageId, drag.layerId);
+    if (drag.pan && layer.type === "image") return cropChange(state.design, drag.pageId, drag.layerId, panCrop(layer, drag.pan, dx, dy));
+    // Bilder skalieren gleichmäßig an der Ecke: Seitenverhältnis bleibt, also bleibt auch der Ausschnitt
+    if (layer.type === "image" && drag.handle !== "move") ({ x, y, w, h } = scaleFromCorner(o, drag.handle, dx, dy));
     return layerChange(state.design, drag.pageId, drag.layerId, { x: r(x), y: r(y), w: r(w), h: r(h), pinned: true });
   }, [drag, dragDelta, state.design]);
 
   // Vorschau beim Zuschneiden (erst beim Loslassen ein Verlaufsschritt)
   const [cropPreview, setCropPreview] = useState<{ pageId: string; layerId: string; crop: Crop } | null>(null);
+  // Doppelklick aufs Bild: Ziehen verschiebt das Bild im Rahmen (wie in Canva), sonst bewegt Ziehen das Bild frei
+  const [panMode, setPanMode] = useState<{ pageId: string; layerId: string } | null>(null);
+  useEffect(() => {
+    if (panMode && (state.selection?.layerId !== panMode.layerId || state.selection?.pageId !== panMode.pageId)) setPanMode(null);
+  }, [state.selection, panMode]);
   const [imagePanel, setImagePanel] = useState(false);
   const imageTarget = useMemo(() => {
     const sel = state.selection;
@@ -132,7 +145,7 @@ export function Editor({ seed, context, seedStamp, variants, formatSource }: {
         const change = layerChange(state.design, drag.pageId, drag.layerId, dragChange.after);
         dispatch({
           type: "commit",
-          label: drag.handle === "move" ? `${layer.name} verschoben` : `${layer.name} skaliert`,
+          label: drag.pan ? `${layer.name}: Ausschnitt verschoben` : drag.handle === "move" ? `${layer.name} verschoben` : `${layer.name} skaliert`,
           changes: [change],
         });
       }
@@ -282,7 +295,11 @@ export function Editor({ seed, context, seedStamp, variants, formatSource }: {
       e.stopPropagation();
       e.preventDefault();
       dispatch({ type: "select", selection: { pageId: page.id, layerId: layer.id } });
+      // Im Ausschnitt-Modus verschiebt Ziehen das Bild im Rahmen; sonst wandert das Bild frei
+      const inCrop = panMode?.pageId === page.id && panMode.layerId === layer.id;
+      const img = handle === "move" && inCrop && layer.type === "image" ? (e.currentTarget as HTMLElement).querySelector("img") : null;
       setDrag({
+        pan: img && img.naturalWidth > 0 ? { width: img.naturalWidth, height: img.naturalHeight } : undefined,
         pageId: page.id,
         layerId: layer.id,
         handle,
@@ -293,7 +310,7 @@ export function Editor({ seed, context, seedStamp, variants, formatSource }: {
         moved: false,
       });
     },
-    [state.editing, zoom],
+    [state.editing, zoom, panMode],
   );
 
   const startEdit = (page: Page, layer: Layer) => {
@@ -474,7 +491,11 @@ export function Editor({ seed, context, seedStamp, variants, formatSource }: {
                         pageRef={(el) => { pageEls.current[page.id] = el; }}
                         editingLayerId={state.editing?.pageId === page.id ? state.editing.layerId : null}
                         onLayerPointerDown={(layer, e) => startDrag(page, layer, "move", e)}
-                        onLayerDoubleClick={(layer) => startEdit(page, layer)}
+                        onLayerDoubleClick={(layer) => {
+                          if (layer.type !== "image") return startEdit(page, layer);
+                          dispatch({ type: "select", selection: { pageId: page.id, layerId: layer.id } });
+                          setPanMode((m) => (m?.layerId === layer.id && m.pageId === page.id ? null : { pageId: page.id, layerId: layer.id }));
+                        }}
                         onTextCommit={(layer, text) => commitText(page, layer, text)}
                         onTextCancel={() => dispatch({ type: "edit", selection: null })}
                         overlay={
@@ -496,6 +517,7 @@ export function Editor({ seed, context, seedStamp, variants, formatSource }: {
                               <SelectionBox
                                 layer={selected.layer}
                                 scale={scale}
+                                cropMode={panMode?.pageId === page.id && panMode.layerId === selected.layer.id}
                                 onHandle={(h, e) => startDrag(page, selected.layer, h, e)}
                               />
                             )}
@@ -525,6 +547,8 @@ export function Editor({ seed, context, seedStamp, variants, formatSource }: {
                           onUndoEntry={(id) => dispatch({ type: "undoEntry", id })}
                           onPreview={(crop) => setCropPreview(crop ? { pageId: page.id, layerId: selected.layer.id, crop } : null)}
                           onOpenImages={() => setImagePanel(true)}
+                          cropping={panMode?.pageId === page.id && panMode.layerId === selected.layer.id}
+                          onCropping={(on) => setPanMode(on ? { pageId: page.id, layerId: selected.layer.id } : null)}
                         />
                       )}
                     </div>
@@ -618,12 +642,13 @@ function findLayerSafe(design: Design, s: Selection) {
   return page && layer ? { page, layer } : null;
 }
 
-function SelectionBox({ layer, scale, onHandle }: { layer: Layer; scale: number; onHandle: (h: Handle, e: React.PointerEvent) => void }) {
+function SelectionBox({ layer, scale, cropMode, onHandle }: { layer: Layer; scale: number; cropMode?: boolean; onHandle: (h: Handle, e: React.PointerEvent) => void }) {
   const hs = 8 / scale;
-  const handles: Handle[] = ["nw", "ne", "sw", "se"];
+  // Ausschnitt-Modus: Rahmen bleibt, keine Ecken; Ziehen verschiebt das Bild darin
+  const handles: Handle[] = cropMode ? [] : ["nw", "ne", "sw", "se"];
   return (
-    <div className="lv-selection" style={{ left: layer.x, top: layer.y, width: layer.w, height: layer.h, borderWidth: 1.5 / scale }}>
-      {layer.pinned && (
+    <div className={`lv-selection ${cropMode ? "is-crop" : ""}`} style={{ left: layer.x, top: layer.y, width: layer.w, height: layer.h, borderWidth: 1.5 / scale }}>
+      {!cropMode && layer.pinned && (
         <div className="lv-pinned-badge" style={{ transform: `scale(${1 / scale})`, transformOrigin: "0 100%" }}>
           <Icon name="pin" size={11} /> bewusst platziert
         </div>
@@ -738,7 +763,7 @@ function AssistantPanel({
         )}
         <p className="lv-assistant-text">
           {context?.rationale ?? `Entwurf aus ${kit.isDesignSystem ? `dem Design System „${kit.name}“` : "dem neutralen Stil (ohne Design System)"}.`}{" "}
-          Doppelklick auf Text bearbeitet, Ziehen verschiebt, Ecken skalieren.
+          Ziehen verschiebt, Ecken skalieren, Doppelklick auf Text bearbeitet, Doppelklick aufs Bild verschiebt den Ausschnitt im Rahmen.
         </p>
         {context?.declined && context.declined.length > 0 && (
           <div className="lv-issue"><div className="lv-issue-title"><Icon name="info" size={15} /> Nicht übernommen</div>{context.declined.map((d) => <div key={d} className="lv-issue-detail">{d}</div>)}</div>

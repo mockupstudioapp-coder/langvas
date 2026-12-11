@@ -153,8 +153,8 @@ export function artMessages(briefing: string, route: Route, kit: BrandKit, forma
     );
   }
   const f = route.facts;
-  const facts = [`Datum: ${f.date}`, `Ort: ${f.place}`, f.deadline ? `Anmeldefrist: ${f.deadline}` : "keine Anmeldefrist", f.contact ? `Kontakt: ${f.contact}` : ""].filter(Boolean).join(" · ");
-  const userText = `Format: ${format === "story-9x16" ? "Instagram Story 9:16" : "Plakat A4 hoch, Druck"}\nAnlass: ${route.occasion}\nFakten (setzt Langvas selbst wörtlich): ${facts}\nWünsche: ${route.wishes.join("; ") || "keine"}${opts.wish?.trim() ? `\nWunsch zum Look: ${opts.wish.trim()}` : ""}\n\nText des Nutzers (das Wichtigste, auch jeder Hinweis zum Look darin):\n${briefing}`;
+  const facts = [f.date ? `Datum: ${f.date}` : "kein Datum (nichts erfinden)", f.place ? `Ort: ${f.place}` : "kein Ort (nichts erfinden)", f.deadline ? `Anmeldefrist: ${f.deadline}` : "keine Anmeldefrist", f.contact ? `Kontakt: ${f.contact}` : ""].filter(Boolean).join(" · ");
+  const userText = `Format: ${format === "story-9x16" ? "Instagram Story 9:16" : `Plakat ${route.paper ?? "A4"} hoch, Druck`}\nAnlass: ${route.occasion}\nFakten (setzt Langvas selbst wörtlich): ${facts}\nWünsche: ${route.wishes.join("; ") || "keine"}${opts.wish?.trim() ? `\nWunsch zum Look: ${opts.wish.trim()}` : ""}\n\nText des Nutzers (das Wichtigste, auch jeder Hinweis zum Look darin):\n${briefing}`;
   return [
     {
       role: "system",
@@ -238,7 +238,7 @@ export function posterPrompt(input: {
   return [
     story
       ? "Design a finished, high-end Instagram story graphic (vertical 9:16) for an event."
-      : "Design a finished, high-end printed event poster in portrait format (A4).",
+      : `Design a finished, high-end printed event poster in portrait format (${input.route.paper ?? "A4"}).`,
     `Event: ${route.occasion}. Concept: ${art.concept}`,
     `Imagery: ${art.scene}`,
     `Style: ${art.style}. Crafted and original: not clip art, not stock.`,

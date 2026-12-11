@@ -17,6 +17,8 @@ export function routerMessages(briefing: string): ChatMessage[] {
         "Sprache = Sprache des Briefings.",
         "Hängt ein Dokument an, lies auch das. Widersprechen sich Briefing und Dokument, gilt das Briefing.",
         "Formate: poster-a4 (Plakat, Aushang, Druck) und story-9x16 (Story, Insta). Ohne Angabe beide.",
+        "Papiergröße (paper): A4, A3 oder A2, wenn das Briefing eine nennt (auch 'DIN A3'), sonst null. Ein Plakat in A3 bleibt Format poster-a4.",
+        "Fehlt Datum oder Ort, schreibe null, niemals das Wort 'null' oder einen Platzhalter als Text.",
       ].join("\n"),
     },
     { role: "user", content: briefing },

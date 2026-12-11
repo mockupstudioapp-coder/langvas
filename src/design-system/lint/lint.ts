@@ -140,8 +140,8 @@ function safeZone(design: Design, page: Page, layer: Layer, m: TextMeasure | und
   const zone = { l: sz.left, t: sz.top, r: page.width - sz.right, b: page.height - sz.bottom };
   // Für Text zählt die bedruckte Fläche, für alles andere der Rahmen. Dekor-Formen ignorieren.
   if (layer.type === "shape") return null;
-  // Vollflächiges Hintergrundbild (bis in den Beschnitt) gehört über den Rand, das ist kein Verstoß.
-  if (layer.type === "image" && layer.x <= EPS && layer.y <= EPS && layer.x + layer.w >= page.width - EPS && layer.y + layer.h >= page.height - EPS) return null;
+  // Bilder dürfen über den Rand laufen (Beschnitt, frei platziert): die Safe Zone gilt nur für Text und Logo.
+  if (layer.type === "image") return null;
   const box = layer.type === "text" && m?.ink ? m.ink : { x: layer.x, y: layer.y, w: layer.w, h: layer.h };
   const out = {
     l: zone.l - box.x,

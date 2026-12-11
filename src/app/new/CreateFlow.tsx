@@ -139,6 +139,8 @@ function Home({ kits, status, onStart, onOpen }: {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recent, setRecent] = useState<Recent[]>([]);
+  // Rückfrage vor dem Start, wenn Datum, Uhrzeit oder Ort fehlen (für genau diesen Text)
+  const [ask, setAsk] = useState<{ missing: string[]; key: string } | null>(null);
   const att = useAttachments();
   const imageInput = useRef<HTMLInputElement>(null);
   const docInput = useRef<HTMLInputElement>(null);
@@ -166,11 +168,23 @@ function Home({ kits, status, onStart, onOpen }: {
     el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
   }, [text]);
 
-  async function submit() {
+  async function submit(withoutMissing = false) {
     if (!ready) return;
     setStarting(true);
     setError(null);
     try {
+      // Erst die Fakten lesen (ein kurzer Textaufruf, kein Bild). Fehlt etwas, fragen wir einmal nach.
+      // Wer denselben Text nach der Frage nochmal abschickt, startet bewusst ohne.
+      const key = `${text.trim()}¦${att.doc?.name ?? ""}`;
+      if (!withoutMissing && ask?.key !== key) {
+        const missing = await checkBriefing(text, att.doc ?? undefined);
+        if (missing.length) {
+          setAsk({ missing, key });
+          setStarting(false);
+          return;
+        }
+      }
+      setAsk(null);
       await onStart({ text, kitId, refs: att.refs, document: att.doc ?? undefined, count });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -333,12 +347,49 @@ function Home({ kits, status, onStart, onOpen }: {
             </div>
           </div>
           {(error || att.error) && <div className="lv-menu-error">{error ?? att.error}</div>}
+          {ask && (
+            <div className="lv-ask" role="status">
+              <span className="lv-ask-icon"><Icon name="sparkle" size={14} /></span>
+              <div className="lv-ask-body">
+                <b>{ask.key === `${text.trim()}¦${att.doc?.name ?? ""}` ? `Bevor ich loslege: ${missingSentence(ask.missing)}` : "Danke. Beim Abschicken prüfe ich nochmal."}</b>
+                <p>Schreib das einfach oben dazu, dann steht es wörtlich auf dem Plakat. Oder starte ohne: Dann bleibt die Zeile weg, erfunden wird nichts.</p>
+                <div className="lv-ask-actions">
+                  <button className="lv-btn-primary lv-btn-sm" onClick={() => field.current?.focus()}>Ergänzen</button>
+                  <button className="lv-btn lv-btn-sm" disabled={!ready} onClick={() => void submit(true)}>Ohne starten</button>
+                </div>
+              </div>
+            </div>
+          )}
 
-          <HowCard kit={kit} refs={att.refs.length} doc={att.doc?.name} count={count} live={live} status={status} />
+          <HowCard kit={kit} refs={att.refs.length} doc={att.doc?.name} count={count} live={live} status={status} paper={paperIn(text)} />
         </div>
       </main>
     </div>
   );
+}
+
+/** Vorabcheck: welche Pflichtangaben fehlen. Fehler zählen als „nichts fehlt“, der Start geht dann normal weiter. */
+async function checkBriefing(text: string, document?: { name: string; text: string; truncated?: boolean }): Promise<string[]> {
+  try {
+    const res = await fetch("/api/briefing/check", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text, document: document ? { name: document.name, text: document.text, truncated: document.truncated } : undefined }),
+    });
+    if (!res.ok) return [];
+    const out = (await res.json()) as { missing?: string[] };
+    return Array.isArray(out.missing) ? out.missing : [];
+  } catch {
+    return [];
+  }
+}
+
+const ARTICLE: Record<string, string> = { Datum: "das Datum", Uhrzeit: "die Uhrzeit", Ort: "der Ort" };
+
+/** „Mir fehlt noch die Uhrzeit.“ / „Mir fehlen noch Datum, Uhrzeit und Ort.“ */
+function missingSentence(items: string[]): string {
+  if (items.length === 1) return `Mir fehlt noch ${ARTICLE[items[0]] ?? items[0]}.`;
+  return `Mir fehlen noch ${items.slice(0, -1).join(", ")} und ${items[items.length - 1]}.`;
 }
 
 function Sidebar({ recent, kits, onOpen }: { recent: Recent[]; kits: KitInfo[]; onOpen: (r: Recent) => void }) {
@@ -361,14 +412,23 @@ function Sidebar({ recent, kits, onOpen }: { recent: Recent[]; kits: KitInfo[]; 
 }
 
 /** „So wird das gebaut“: was das System aus Eingabe, Design System und Referenzen macht. */
-function HowCard({ kit, refs, doc, count, live, status }: { kit?: KitInfo; refs: number; doc?: string; count: number; live: boolean; status: Status }) {
+/** Papiergröße, wie der Text sie nennt (nur für die Vorschau; entscheiden tut der Router). */
+function paperIn(text: string): "A4" | "A3" | "A2" {
+  const m = text.match(/\b(?:DIN[\s-]?)?(A[2-4])\b/i);
+  const p = m?.[1].toUpperCase();
+  return p === "A3" || p === "A2" ? p : "A4";
+}
+
+const PAPER_SIZE = { A4: "210 × 297 mm", A3: "297 × 420 mm", A2: "420 × 594 mm" } as const;
+
+function HowCard({ kit, refs, doc, count, live, status, paper = "A4" }: { kit?: KitInfo; refs: number; doc?: string; count: number; live: boolean; status: Status; paper?: "A4" | "A3" | "A2" }) {
   if (!kit) return null;
   return (
     <section className="lv-how">
       <div className="lv-how-title"><Icon name="sparkle" size={14} /> So wird Open Canvas das bauen</div>
       <div className="lv-how-row">
         <div className="lv-how-box">
-          <div className="lv-how-box-main"><Icon name="file" size={14} /> A4-Poster · 210 × 297 mm</div>
+          <div className="lv-how-box-main"><Icon name="file" size={14} /> {paper}-Poster · {PAPER_SIZE[paper]}</div>
           <div className="lv-how-box-sub"><span className="lv-how-tag">Skill Print</span> {count} {count === 1 ? "Variante" : "Varianten"} · Nano Banana 3 · echte Texte</div>
         </div>
         {(refs > 0 || doc) && (
@@ -426,6 +486,8 @@ function Generation({ kits, status, probes, busy, watching, error, moreHint, onH
   const chosen = probes.find((p) => p.id === focusId);
   // Ohne eigene Wahl steht die empfohlene Variante im Canvas, sobald alle fertig sind
   const focus = chosen ?? (probes.every((p) => p.status !== "running") ? recommended : null) ?? probes[0];
+  const paperRoute = probes.map((p) => p.job?.steps.route.output as Route | undefined).find((r) => r?.paper);
+  const posterName = `${paperRoute?.paper ?? "A4"} Poster`;
   const kit = kits.find((k) => k.id === first?.kitId) ?? kits[0];
   const n = probes.length;
   const running = probes.some((p) => p.status === "running");
@@ -560,7 +622,7 @@ function Generation({ kits, status, probes, busy, watching, error, moreHint, onH
               {!allDone && currentRow >= 0 ? ` · Schritt ${currentRow + 1} von ${rows.length}` : ""} · nach jedem Schritt gespeichert
             </div>
           </div>
-          <span className="lv-pill"><Icon name="grid" size={14} /> A4 Poster</span>
+          <span className="lv-pill"><Icon name="grid" size={14} /> {posterName}</span>
           <div className="lv-spacer" />
           <span className="lv-pill lv-pill-ds"><Icon name={kit?.isDesignSystem ? "layers" : "x"} size={14} /> {kit?.isDesignSystem ? kit.name : "Ohne Design System"}</span>
           {focus?.status === "done" && focus.routes.A.jobId ? (
@@ -581,7 +643,7 @@ function Generation({ kits, status, probes, busy, watching, error, moreHint, onH
             <div className="lv-pages">
               {focus && (
                 <div className="lv-page-col">
-                  <div className="lv-page-label">A4 Poster · Variante {focus.variant?.index ?? 1}{focus.art?.direction ? ` · ${focus.art.direction}` : ""}</div>
+                  <div className="lv-page-label">{posterName} · Variante {focus.variant?.index ?? 1}{focus.art?.direction ? ` · ${focus.art.direction}` : ""}</div>
                   <PosterStage p={focus} n={n} busy={busy || watching} />
                 </div>
               )}
@@ -649,7 +711,7 @@ function Generation({ kits, status, probes, busy, watching, error, moreHint, onH
           </aside>
         </div>
         <div className="lv-bottombar">
-          <span className="lv-tab is-active"><Icon name="file" size={14} /> 1 · A4 Poster</span>
+          <span className="lv-tab is-active"><Icon name="file" size={14} /> 1 · {posterName}</span>
           <button className="lv-tab" disabled title="Story und weitere Formate entstehen als Nächstes aus der gewählten Variante"><Icon name="plus" size={14} /> Format hinzufügen</button>
         </div>
       </div>

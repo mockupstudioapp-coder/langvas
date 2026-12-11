@@ -12,12 +12,13 @@ export const RouteSchema = z.object({
   language: z.enum(["de", "en"]),
   formats: z.array(FormatIdSchema).min(1).describe("Gewünschte Formate; ohne Angabe beide"),
   facts: z.object({
-    date: z.string().describe("Datum + Uhrzeit, kurz formatiert, z. B. 'Do, 17. Dezember · ab 16 Uhr'. Nur was im Briefing steht."),
-    place: z.string().describe("Ort wie im Briefing"),
+    date: z.string().nullable().describe("Datum + Uhrzeit, kurz formatiert, z. B. 'Do, 17. Dezember · ab 16 Uhr'. Nur was im Briefing steht; fehlt es, null (nie das Wort null als Text)."),
+    place: z.string().nullable().describe("Ort wie im Briefing; fehlt er, null"),
     deadline: z.string().nullable().describe("Anmeldefrist wie im Briefing, sonst null"),
     contact: z.string().nullable().describe("Kontakt wie im Briefing, sonst null"),
   }),
   wishes: z.array(z.string()).describe("Gestaltungswünsche aus dem Briefing (Farben, Motive, Maskottchen ...)"),
+  paper: z.enum(["A4", "A3", "A2"]).nullable().describe("Papiergröße fürs Plakat, wenn das Briefing sie nennt (z. B. 'A3'), sonst null"),
 });
 export type Route = z.infer<typeof RouteSchema> & {
   /** Woher jeder Fakt stammt (von Langvas nachgeprüft, nicht von der KI behauptet). */
@@ -116,6 +117,8 @@ export interface Job {
   kitId: string;
   /** Erzwungene Formate (z. B. aus dem Testset), sonst entscheidet der Router. */
   formats?: z.infer<typeof FormatIdSchema>[];
+  /** Bild-Weg: fehlende Fakten (Datum, Ort) sind erlaubt; gefragt wird vorher im Chat. */
+  allowMissingFacts?: boolean;
   status: "queued" | "running" | "done" | "needs_review" | "failed";
   provider: string;
   steps: Record<StepName, StepState>;
