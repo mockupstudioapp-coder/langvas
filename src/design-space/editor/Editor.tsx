@@ -12,7 +12,7 @@ import { lintDesign, type LintIssue, type Measurements } from "@/design-system/l
 import { FACT_LABEL, unsupportedFacts, type FactSources } from "@/design-space/briefing/sources";
 import { measurePage } from "@/design-space/measure";
 import { pageScale } from "./scale";
-import { contentCheck, factsFromDesign } from "@/design-space/review/content-check";
+import { consentedFacts, contentCheck, factsFromDesign } from "@/design-space/review/content-check";
 import { BrandCanvas, BrandPanel, BrandSummary, type BrandView } from "./BrandPanel";
 import { ExportPanel } from "./ExportPanel";
 import { Icon } from "./icons";
@@ -141,10 +141,12 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
     setMeasurements(m);
   }, [state.design, zoom, fontsReady, drag]);
 
+  // Fakten, die die Person selbst geändert hat, gelten als ihre Entscheidung (Hinweis statt Block)
+  const consent = useMemo(() => consentedFacts(seed, state.design, state.history, facts), [seed, state.design, state.history, facts]);
   // Prüfen wie in der Pipeline: Regeln des Design Systems plus Fakten aus dem Briefing
   const issues = useMemo(
-    () => [...checkFacts(state.design, facts), ...lintDesign(state.design, kit, measurements)].filter((i) => !state.dismissed.includes(i.key)),
-    [state.design, kit, measurements, state.dismissed, facts],
+    () => [...checkFacts(state.design, consent.facts), ...consent.hints, ...lintDesign(state.design, kit, measurements)].filter((i) => !state.dismissed.includes(i.key)),
+    [state.design, kit, measurements, state.dismissed, consent],
   );
   // Der Archetyp hilft weiter: Nach einer Textänderung zieht das Layout nach (Rahmen breiter
   // oder höher, Folgendes rückt nach), im selben Verlaufsschritt. Bewusst Platziertes bleibt.
@@ -172,7 +174,7 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
 
   const openSpots = useMemo(() => issues.filter((i) => i.severity === "block").map((issue, idx) => ({ n: idx + 1, issue })), [issues]);
   const hints = useMemo(() => issues.filter((i) => i.severity === "hint"), [issues]);
-  const content = useMemo(() => contentCheck(seed, state.design, facts), [seed, state.design, facts]);
+  const content = useMemo(() => contentCheck(seed, state.design, consent.facts), [seed, state.design, consent.facts]);
 
   // --- Marke anwenden ---
   const dsKits = useMemo(() => listBrandKits().filter((k) => k.isDesignSystem && k.id !== state.design.brandKit), [state.design.brandKit]);

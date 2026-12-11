@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyChanges } from "@/contract/changes";
+import { applyChanges, contentChange, type HistoryEntry } from "@/contract/changes";
 import type { Design, Measurements, TextLayer, TextMeasure } from "@/contract/design";
 import { weihnachtsmarkt as base } from "@/data/designs/weihnachtsmarkt";
 import { getBrandKit } from "@/design-system/kits";
@@ -7,7 +7,7 @@ import { canonical, checkFacts } from "@/design-system/lint/facts";
 import { lintDesign } from "@/design-system/lint/lint";
 import { keepsFacts, proposeShorter, shortenCandidates } from "@/design-system/lint/shorten";
 import { compareLayout, pdfFonts } from "@/design-space/export/preflight";
-import { contentCheck, factsFromDesign } from "@/design-space/review/content-check";
+import { consentedFacts, contentCheck, factsFromDesign } from "@/design-space/review/content-check";
 
 const kit = getBrandKit("nordlicht");
 const layer = (d: Design, page: string, id: string) => d.pages.find((p) => p.id === page)!.layers.find((l) => l.id === id) as TextLayer;
@@ -186,5 +186,30 @@ describe("Inhalt unverändert", () => {
     const c = contentCheck(base, d, facts);
     expect(c.unchanged).toBe(false);
     expect(c.changed).toEqual(["Ort"]);
+  });
+});
+
+describe("Fakt bewusst geändert (Stresstest FigJam 11: Ort ändern)", () => {
+  const facts = { date: "Do, 17. Dezember · ab 16 Uhr", place: "Innenhof Haus B", deadline: "10. Dezember", contact: "Mara Kühn · Durchwahl 214" };
+  const change = contentChange(base, "place", { value: "Innenhof Haus C" });
+  const d = applyChanges(base, [change]);
+  const entry = (source: HistoryEntry["source"], undone = false): HistoryEntry => ({ id: "h1", label: "Text „Ort“ geändert", source, at: 0, changes: [change], undone });
+
+  it("von der Person geändert: kein Block, ein Hinweis, Export nicht gesperrt", () => {
+    const c = consentedFacts(base, d, [entry("user")], facts);
+    expect(c.facts).not.toHaveProperty("place");
+    expect(c.hints.map((h) => [h.severity, h.title])).toEqual([["hint", "Ort von dir geändert"]]);
+    expect(checkFacts(d, c.facts).filter((i) => i.severity === "block")).toEqual([]);
+    const content = contentCheck(base, d, c.facts);
+    expect(content.missing).toEqual([]);
+    expect(content.changed).toEqual(["Ort"]);
+  });
+
+  it("von der KI oder rückgängig gemacht: bleibt ein Block", () => {
+    for (const h of [entry("ai"), entry("user", true)]) {
+      const c = consentedFacts(base, d, [h], facts);
+      expect(c.hints).toEqual([]);
+      expect(checkFacts(d, c.facts).find((i) => i.key === "facts:place")?.title).toBe("Fakt fehlt: Ort");
+    }
   });
 });

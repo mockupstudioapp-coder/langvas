@@ -55,6 +55,13 @@ export function numbersOf(s: string): string[] {
   return canonical(s).match(/\d+/g) ?? [];
 }
 
+const FACT_NAMES: Record<string, string> = { date: "Datum", place: "Ort", deadline: "Frist", contact: "Kontakt" };
+
+/** Lesbarer Name eines Fakts: date → Datum, sonst das Label des Inhaltsfelds (z. B. „date-2“ → Datum). */
+export function factLabel(key: string, design: Design): string {
+  return FACT_NAMES[key] ?? design.content[key.replace(/-\d+$/, "")]?.label ?? key;
+}
+
 /**
  * Prüft, ob jeder Fakt aus dem Briefing im Design steht und geschützt ist.
  * Muss-Kriterium: ohne vollständige Fakten ist ein Entwurf nie sendefähig.
@@ -73,7 +80,7 @@ export function checkFacts(design: Design, facts: Record<string, string | null>)
         severity: "block",
         pageId: firstPage.id,
         layerId: "",
-        title: `Fakt fehlt: ${key}`,
+        title: `Fakt fehlt: ${factLabel(key, design)}`,
         detail: `„${value}“ steht nicht im Design`,
       });
     }

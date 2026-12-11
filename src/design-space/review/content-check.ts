@@ -1,5 +1,7 @@
+import type { HistoryEntry } from "@/contract/changes";
 import type { Design } from "@/contract/design";
-import { canonical, checkFacts } from "@/design-system/lint/facts";
+import { canonical, checkFacts, factLabel } from "@/design-system/lint/facts";
+import type { LintIssue } from "@/design-system/lint/lint";
 import { keepsFacts } from "@/design-system/lint/shorten";
 
 /**
@@ -34,8 +36,53 @@ export function contentCheck(baseline: Design, design: Design, facts: Record<str
   }
   const missing = checkFacts(design, facts)
     .filter((i) => i.key.startsWith("facts:"))
-    .map((i) => i.key.slice("facts:".length));
+    .map((i) => factLabel(i.key.slice("facts:".length), design));
   return { unchanged: changed.length === 0 && missing.length === 0, protectedLabels: prot.map((f) => f.label), changed, shortened, missing };
+}
+
+export interface Consent {
+  /** Fakten, die weiter geprüft werden (ohne die bewusst geänderten). */
+  facts: Record<string, string | null>;
+  /** Fakten, die die Person selbst geändert hat: kein Block, nur ein Hinweis. */
+  hints: LintIssue[];
+}
+
+/**
+ * Die Person darf Fakten ändern (Schloss öffnen, Text ändern). Das ist ihre Zustimmung:
+ * Der alte Wert gilt dann nicht mehr als „fehlt“, sondern als bewusst geändert. Zählt nur,
+ * was die Person selbst geändert hat, nie KI oder Auto-Fix, und nur solange es nicht
+ * rückgängig gemacht ist.
+ */
+export function consentedFacts(baseline: Design, design: Design, history: HistoryEntry[], facts: Record<string, string | null>): Consent {
+  const refOf = (pageId: string, layerId: string) => {
+    const l = (design.pages.find((p) => p.id === pageId) ?? baseline.pages.find((p) => p.id === pageId))?.layers.find((x) => x.id === layerId);
+    return l?.type === "text" ? l.contentRef : null;
+  };
+  const edited = new Set(
+    history
+      .filter((h) => !h.undone && h.source === "user")
+      .flatMap((h) => h.changes.flatMap((c) => (c.kind === "content" && "value" in c.after ? [c.contentId] : c.kind === "layer" && "override" in c.after ? [refOf(c.pageId, c.layerId)] : [])))
+      .filter((id): id is string => !!id),
+  );
+  if (!edited.size) return { facts, hints: [] };
+  const out = { ...facts };
+  const hints: LintIssue[] = [];
+  for (const issue of checkFacts(design, facts)) {
+    if (!issue.key.startsWith("facts:")) continue;
+    const key = issue.key.slice("facts:".length);
+    const was = facts[key];
+    if (!was) continue;
+    const field = [...edited].find((id) => canonical(baseline.content[id]?.value ?? "").includes(canonical(was)));
+    if (!field) continue;
+    delete out[key];
+    const label = factLabel(key, design);
+    hints.push({
+      key: `facts-consent:${key}`, ruleId: "facts", severity: "hint", pageId: design.pages[0].id, layerId: "",
+      title: `${label} von dir geändert`,
+      detail: `Im Briefing stand „${was}“. Bewusst so? Dann passt es.`,
+    });
+  }
+  return { facts: out, hints };
 }
 
 /** Behält die kürzere Fassung alle Fakten des Originals? Ganze Feldwerte (ohne Job) zählen nur über Zahlen und Datum. */
