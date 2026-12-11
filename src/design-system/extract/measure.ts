@@ -175,7 +175,7 @@ async function cropSpots(page: import("puppeteer-core").Page, raw: RawPage, stor
   const spots = raw.spots ?? [];
   if (!spots.length) return [];
   const weight = (h: string) => (raw.samples.surface[h] ?? 0) * 30 + (raw.textColor[h] ?? 0);
-  const hexes = [...new Set(spots.map((p) => p.hex))].sort((a, b) => weight(b) - weight(a)).slice(0, 10);
+  const hexes = [...new Set(spots.map((p) => p.hex))].sort((a, b) => weight(b) - weight(a)).slice(0, 8);
   const pick: Spot[] = [];
   for (const h of hexes) {
     const sp = spots.find((p) => p.hex === h && p.kind === "bg") ?? spots.find((p) => p.hex === h && p.kind === "text");
@@ -184,6 +184,15 @@ async function cropSpots(page: import("puppeteer-core").Page, raw: RawPage, stor
   for (const b of spots.filter((p) => p.kind === "button").slice(0, 3)) pick.push(b);
   const docW = raw.viewport.w;
   const docH = Math.max(raw.viewport.h, raw.measuredHeight);
+  // Ein einziges Bild der ganzen gemessenen Seite, dann lokal zuschneiden (viel schneller als ein Foto pro Stelle)
+  let full: Buffer;
+  try {
+    full = Buffer.from(await page.screenshot({ type: "png", clip: { x: 0, y: 0, width: docW, height: docH }, captureBeyondViewport: true }));
+  } catch {
+    return [];
+  }
+  const meta = await sharp(full).metadata();
+  const fx = (meta.width ?? docW) / docW, fy = (meta.height ?? docH) / docH;
   const out: SiteCrop[] = [];
   for (const [i, sp] of pick.entries()) {
     const w = Math.min(docW, Math.max(560, sp.w + 64));
@@ -191,12 +200,10 @@ async function cropSpots(page: import("puppeteer-core").Page, raw: RawPage, stor
     const x = Math.max(0, Math.min(docW - w, Math.round(sp.x + sp.w / 2 - w / 2)));
     const y = Math.max(0, Math.min(docH - h, Math.round(sp.y + Math.min(sp.h, h - 64) / 2 - h / 2)));
     try {
-      const shot = Buffer.from(await page.screenshot({ type: "png", clip: { x, y, width: w, height: h }, captureBeyondViewport: true }));
+      const shot = await sharp(full).extract({ left: Math.round(x * fx), top: Math.round(y * fy), width: Math.round(w * fx), height: Math.round(h * fy) }).resize(w, h, { fit: "fill" }).png().toBuffer();
       const bx = Math.max(2, sp.x - x - 4), by = Math.max(2, sp.y - y - 4);
       const bw = Math.min(w - bx - 2, sp.w + 8), bh = Math.min(h - by - 2, sp.h + 8);
-      const meta = await sharp(shot).metadata();
-      const iw = meta.width ?? w, ih = meta.height ?? h;
-      const frame = Buffer.from(`<svg width="${iw}" height="${ih}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="6" fill="none" stroke="#3b5bfd" stroke-width="4"/></svg>`);
+      const frame = Buffer.from(`<svg width="${w}" height="${h}"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="6" fill="none" stroke="#3b5bfd" stroke-width="4"/></svg>`);
       const scale = Math.min(1, 640 / w);
       // sharp skaliert vor dem Zusammensetzen, darum in zwei Schritten
       const framed = await sharp(shot).composite([{ input: frame }]).png().toBuffer();
@@ -204,8 +211,7 @@ async function cropSpots(page: import("puppeteer-core").Page, raw: RawPage, stor
       const id = `${runId}-spot-${i}.jpg`;
       await store.putAsset(id, "image/jpeg", img);
       out.push({ src: `/api/assets/${id}`, kind: sp.kind, hex: sp.hex.toUpperCase(), w: Math.round(w * scale), h: Math.round(h * scale) });
-    } catch (e) {
-      void e;
+    } catch {
       // ein Ausschnitt fehlt, die Karte zeigt dann nur das Farbfeld
     }
   }

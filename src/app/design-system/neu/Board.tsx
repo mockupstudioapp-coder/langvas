@@ -139,7 +139,7 @@ export function Board({ run, skipped, deciding, focus, onFocus }: { run: DsRun |
   const boxBg = dark && lum(dark.hex) < 0.12 ? dark.hex : "#1c1c1e";
 
   const stanceText: string | null = ess ? (ess.stance?.statement ?? null) : stanceDropped ? null : (texts?.stance?.statement ?? null);
-  const stanceSrc = ess?.stance?.origin.source === "Erklärt in der Einrichtung" ? "von euch formuliert" : `${run?.checks?.stance ? `aus ${host(texts?.stance?.source ?? "")}` : "abgeleitet, ohne wörtlichen Beleg"}${stanceQ?.answer === "yes" ? " · bestätigt" : ""}`;
+  const stanceSrc = ess?.stance?.origin.source === "Erklärt in der Einrichtung" ? "von euch formuliert" : `${run?.checks?.stance ? `aus ${host((ess?.stance?.origin.source ?? texts?.stance?.source ?? "").replace(/^\s*Quelle\s*\d+\s*[:·–-]\s*/i, ""))}` : "abgeleitet, ohne wörtlichen Beleg"}${stanceQ?.answer === "yes" ? " · bestätigt" : ""}`;
   const princ = ess ? ess.principles.map((p) => ({ name: p.name, unsure: p.origin.method === "inferred" })) : (texts?.principles ?? []).map((p, i) => ({ name: p.name, unsure: run?.checks?.principles[i] === false }));
   const voiceAddr = ess?.voice.address ?? (texts && texts.voice.address.length <= 8 ? texts.voice.address : "");
   const voiceTone = ess?.voice.tone ?? texts?.voice.tone ?? [];
