@@ -323,3 +323,31 @@ export function imageRepairPrompt(found: { leftovers: string[]; artifacts: strin
   lines.push("Keep everything outside the masked areas exactly as it is. Do not add text, letters or new objects.");
   return lines.join("\n");
 }
+
+/**
+ * Weiteres Format aus einem fertigen Plakat: Bild 1 ist das freigegebene Plakat (mit Text).
+ * Gleicher Look und dieselben Texte, aber für das neue Format neu angeordnet, nicht nur
+ * oben und unten aufgefüllt.
+ */
+export function reformatPrompt(input: { art: ArtDirection; kit: BrandKit; route: Route; format: Page["format"]; slots: Partial<Record<SlotId, string>> }): string {
+  const { art, kit, route, format, slots } = input;
+  const story = format === "story-9x16";
+  const blocks = SLOT_ORDER.filter((s) => slots[s]?.trim()).map((s) => `- ${SLOT_ROLE[s]}: «${imageText(s, slots[s]!)}»`);
+  return [
+    story
+      ? "Image 1 is an approved event poster. Recreate the same design as a finished Instagram story graphic (vertical 9:16)."
+      : "Image 1 is an approved event design. Recreate the same design as a finished printed poster in portrait format (A4).",
+    "Keep its look exactly: the same illustration or photo style, technique, motif, colors, light, mood and typography. It must read as the same campaign, not as a new idea.",
+    "Re-arrange the elements for the new format: give the imagery room, keep the hierarchy (the headline is the biggest text), and do not simply add empty space above and below the old layout.",
+    story
+      ? "Margins: keep all text away from the top 14% and the bottom 15% (app interface) and at least 7% from the sides. The background and imagery run to the very edge."
+      : "Margins: keep all text at least 7% of the width away from the left and right edges and at least 10% of the height away from the top and bottom edges. The background and imagery run to the very edge.",
+    `${kit.logo.wordmark ? `Leave a small calm spot near the ${art.layout.logoCorner} corner, about 20% of the width, for a logo that is added later. ` : ""}Do not draw any logo, emblem, monogram, signature or brand mark.`,
+    "Render exactly these text blocks, each exactly once, spelled exactly as given (keep umlauts, dots and dashes):",
+    ...blocks,
+    "No other text of any kind: no extra words, numbers, years, hashtags, URLs, QR codes, captions or labels.",
+    route.language === "en" ? "" : "The text is German.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}

@@ -555,3 +555,14 @@ a.lv-btn-primary { text-decoration: none; }
 .lv-blind-fail { display: flex; flex-direction: column; gap: 4px; padding: 12px; text-align: center; font-size: 12.5px; }
 .lv-blind-tools .lv-select { flex: 0 1 auto; min-width: 0; max-width: 150px; }
 .lv-export-upscale { align-self: flex-start; margin: -2px 0 6px 24px; }
+
+/* Format hinzufügen (untere Leiste) */
+.lv-addformat { position: relative; }
+.lv-addformat-menu { position: absolute; left: 0; bottom: 40px; z-index: 30; width: 300px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(11, 27, 77, 0.14); padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.lv-addformat-item { display: flex; align-items: center; gap: 10px; text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 9px 10px; cursor: pointer; font: inherit; color: var(--ink); }
+.lv-addformat-item:hover:not(:disabled) { border-color: #c7d0ff; background: var(--blue-soft); }
+.lv-addformat-item:disabled { opacity: 0.55; cursor: default; }
+.lv-addformat-item span { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.lv-addformat-item small { color: var(--muted); font-size: 11.5px; }
+.lv-tab.is-pending { color: var(--blue); border-style: dashed; }
+.lv-tab.is-pending small { color: var(--muted); font-size: 11.5px; margin-left: 4px; }

@@ -18,7 +18,7 @@ import { aspectFor, boxToFrame, boxToPixels, coverTransform, type Box } from "./
 import { imageCheckMessages, ImageCheckSchema, mappingMessages, MappingSchema, type Mapping, type PlateCheck } from "./mapping";
 import { MOCK_ART, mockFal, mockPoster } from "./mock";
 import { backdropOf, buildMask, bytesToDataUrl, diffByMask, imageSize, inkShape, loadBytes, localCutout, meanColor, shapeSimilarity, toDataUrl, trimAlpha } from "./pixels";
-import { artMessages, imageRepairPrompt, pairingRules, ArtSchema, imageText, posterPrompt, REMOVE_TEXT_PROMPT, usedRefs, type ArtDirection } from "./prompt";
+import { artMessages, imageRepairPrompt, pairingRules, ArtSchema, imageText, posterPrompt, reformatPrompt, REMOVE_TEXT_PROMPT, usedRefs, type ArtDirection } from "./prompt";
 import { mockScore, rankMessages, RankSchema, scoreOf, type VariantScore } from "./rank";
 
 /**
@@ -84,6 +84,32 @@ export function createProbe(input: {
     costComplete: true,
     log: [],
   };
+}
+
+/**
+ * Weiteres Format aus einem fertigen Plakat (Story 9:16): gleiche Fakten, Texte und Art
+ * Direction; nur das Bild wird aus dem Plakat für das neue Format neu angeordnet und
+ * danach wie jedes Plakat zerlegt (Texte orten, entfernen, prüfen, echte Texte setzen).
+ */
+export function deriveProbe(parent: Probe, format: Probe["format"]): Probe {
+  if (parent.status !== "done" || !parent.image || !parent.art || !parent.job || !parent.slots) throw new Error("Das Plakat ist noch nicht fertig.");
+  if (parent.format === format) throw new Error("Dieses Format hat das Design schon.");
+  const p = createProbe({ briefingId: parent.briefingId, title: parent.title, briefing: parent.briefing, kitId: parent.kitId, wish: parent.wish, document: parent.document });
+  const kit = getBrandKit(p.kitId);
+  const route = parent.job.steps.route.output as Route;
+  const plan = planFromArt(parent.art);
+  p.templates = undefined;
+  p.format = format;
+  p.from = { probeId: parent.id, jobId: parent.routes.A.jobId, image: parent.image };
+  p.job = structuredClone(parent.job);
+  p.art = parent.art;
+  p.slots = parent.slots;
+  p.base = buildDesign({ id: p.id, title: plan.title, kit, formats: [format], slots: p.slots, sources: slotSources(route), choices: { background: plan.background, visual: { kind: "shape" } } });
+  p.prompt = reformatPrompt({ art: parent.art, kit, route, format, slots: p.slots });
+  p.steps.brief = { status: "done", attempts: 0 };
+  p.steps.art = { status: "done", attempts: 0 };
+  p.log.push(`Abgeleitet aus ${parent.id}: ${format}`);
+  return p;
 }
 
 export function nextProbeStep(p: Probe): ProbeStep | null {
@@ -262,7 +288,7 @@ const STEP: Record<ProbeStep, StepFn> = {
     p.job!.steps.plan = { status: "done", attempts: 1, output: plan };
     if (p.briefingId === FREE_BRIEFING) p.title = plan.title;
     p.slots = slotTexts(route, plan);
-    p.base = buildDesign({ id: p.id, title: plan.title, kit, formats: ["poster-a4"], slots: p.slots, sources: slotSources(route), choices: { background: plan.background, visual: { kind: "shape" } } });
+    p.base = buildDesign({ id: p.id, title: plan.title, kit, formats: [p.format], slots: p.slots, sources: slotSources(route), choices: { background: plan.background, visual: { kind: "shape" } } });
     p.prompt = posterPrompt({ art: p.art, kit, route, format: p.format, slots: p.slots, refCount: refs.length, templateFrom: p.templates?.length ? (p.refs?.length ?? 0) + 1 : undefined });
     return true;
   },
@@ -270,7 +296,18 @@ const STEP: Record<ProbeStep, StepFn> = {
   async generate(p, ctx) {
     if (p.image) return true;
     const aspect = aspectFor(p.format);
-    const img = refsFor(p).length
+    const from = p.from;
+    const img = from
+      ? // Weiteres Format: das fertige Plakat ist die einzige Vorlage
+        await falStep<{ images: FalImageFile[] }>(p, ctx, "image", NB3.edit, async () => ({
+          prompt: p.prompt!,
+          image_urls: [await falSrc(ctx, from.image.src)],
+          aspect_ratio: aspect,
+          resolution: "2K",
+          output_format: "png",
+          num_images: 1,
+        }))
+      : refsFor(p).length
       ? // Mit Referenzen: Nano Banana 3 Edit bekommt die genutzten Bilder in der Reihenfolge des Prompts
         await falStep<{ images: FalImageFile[] }>(p, ctx, "image", NB3.edit, async () => ({
           prompt: p.prompt!,

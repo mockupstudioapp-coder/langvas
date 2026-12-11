@@ -110,12 +110,14 @@ export async function mockFal(poster: MockPoster): Promise<FalClient> {
   };
   return {
     name: "mock",
-    async submit(endpoint: string): Promise<FalPending> {
+    async submit(endpoint: string, input?: Record<string, unknown>): Promise<FalPending> {
       if (!(endpoint in results)) throw new Error(`Testbetrieb: ${endpoint} gibt es nicht`);
-      return { endpoint, statusUrl: `mock:${endpoint}`, responseUrl: `mock:${endpoint}`, submittedAt: Date.now() };
+      // Edit ohne Maske malt ein ganzes Plakat (mit Referenzen oder aus einem Plakat): mit Text
+      const key = endpoint === "google/nano-banana-3/edit" && input && !input.mask_url ? "google/nano-banana-3" : endpoint;
+      return { endpoint, statusUrl: `mock:${key}`, responseUrl: `mock:${key}`, submittedAt: Date.now() };
     },
     async poll<T>(pending: FalPending): Promise<FalOutcome<T>> {
-      return { done: true, data: results[pending.endpoint] as T, costUsd: 0, ms: 0 };
+      return { done: true, data: results[pending.statusUrl.slice(5)] as T, costUsd: 0, ms: 0 };
     },
   };
 }

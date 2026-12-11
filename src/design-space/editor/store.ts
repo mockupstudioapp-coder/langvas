@@ -3,6 +3,7 @@
 import { applyChanges, newId, undoEntry, type Change, type HistoryEntry, type HistorySource } from "@/contract/changes";
 import type { Design } from "@/contract/design";
 import { withPrintVersions, type PrintVersionInput } from "@/design-space/export/print-res";
+import { addFormatPage } from "@/design-space/image-layout/formats";
 
 export interface Selection {
   pageId: string;
@@ -38,7 +39,9 @@ export type EditorAction =
   /** Struktur-Änderung (z. B. neue Ebene): Verlauf bleibt, Schritt selbst ist nicht einzeln rücknehmbar. */
   | { type: "replaceDesign"; design: Design; selection?: Selection }
   /** Druckfassungen eintragen: ändert nur, was gedruckt wird, darum ohne Verlaufsschritt. */
-  | { type: "printVersions"; versions: Record<string, PrintVersionInput> };
+  | { type: "printVersions"; versions: Record<string, PrintVersionInput> }
+  /** Abgeleitetes Format (z. B. Story) als neue Seite anhängen und öffnen. */
+  | { type: "addFormat"; derived: Design; format: Design["pages"][number]["format"] };
 
 export function initialState(design: Design, history: HistoryEntry[] = [], dismissed: string[] = []): EditorState {
   return {
@@ -125,5 +128,9 @@ export function reducer(state: EditorState, action: EditorAction): EditorState {
       return { ...state, design: action.design, selection: action.selection ?? state.selection, redoStack: [] };
     case "printVersions":
       return { ...state, design: withPrintVersions(state.design, action.versions) };
+    case "addFormat": {
+      const { design, pageId } = addFormatPage(state.design, action.derived, action.format);
+      return { ...state, design, activePageId: pageId, selection: null, editing: null, redoStack: [] };
+    }
   }
 }

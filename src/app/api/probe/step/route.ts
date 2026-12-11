@@ -1,6 +1,6 @@
 import type { Browser } from "puppeteer-core";
 import { z } from "zod";
-import { createProbe, FREE_BRIEFING, PROBE_CLIENT, MAX_REFS, MAX_VARIANTS, nextProbeStep, probeContext, recomposeProbe, REF_SRC_RE, runProbeStep, type Probe } from "@/design-space/image-layout/probe";
+import { createProbe, deriveProbe, FREE_BRIEFING, PROBE_CLIENT, MAX_REFS, MAX_VARIANTS, nextProbeStep, probeContext, recomposeProbe, REF_SRC_RE, runProbeStep, type Probe } from "@/design-space/image-layout/probe";
 import { MAX_DOC_CHARS } from "@/design-space/briefing/extract-config";
 import { listBrandKits } from "@/design-system/kits";
 import { browserRenderer, estimateRenderer, type Renderer } from "@/pipeline/render";
@@ -26,6 +26,11 @@ const Body = z.union([
   z
     .object({ client: z.number().int().optional(), text: z.string().trim().max(4000), kitId: z.string().max(40), ...Start })
     .refine((b) => b.text.length >= 8 || !!b.document, "Schreib kurz, was entstehen soll, oder häng ein Dokument an"),
+  // Weiteres Format aus einem fertigen Plakat (mit Datenbank per Id, sonst schickt der Browser das Plakat)
+  z.object({
+    client: z.number().int().optional(),
+    derive: z.object({ format: z.literal("story-9x16"), from: z.string().regex(ID_RE).optional(), parent: z.custom<Probe>((v) => !!v && typeof v === "object" && "steps" in (v as object)).optional() }),
+  }),
   // Start von einer alten Seite (mit festen Briefings): nur noch Hinweis zum Neuladen
   z.object({ briefingId: z.string().max(40) }),
   // Fertigen Lauf neu zusammensetzen, ohne neue Bilder zu bezahlen
@@ -52,6 +57,19 @@ export async function POST(req: Request) {
     const probe = createProbe({ briefingId: FREE_BRIEFING, title: "Eigener Text", briefing: body.text, document: body.document, kitId: body.kitId, wish: body.wish, refs: body.refs, variant: body.variant, batchId: body.batchId });
     await store?.putProbe(probe.id, probe.status, probe);
     return Response.json({ probe });
+  }
+
+  if ("derive" in body) {
+    if (body.client !== PROBE_CLIENT) return Response.json({ error: STALE }, { status: 409 });
+    const parent = body.derive.from ? await store?.getProbe<Probe>(body.derive.from) : body.derive.parent;
+    if (!parent) return Response.json({ error: "Plakat nicht gefunden" }, { status: 404 });
+    try {
+      const probe = deriveProbe(parent, body.derive.format);
+      await store?.putProbe(probe.id, probe.status, probe);
+      return Response.json({ probe });
+    } catch (e) {
+      return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 409 });
+    }
   }
 
   if ("briefingId" in body) return Response.json({ error: STALE }, { status: 409 });

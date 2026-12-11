@@ -16,6 +16,7 @@ import { measurePage } from "@/design-space/measure";
 import { pageScale } from "./scale";
 import { consentedFacts, contentCheck, factsFromDesign } from "@/design-space/review/content-check";
 import { BrandCanvas, BrandPanel, BrandSummary, type BrandView } from "./BrandPanel";
+import { AddFormat } from "./AddFormat";
 import { ExportPanel } from "./ExportPanel";
 import type { PrintVersionInput } from "@/design-space/export/print-res";
 import { Icon } from "./icons";
@@ -60,7 +61,11 @@ export interface VariantNav {
   moreHref?: string;
 }
 
-export function Editor({ seed, context, seedStamp, variants }: { seed: Design; context?: EditorContext; seedStamp?: number; variants?: VariantNav }) {
+export function Editor({ seed, context, seedStamp, variants, formatSource }: {
+  seed: Design; context?: EditorContext; seedStamp?: number; variants?: VariantNav;
+  /** Bild-Design aus „Neues Design“: weitere Formate lassen sich aus diesem Lauf ableiten. */
+  formatSource?: string;
+}) {
   const [state, dispatch] = useReducer(reducer, seed, (d) => initialState(d));
   const kit = useMemo(() => getBrandKit(state.design.brandKit), [state.design.brandKit]);
   const facts = useMemo(() => context?.facts ?? factsFromDesign(seed), [context?.facts, seed]);
@@ -564,9 +569,14 @@ export function Editor({ seed, context, seedStamp, variants }: { seed: Design; c
               <Icon name={p.format === "poster-a4" ? "file" : "phone"} size={14} /> {i + 1} · {p.name}
             </button>
           ))}
-          <button className="lv-tab" disabled title="Kommt nach v1">
-            <Icon name="plus" size={14} /> Format hinzufügen
-          </button>
+          <AddFormat
+            design={state.design}
+            sourceProbeId={formatSource}
+            onDone={(derived, format) => {
+              dispatch({ type: "addFormat", derived, format });
+              dispatch({ type: "toast", message: "Das neue Format ist fertig und liegt als eigene Seite im Design." });
+            }}
+          />
           <div className="lv-zoom">
             <button onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.1).toFixed(2)))}>−</button>
             <span>{Math.round(zoom * 100)} %</span>

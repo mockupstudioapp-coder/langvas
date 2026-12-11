@@ -134,7 +134,9 @@ export interface Probe {
   title: string;
   briefing: string;
   kitId: string;
-  format: "poster-a4";
+  format: "poster-a4" | "story-9x16";
+  /** Weiteres Format, abgeleitet aus einem fertigen Plakat (gleiche Texte und Art Direction). */
+  from?: { probeId: string; jobId?: string; image: ImageRef };
   provider: "fal" | "mock";
   status: "running" | "done" | "failed";
   steps: Record<ProbeStep, StepInfo>;

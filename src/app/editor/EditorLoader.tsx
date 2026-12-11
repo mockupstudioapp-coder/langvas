@@ -14,7 +14,7 @@ export function EditorLoader({ fallback }: { fallback: Design }) {
   // Varianten desselben Auftrags (aus /new): ?v=probe1,probe2,…
   const variantIds = (params.get("v") ?? "").split(",").filter((x) => /^[\w-]{1,80}$/.test(x)).slice(0, 8);
   const vKey = variantIds.join(",");
-  const [state, setState] = useState<{ design: Design; context?: EditorContext; seedStamp?: number; variants?: VariantNav } | null>(jobId ? null : { design: fallback });
+  const [state, setState] = useState<{ design: Design; context?: EditorContext; seedStamp?: number; variants?: VariantNav; formatSource?: string } | null>(jobId ? null : { design: fallback });
 
   useEffect(() => {
     if (!jobId) return;
@@ -33,12 +33,15 @@ export function EditorLoader({ fallback }: { fallback: Design }) {
         localStorage.setItem(`langvas:job:${jobId}`, JSON.stringify(job));
       }
       const probes = vKey ? await loadProbes(vKey.split(",")) : [];
+      // Bild-Designs (Job „<probe>-A“): aus dem fertigen Lauf lassen sich weitere Formate ableiten
+      const sourceId = jobId.match(/^(.+)-A$/)?.[1];
+      const source = sourceId ? (probes.find((p) => p.id === sourceId) ?? (await loadProbes([sourceId]))[0]) : undefined;
       if (cancelled) return;
       if (!job?.result) return setState({ design: fallback });
       const context = contextFromJob(job);
       const variants = probes.length ? variantNav(probes, job.id, vKey) : undefined;
       if (variants) Object.assign(context, variantContext(probes, job.id));
-      setState({ design: job.result.design, context, seedStamp: job.updatedAt ?? job.createdAt, variants });
+      setState({ design: job.result.design, context, seedStamp: job.updatedAt ?? job.createdAt, variants, formatSource: source?.status === "done" && !source.from ? source.id : undefined });
     })();
     return () => {
       cancelled = true;
@@ -46,7 +49,7 @@ export function EditorLoader({ fallback }: { fallback: Design }) {
   }, [jobId, vKey, fallback]);
 
   if (!state) return null;
-  return <Editor key={`${state.design.id}:${state.seedStamp ?? 0}`} seed={state.design} context={state.context} seedStamp={state.seedStamp} variants={state.variants} />;
+  return <Editor key={`${state.design.id}:${state.seedStamp ?? 0}`} seed={state.design} context={state.context} seedStamp={state.seedStamp} variants={state.variants} formatSource={state.formatSource} />;
 }
 
 async function loadProbes(ids: string[]): Promise<Probe[]> {
