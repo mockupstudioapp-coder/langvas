@@ -54,7 +54,7 @@ export interface EditorContext {
 
 /** Varianten desselben Auftrags (Screen C): rechts zur Wahl, die aktive liegt im Canvas. */
 export interface VariantNav {
-  items: { id: string; label: string; preview?: string; href?: string; active: boolean; state: "running" | "done" | "failed"; note?: string }[];
+  items: { id: string; label: string; preview?: string; href?: string; active: boolean; state: "running" | "done" | "failed"; note?: string; badge?: string; badgeTitle?: string }[];
   /** Zur Generierungsansicht, um eine weitere Richtung zu erzeugen. */
   moreHref?: string;
 }
@@ -877,6 +877,7 @@ function RightPanel({
             <a className="lv-var-thumb" href={v.active ? undefined : v.href} aria-label={v.label} aria-current={v.active ? "true" : undefined}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {v.preview ? <img src={v.preview} alt="" /> : <span className="lv-var-ph" />}
+              {v.badge && <span className="lv-var-badge" title={v.badgeTitle}>{v.badge}</span>}
               {v.state !== "done" && <span className={`lv-var-state ${v.state === "failed" ? "is-failed" : ""}`}><Icon name={v.state === "failed" ? "alert" : "loader"} size={11} className={v.state === "running" ? "lv-spin" : undefined} /> {v.note ?? (v.state === "failed" ? "fehlgeschlagen" : "läuft")}</span>}
             </a>
             <div className="lv-var-caption"><span>{v.label}</span>{v.active && <Icon name="check" size={12} />}</div>

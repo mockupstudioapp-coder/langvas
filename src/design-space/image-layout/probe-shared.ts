@@ -7,6 +7,7 @@ import type { FalPending } from "./fal";
 import type { Box } from "./geometry";
 import type { Mapping, MotifCheck, PlateCheck } from "./mapping";
 import type { ArtDirection } from "./prompt";
+import type { VariantScore } from "./rank";
 
 /** Typen und Konstanten der Bild-Probe, ohne Server-Abhängigkeiten (auch für die Seite). */
 
@@ -27,10 +28,10 @@ export const STEP_LABEL: Record<ProbeStep, string> = {
   generate: "Bild erzeugen",
   map: "Texte vermessen",
   plates: "Hintergrund ohne Text",
-  motif: "Kontrast im Motiv",
+  motif: "Bild prüfen, einmal nachbessern",
   compose: "Echte Texte setzen",
   cutout: "Headline-Artwork ausschneiden",
-  verify: "Prüfen und Vorschau",
+  verify: "Prüfen, bewerten, Vorschau",
 };
 
 /** Ab dieser Ähnlichkeit (0–1) wird die Headline auf die DS-Schrift getauscht. Wird mit der Probe kalibriert. */
@@ -90,7 +91,13 @@ export interface RouteResult {
   plate?: ImageRef;
   /** Hintergrund als Rasterbild (Adresse, mit der gemessen wird). */
   plateRaster?: string;
-  check?: PlateCheck & { diffOutside: number | null; diffInside: number | null };
+  /**
+   * Endprüfung des Bilds (Schritt „motif“): Reste vom Wegmalen und Bildfehler. Kontrast im
+   * Motiv steht unter `motif`. Alles zusammen wird höchstens einmal nachgebessert.
+   */
+  check?: PlateCheck & { diffOutside: number | null; diffInside: number | null; repaired?: boolean };
+  /** Stellen (0–1000) mit Resten und Bildfehlern, die in der einen Nachbesserung mit in die Maske gehen. */
+  repairBoxes?: Box[];
   fit?: FitResult[];
   missing?: SlotId[];
   /**
@@ -101,6 +108,8 @@ export interface RouteResult {
   /** Letzter Schliff vor der Vorschau (Safe Zone, Schriftfarbe für Kontrast). */
   adjusted?: string[];
   headline?: HeadlineDecision;
+  /** Bewertung der fertigen Variante; die beste wird empfohlen und zuerst geöffnet. */
+  score?: VariantScore;
   design?: Design;
   preview?: string;
   jobId?: string;
@@ -154,3 +163,12 @@ export interface Probe {
   log: string[];
 }
 
+
+/** Die empfohlene Variante: fertig, beste Bewertung (bei Gleichstand die frühere). */
+export function recommendedVariant(probes: Probe[]): Probe | null {
+  const done = probes.filter((p) => p.status === "done" && p.routes.A.jobId);
+  if (done.length < 2) return done[0] ?? null;
+  const scored = done.filter((p) => p.routes.A.score);
+  if (!scored.length) return null;
+  return scored.reduce((best, p) => ((p.routes.A.score!.total > best.routes.A.score!.total) ? p : best));
+}

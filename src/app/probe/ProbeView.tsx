@@ -492,7 +492,7 @@ function RouteCard({ id, r, probe }: { id: RouteId; r: RouteResult; probe: Probe
       </div>
       {r.check && (
         <ul className="lv-abn-checks">
-          <Check ok={r.check.clean} text={r.check.clean ? "Hintergrund sauber (Vision-Prüfung)" : `Reste im Hintergrund: ${[...r.check.leftovers, ...r.check.artifacts].join("; ")}`} />
+          <Check ok={(r.check.clean && !r.check.artifacts.length) || !!r.check.repaired} text={r.check.clean && !r.check.artifacts.length ? "Hintergrund sauber (Vision-Prüfung)" : `Reste im Hintergrund: ${[...r.check.leftovers, ...r.check.artifacts].join("; ")}${r.check.repaired ? " → nachgebessert" : ""}`} />
           {r.check.diffOutside !== null && <Check ok={r.check.diffOutside < 3} text={`Bild außerhalb der Texte verändert: ${r.check.diffOutside.toFixed(1)} % (Ziel unter 3 %)`} />}
           {avgFit !== null && <Check ok={avgFit >= 0.6} text={`Deckung unserer Schrift mit dem Bild: Ø ${Math.round(avgFit * 100)} % (${r.fit!.map((f) => `${SLOT_NAME[f.slot]} ${Math.round(f.overlap * 100)}`).join(", ")})`} />}
           {r.headline && (
@@ -509,6 +509,12 @@ function RouteCard({ id, r, probe }: { id: RouteId; r: RouteResult; probe: Probe
             />
           )}
           {r.adjusted?.map((a) => <Check key={a} ok text={`Nachgebessert: ${a}`} />)}
+          {r.score && (
+            <Check
+              ok={r.score.sendable}
+              text={`Bewertung ${r.score.total.toFixed(1).replace(".", ",")} / 5${r.score.sendable ? ", sendefähig" : ", noch nicht sendefähig"} · ${r.score.scores.map((x) => `${x.criterion} ${x.score}`).join(", ")}${r.score.strength ? ` · Stärke: ${r.score.strength}` : ""}${r.score.weakness ? ` · Schwäche: ${r.score.weakness}` : ""}`}
+            />
+          )}
         </ul>
       )}
       {r.jobId && r.status === "done" && (
@@ -585,6 +591,7 @@ export function probeReport(p: Probe): string {
     if (r.check) {
       lines.push(`- Hintergrund sauber: ${r.check.clean ? "ja" : "nein"}${r.check.leftovers.length ? ` (${r.check.leftovers.join("; ")})` : ""}`);
       if (r.check.artifacts.length) lines.push(`- Fehler im Bild: ${r.check.artifacts.join("; ")}`);
+      if (r.check.repaired) lines.push("- Reste und Fehler: einmal nachgebessert");
       if (r.check.diffOutside !== null) lines.push(`- Verändert außerhalb der Texte: ${r.check.diffOutside.toFixed(1)} %`);
     }
     if (r.fit?.length) lines.push(`- Deckung: ${r.fit.map((f) => `${SLOT_NAME[f.slot]} ${Math.round(f.overlap * 100)} %`).join(", ")}`);
@@ -592,6 +599,11 @@ export function probeReport(p: Probe): string {
     if (r.missing?.length) lines.push(`- Nicht im Bild: ${r.missing.map((s) => SLOT_NAME[s]).join(", ")}`);
     if (r.motif) lines.push(`- Kontrast im Motiv: ${r.motif.weak.length ? `${r.motif.weak.map((w) => w.label).join("; ")}${r.motif.repaired ? ` → umgefärbt (${r.motif.weak.map((w) => w.color).join(", ")})` : r.motif.note ? ` (${r.motif.note})` : ""}` : "gut"}`);
     for (const a of r.adjusted ?? []) lines.push(`- Nachgebessert: ${a}`);
+    if (r.score) {
+      lines.push(`- Bewertung: ${r.score.total.toFixed(2)} / 5, ${r.score.sendable ? "sendefähig" : "nicht sendefähig"} (${r.score.scores.map((x) => `${x.criterion} ${x.score}`).join(", ")})`);
+      if (r.score.strength) lines.push(`  Stärke: ${r.score.strength}`);
+      if (r.score.weakness) lines.push(`  Schwäche: ${r.score.weakness}`);
+    }
     lines.push(`- Zeit ${Math.round(r.ms / 1000)} s, Kosten ${fmtUsd(r.costUsd)}${r.costKnown ? "" : "+"}`, "");
   }
   return lines.join("\n");

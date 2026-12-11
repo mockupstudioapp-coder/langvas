@@ -535,3 +535,4 @@ button.lv-tab { cursor: pointer; }
 .lv-right-seg .lv-seg { width: 100%; }
 .lv-right-seg .lv-seg button { flex: 1; padding: 5px 8px; font-size: 12.5px; }
 a.lv-btn-primary { text-decoration: none; }
+.lv-var-badge { position: absolute; top: 6px; left: 6px; font-size: 10.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--lime); color: var(--navy); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }

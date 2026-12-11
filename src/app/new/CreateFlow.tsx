@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ACCEPT } from "@/design-space/briefing/extract-config";
 import { FACT_LABEL, unsupportedFacts } from "@/design-space/briefing/sources";
 import { Icon } from "@/design-space/editor/icons";
-import { DEFAULT_VARIANTS, MAX_REFS, MAX_VARIANTS, PROBE_STEPS, STEP_LABEL, type Probe, type ProbeStep } from "@/design-space/image-layout/probe-shared";
+import { DEFAULT_VARIANTS, MAX_REFS, MAX_VARIANTS, PROBE_STEPS, recommendedVariant, STEP_LABEL, type Probe, type ProbeStep } from "@/design-space/image-layout/probe-shared";
 import type { Route } from "@/pipeline/types";
 import { useAttachments } from "./attachments";
 import { readRecent, useVariants, type Recent, type StartInput } from "./useVariants";
@@ -421,7 +421,10 @@ function Generation({ kits, status, probes, busy, watching, error, moreHint, onH
   const [adding, setAdding] = useState(false);
   const sawRunning = useRef(false);
   const first = probes[0];
-  const focus = probes.find((p) => p.id === focusId) ?? probes[0];
+  const recommended = probes.length > 1 ? recommendedVariant(probes) : null;
+  const chosen = probes.find((p) => p.id === focusId);
+  // Ohne eigene Wahl steht die empfohlene Variante im Canvas, sobald alle fertig sind
+  const focus = chosen ?? (probes.every((p) => p.status !== "running") ? recommended : null) ?? probes[0];
   const kit = kits.find((k) => k.id === first?.kitId) ?? kits[0];
   const n = probes.length;
   const running = probes.some((p) => p.status === "running");
@@ -440,7 +443,7 @@ function Generation({ kits, status, probes, busy, watching, error, moreHint, onH
     if (running) sawRunning.current = true;
     if (allDone && sawRunning.current && doneOnes.length) {
       sawRunning.current = false;
-      const target = focus?.routes.A.jobId && focus.status === "done" ? focus : doneOnes[0];
+      const target = chosen?.status === "done" && chosen.routes.A.jobId ? chosen : (recommended ?? doneOnes[0]);
       const t = setTimeout(() => window.location.assign(editorHref(target)), 1200);
       return () => clearTimeout(t);
     }
@@ -466,9 +469,9 @@ function Generation({ kits, status, probes, busy, watching, error, moreHint, onH
     { label: "Art Direction und Texte", steps: ["art"], detail: (d) => `${refs.length ? "Look der Referenz, " : ""}Richtung, Texte${d}` },
     { label: "Plakat malen", steps: ["generate"], detail: (d) => `Nano Banana 3${d}` },
     { label: "Gemalte Texte entfernen", steps: ["map", "plates"], detail: (d) => `vermessen, wegmalen${d}` },
-    { label: "Kontrast im Motiv", steps: ["motif"], detail: (d) => `nur wenn nötig${d}` },
+    { label: "Bild prüfen, einmal nachbessern", steps: ["motif"], detail: (d) => `Reste, Kontrast, nur wenn nötig${d}` },
     { label: "Echte Texte setzen", steps: ["compose", "cutout"], detail: (d) => `${kit?.isDesignSystem ? `Schriften von ${kit.name}` : "freie Headline-Schrift"}${d}` },
-    { label: "Prüfen und Vorschau", steps: ["verify"], detail: (d) => `Safe Zone, Kontrast${d}` },
+    { label: "Prüfen und bewerten", steps: ["verify"], detail: (d) => `Safe Zone, Lesbarkeit, Bewertung${d}` },
   ];
   const rowState = rows.map((r) => aggregate(probes, r.steps, busy || watching));
   const currentRow = rowState.findIndex((s) => s.status === "running");
@@ -514,6 +517,12 @@ function Generation({ kits, status, probes, busy, watching, error, moreHint, onH
               <div className="lv-issue-detail">
                 {missing.map((k) => FACT_LABEL[k]).join(", ")} {missing.length === 1 ? "steht" : "stehen"} so weder im Text{doc ? ` noch in „${doc.name}“` : ""}. Bitte im Editor mit dem Original vergleichen.
               </div>
+            </div>
+          )}
+          {allDone && recommended && (
+            <div className="lv-issue">
+              <div className="lv-issue-title"><Icon name="sparkle" size={15} /> Empfohlen: Variante {recommended.variant?.index ?? 1}{recommended.art?.direction ? ` „${recommended.art.direction}“` : ""}</div>
+              {recommended.routes.A.score?.strength && <div className="lv-issue-detail">{recommended.routes.A.score.strength}</div>}
             </div>
           )}
           {focus?.art && (
@@ -604,7 +613,10 @@ function Generation({ kits, status, probes, busy, watching, error, moreHint, onH
                 </li>
               </ol>
               <div className="lv-job-foot">
-                {allDone && doneOnes.length > 0 && <a className="lv-btn-primary" href={editorHref(focus?.status === "done" && focus.routes.A.jobId ? focus : doneOnes[0])}>Variante {(focus?.status === "done" ? focus : doneOnes[0]).variant?.index ?? 1} im Editor öffnen</a>}
+                {allDone && doneOnes.length > 0 && (() => {
+                  const target = focus?.status === "done" && focus.routes.A.jobId ? focus : (recommended ?? doneOnes[0]);
+                  return <a className="lv-btn-primary" href={editorHref(target)}>Variante {target.variant?.index ?? 1} im Editor öffnen</a>;
+                })()}
                 {!allDone && !busy && !watching && (
                   <button className="lv-btn-primary" onClick={onResume}><Icon name="reset" size={14} /> Weiterlaufen lassen</button>
                 )}
@@ -617,7 +629,7 @@ function Generation({ kits, status, probes, busy, watching, error, moreHint, onH
           <aside className="lv-right lv-variants">
             <div className="lv-panel-title">Varianten</div>
             {probes.map((p) => (
-              <VariantCard key={p.id} p={p} active={p.id === focus?.id} busy={busy || watching} onFocus={() => setFocusId(p.id)} href={p.status === "done" && p.routes.A.jobId ? editorHref(p) : undefined} />
+              <VariantCard key={p.id} p={p} active={p.id === focus?.id} recommended={p.id === recommended?.id} busy={busy || watching} onFocus={() => setFocusId(p.id)} href={p.status === "done" && p.routes.A.jobId ? editorHref(p) : undefined} />
             ))}
             <button
               className={`lv-btn lv-var-more ${moreHint && allDone ? "is-hint" : ""}`}
@@ -684,7 +696,7 @@ function PosterStage({ p, n, busy }: { p: Probe; n: number; busy: boolean }) {
   );
 }
 
-function VariantCard({ p, active, busy, onFocus, href }: { p: Probe; active: boolean; busy: boolean; onFocus: () => void; href?: string }) {
+function VariantCard({ p, active, recommended, busy, onFocus, href }: { p: Probe; active: boolean; recommended: boolean; busy: boolean; onFocus: () => void; href?: string }) {
   const shown = p.routes.A.preview ?? p.image?.src;
   const step = currentStep(p);
   const label = `${p.variant?.index ?? 1} · ${p.art?.direction || (p.art ? p.title : "Variante")}`;
@@ -697,6 +709,7 @@ function VariantCard({ p, active, busy, onFocus, href }: { p: Probe; active: boo
           <span className="lv-var-state"><Icon name={busy ? "loader" : "circle"} size={11} className={busy ? "lv-spin" : undefined} /> {step ? STEP_LABEL[step] : ""}</span>
         )}
         {p.status === "failed" && <span className="lv-var-state is-failed"><Icon name="alert" size={11} /> fehlgeschlagen</span>}
+        {recommended && <span className="lv-var-badge" title={p.routes.A.score?.strength}>Empfohlen</span>}
       </button>
       <div className="lv-var-caption">
         <span>{label}</span>

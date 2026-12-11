@@ -310,3 +310,16 @@ export function contrastRepairPrompt(weak: { detail: string; on: string; color: 
     "Keep their shape, size, position and style exactly. Keep everything else exactly as it is. Do not add text, letters or new objects.",
   ].join("\n");
 }
+
+/** Ein Auftrag für die eine Nachbesserung: Reste wegmalen, Fehler glätten, Details umfärben. */
+export function imageRepairPrompt(found: { leftovers: string[]; artifacts: string[]; weak: { detail: string; on: string; color: string }[] }): string {
+  const lines = ["Inside the white masked areas only:"];
+  if (found.leftovers.length) lines.push(`- Remove every remaining letter, number, text trace or empty text box (${found.leftovers.join("; ")}) and continue the surrounding background and imagery seamlessly.`);
+  if (found.artifacts.length) lines.push(`- Repair these flaws so they blend in with their surroundings: ${found.artifacts.join("; ")}.`);
+  if (found.weak.length) {
+    lines.push("- Recolor only these details so they stand out clearly from what they sit on, keeping their shape, size, position and style:");
+    lines.push(...found.weak.map((w) => `  - ${w.detail} (on ${w.on}): make them ${w.color}`));
+  }
+  lines.push("Keep everything outside the masked areas exactly as it is. Do not add text, letters or new objects.");
+  return lines.join("\n");
+}

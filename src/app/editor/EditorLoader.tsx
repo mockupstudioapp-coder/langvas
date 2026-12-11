@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { Design } from "@/contract/design";
 import { Editor, type EditorContext, type VariantNav } from "@/design-space/editor/Editor";
-import { PROBE_STEPS, STEP_LABEL, type Probe } from "@/design-space/image-layout/probe-shared";
+import { PROBE_STEPS, recommendedVariant, STEP_LABEL, type Probe } from "@/design-space/image-layout/probe-shared";
 import { getBrandKit } from "@/design-system/kits";
 import type { CheckResult, Job, Plan, RepairOutput, Route } from "@/pipeline/types";
 
@@ -67,6 +67,7 @@ async function loadProbes(ids: string[]): Promise<Probe[]> {
 
 /** Rechte Spalte „Varianten“ (Screen C): fertige öffnen sich im Editor, laufende in der Fortschrittsansicht. */
 function variantNav(probes: Probe[], jobId: string, ids: string): VariantNav {
+  const best = probes.length > 1 ? recommendedVariant(probes) : null;
   return {
     items: probes.map((p) => {
       const r = p.routes.A;
@@ -80,6 +81,8 @@ function variantNav(probes: Probe[], jobId: string, ids: string): VariantNav {
         active: r.jobId === jobId,
         state: done ? "done" : p.status === "failed" ? "failed" : "running",
         note: p.status === "running" && step ? STEP_LABEL[step] : undefined,
+        badge: p.id === best?.id ? "Empfohlen" : undefined,
+        badgeTitle: p.id === best?.id ? p.routes.A.score?.strength : undefined,
       };
     }),
     moreHref: probes.length < 4 ? `/new?batch=${ids}&mehr` : undefined,
@@ -96,10 +99,15 @@ function variantContext(probes: Probe[], jobId: string): Partial<EditorContext> 
   if (probes[0].refs?.length) chips.push({ icon: "image", text: probes.some((p) => p.art?.vibe) ? "Look der Referenz übernommen" : "Referenzen gelesen" });
   chips.push({ icon: "check", text: `${probes.length} ${probes.length === 1 ? "Variante" : "Varianten"} · Design-System-Check ✓` });
   const art = current?.art;
-  const intro = probes.length > 1 ? `Ich habe ${done} ${done === 1 ? "Richtung" : "Richtungen"} entworfen. Variante ${current?.variant?.index ?? 1}${art?.direction ? ` „${art.direction}“` : ""} liegt im Canvas` : "Der Entwurf liegt im Canvas";
+  const best = probes.length > 1 ? recommendedVariant(probes) : null;
+  const isBest = !!best && best.id === current?.id;
+  const intro = probes.length > 1
+    ? `Ich habe ${done} ${done === 1 ? "Richtung" : "Richtungen"} entworfen. Variante ${current?.variant?.index ?? 1}${art?.direction ? ` „${art.direction}“` : ""} liegt im Canvas${isBest ? ", sie hat in der Prüfung am besten abgeschnitten" : ""}`
+    : "Der Entwurf liegt im Canvas";
+  const weakness = current?.routes.A.score?.weakness;
   return {
     chips,
-    rationale: art ? `${intro}: ${art.concept} ${art.why}` : `${intro}.`,
+    rationale: `${art ? `${intro}: ${art.concept} ${art.why}` : `${intro}.`}${weakness ? ` Noch zu verbessern: ${weakness}` : ""}`,
   };
 }
 

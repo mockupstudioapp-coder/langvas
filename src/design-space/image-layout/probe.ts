@@ -15,10 +15,11 @@ import type { Store } from "@/storage/store";
 import { alignToTargets, composeImageDesign, settleLayout, useArtworkHeadline, type FitResult } from "./compose";
 import { falClient, NB3, type FalClient, type FalImageFile, type FalOutcome, type FalPending } from "./fal";
 import { aspectFor, boxToFrame, boxToPixels, coverTransform, type Box } from "./geometry";
-import { mappingMessages, MappingSchema, motifCheckMessages, MotifCheckSchema, plateCheckMessages, PlateCheckSchema, type Mapping, type PlateCheck } from "./mapping";
+import { imageCheckMessages, ImageCheckSchema, mappingMessages, MappingSchema, type Mapping, type PlateCheck } from "./mapping";
 import { MOCK_ART, mockFal, mockPoster } from "./mock";
 import { backdropOf, buildMask, bytesToDataUrl, diffByMask, imageSize, inkShape, loadBytes, localCutout, meanColor, shapeSimilarity, toDataUrl, trimAlpha } from "./pixels";
-import { artMessages, contrastRepairPrompt, pairingRules, ArtSchema, imageText, posterPrompt, REMOVE_TEXT_PROMPT, usedRefs, type ArtDirection } from "./prompt";
+import { artMessages, imageRepairPrompt, pairingRules, ArtSchema, imageText, posterPrompt, REMOVE_TEXT_PROMPT, usedRefs, type ArtDirection } from "./prompt";
+import { mockScore, rankMessages, RankSchema, scoreOf, type VariantScore } from "./rank";
 
 /**
  * Plakat aus dem Bild: Fakten lesen → Art Direction (Look und Texte) → Nano Banana 3 malt
@@ -120,7 +121,7 @@ export function recomposeProbe(input: Probe): Probe {
     const r = p.routes[id];
     if (!r.plate || !r.mapping || !r.original) continue;
     r.status = "pending";
-    for (const k of ["error", "design", "fit", "missing", "adjusted", "headline", "preview", "jobId", "check"] as const) delete r[k];
+    for (const k of ["error", "design", "fit", "missing", "adjusted", "headline", "preview", "jobId", "score"] as const) delete r[k];
   }
   delete p.pending.cut;
   delete p.pending.cutAB;
@@ -331,6 +332,12 @@ const STEP: Record<ProbeStep, StepFn> = {
     return true;
   },
 
+  /**
+   * Endprüfung des Bilds, bevor die echten Texte darauf kommen: ein Blick auf Reste vom
+   * Wegmalen, Bildfehler und schwachen Kontrast im Motiv. Was gefunden wird, bessert Nano
+   * Banana einmal in einer Maske nach (höchstens eine Runde, dann geht es weiter).
+   * (Der Schritt heißt aus Kompatibilität mit gespeicherten Läufen weiter „motif“.)
+   */
   async motif(p, ctx) {
     const kit = getBrandKit(p.kitId);
     let waiting = false;
@@ -341,20 +348,31 @@ const STEP: Record<ProbeStep, StepFn> = {
         if (!r.motif) {
           if (ctx.llm.name === "mock") {
             r.motif = { weak: [], done: true };
+            r.check = { clean: true, leftovers: [], artifacts: [], diffOutside: null, diffInside: null };
             continue;
           }
           const plate = await bytesOf(ctx, r.plateRaster ?? r.plate.src);
           const colors = Object.entries(kit.colors).map(([k, v]) => `${k} ${v}`).join(", ");
-          const check = await ctx.llm.json({ role: "vision", messages: motifCheckMessages(await toDataUrl(plate, 1024), colors, kit.isDesignSystem ? pairingRules(kit) : ""), schema: MotifCheckSchema, schemaName: "motif_check" });
-          r.motif = { weak: check.weak, done: !check.weak.length };
-          if (!check.weak.length) continue;
+          const found = await ctx.llm.json({ role: "vision", messages: imageCheckMessages(await toDataUrl(plate, 1024), colors, kit.isDesignSystem ? pairingRules(kit) : ""), schema: ImageCheckSchema, schemaName: "image_check" });
+          const leftovers = found.leftovers ?? [];
+          const artifacts = found.artifacts ?? [];
+          const weak = found.weak ?? [];
+          r.check = { clean: !leftovers.length, leftovers: leftovers.map((f) => f.label), artifacts: artifacts.map((f) => f.label), diffOutside: null, diffInside: null };
+          r.motif = { weak, done: false };
+          r.repairBoxes = [...leftovers, ...artifacts].flatMap((f) => f.boxes);
+          if (!weak.length && !r.repairBoxes.length) {
+            r.motif.done = true;
+            continue;
+          }
         }
         const plateRef = r.plate;
         const weak = r.motif.weak;
+        const boxes = [...(r.repairBoxes ?? []), ...weak.flatMap((w) => w.boxes)];
+        const check = r.check;
         const out = await falStep<{ images: FalImageFile[] }>(p, ctx, `motif${id}`, NB3.edit, async () => ({
-          prompt: contrastRepairPrompt(weak),
+          prompt: imageRepairPrompt({ leftovers: check?.leftovers ?? [], artifacts: check?.artifacts ?? [], weak }),
           image_urls: [await falSrc(ctx, plateRef.src)],
-          mask_url: bytesToDataUrl(await buildMask(weak.flatMap((w) => w.boxes), plateRef.width, plateRef.height), "image/png"),
+          mask_url: bytesToDataUrl(await buildMask(boxes, plateRef.width, plateRef.height), "image/png"),
           resolution: "2K",
           output_format: "png",
           num_images: 1,
@@ -365,12 +383,13 @@ const STEP: Record<ProbeStep, StepFn> = {
         }
         addCost(p, r, out);
         const f = out.data.images?.[0];
-        if (!f) throw new Error("Kein Bild vom Umfärben");
-        r.motif = { ...r.motif, done: true, repaired: true, before: plateRef.src };
+        if (!f) throw new Error("Kein Bild vom Nachbessern");
+        r.motif = { ...r.motif, done: true, repaired: weak.length > 0, before: plateRef.src };
+        if (r.check && (r.check.leftovers.length || r.check.artifacts.length)) r.check.repaired = true;
         r.plate = await refOf(ctx, f);
         r.plateRaster = r.plate.src;
       } catch (e) {
-        // Umfärben ging schief: Hintergrund bleibt, der Fund steht im Bericht
+        // Nachbessern ging schief: Hintergrund bleibt, die Funde stehen im Bericht
         r.motif = { weak: r.motif?.weak ?? [], done: true, note: `Nachbessern nicht möglich: ${e instanceof Error ? e.message : e}` };
       }
     }
@@ -468,19 +487,20 @@ const STEP: Record<ProbeStep, StepFn> = {
         const plate = await bytesOf(ctx, r.plateRaster ?? r.plate!.src);
         const mask = await buildMask(maskBoxes(r.mapping!), r.original!.width, r.original!.height);
         const diff = await diffByMask(original, plate, mask);
-        const check: PlateCheck = ctx.llm.name === "mock"
-          ? { clean: true, leftovers: [], artifacts: [] }
-          : await ctx.llm.json({ role: "vision", messages: plateCheckMessages(await toDataUrl(plate, 1024)), schema: PlateCheckSchema, schemaName: "plate_check" });
-        r.check = { ...check, diffOutside: round1(diff.outside), diffInside: diff.inside === null ? null : round1(diff.inside) };
+        // Die Bildprüfung lief schon vor dem Setzen der Texte (Schritt „motif“); hier nur messen
+        const check: PlateCheck = r.check ?? { clean: true, leftovers: [], artifacts: [] };
+        r.check = { ...r.check, ...check, diffOutside: round1(diff.outside), diffInside: diff.inside === null ? null : round1(diff.inside) };
         // Letzter Schliff: Safe Zone und Kontrast, gemessen am Bild hinter dem Text
         const settled = await settleLayout(r.design, getBrandKit(p.kitId), ctx.renderer);
         r.design = settled.design;
         r.adjusted = settled.notes;
         if (settled.notes.length) p.log.push(`verify ${id}: ${settled.notes.join("; ")}`);
         if (ctx.renderer.screenshot) {
-          const shot = await ctx.renderer.screenshot(r.design, r.design.pages[0].id);
-          r.preview = await saveAsset(p, ctx, `${id.toLowerCase()}-preview`, await loadBytes(shot), "image/jpeg");
-        }
+          const shot = await loadBytes(await ctx.renderer.screenshot(r.design, r.design.pages[0].id));
+          r.preview = await saveAsset(p, ctx, `${id.toLowerCase()}-preview`, shot, "image/jpeg");
+          // Bewertung für die Empfehlung unter den Varianten (eine Runde, keine Reparatur mehr)
+          if (!r.score) r.score = await rankVariant(p, ctx, shot).catch((e: unknown) => (p.log.push(`Bewertung fehlgeschlagen: ${e instanceof Error ? e.message : e}`), undefined));
+        } else if (ctx.llm.name === "mock") r.score = mockScore(p.variant?.index ?? 1);
         r.jobId = `${p.id}-${id}`;
         if (ctx.store) await ctx.store.putJob(editorJob(p, r, r.jobId));
         r.ms += Date.now() - t0;
@@ -492,6 +512,16 @@ const STEP: Record<ProbeStep, StepFn> = {
     return todo.length > 1 ? "more" : true;
   },
 };
+
+/** Fertige Variante bewerten (Vorschau, Auftrag, Referenzen). Testbetrieb: feste Werte. */
+async function rankVariant(p: Probe, ctx: ProbeContext, preview: Buffer): Promise<VariantScore> {
+  if (ctx.llm.name === "mock") return mockScore(p.variant?.index ?? 1);
+  const route = p.job!.steps.route.output as Route;
+  const facts = [route.facts.date, route.facts.place, route.facts.deadline && `Anmeldung bis ${route.facts.deadline}`, route.facts.contact].filter((x): x is string => !!x);
+  const refs = await Promise.all((p.refs ?? []).slice(0, 2).map(async (r) => toDataUrl(await bytesOf(ctx, r.src), 512)));
+  const out = await ctx.llm.json({ role: "judge", messages: rankMessages({ preview: await toDataUrl(preview, 1024), briefing: briefingInput(p.job!), kit: getBrandKit(p.kitId), refs, facts }), schema: RankSchema, schemaName: "rank" });
+  return scoreOf(out, MODELS.judge);
+}
 
 /** Die Art Direction in der Form, die Editor und Bericht vom Plan kennen. */
 export function planFromArt(art: ArtDirection): Plan {

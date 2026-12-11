@@ -107,4 +107,39 @@ export function motifCheckMessages(imageUrl: string, colors: string, rules: stri
   ];
 }
 
+/**
+ * Eine Endprüfung des Bilds statt mehrerer: Reste vom Wegmalen, Bildfehler und schwacher
+ * Kontrast im Motiv in einem Blick. Was sie findet, bessert Nano Banana einmal in einer
+ * Maske nach; danach geht es weiter, ohne zweite Runde.
+ */
+const FindingSchema = z.object({
+  label: z.string().describe("Kurz auf Deutsch für den Bericht, z. B. 'Buchstabenrest unten links'"),
+  boxes: z.array(BoxSchema).min(1).max(8).describe("Eine enge Box (0–1000) pro betroffener Stelle"),
+});
+
+export const ImageCheckSchema = z.object({
+  leftovers: z.array(FindingSchema).max(6).describe("Reste von Text: Buchstaben, Ziffern, Geisterbilder davon, leere Buttons oder Kästen, in denen Text stand. Leer, wenn nichts davon zu sehen ist."),
+  artifacts: z.array(FindingSchema).max(4).describe("Sichtbare Bildfehler: Flecken, verschmierte Stellen, Brüche oder verzerrte Formen im Motiv. Leer, wenn keine."),
+  weak: MotifCheckSchema.shape.weak,
+});
+export type ImageCheck = z.infer<typeof ImageCheckSchema>;
+
+export function imageCheckMessages(imageUrl: string, colors: string, rules: string): ChatMessage[] {
+  return [
+    {
+      role: "system",
+      content: [
+        "Du prüfst einen Plakat-Hintergrund, aus dem alle Texte entfernt wurden. Später kommen echte Texte darauf. Drei Fragen, eine Antwort:",
+        "1. Reste: Ist irgendwo noch Text, ein Buchstabe, eine Ziffer, ein Geisterbild davon oder ein leerer Button? Eine bewusst ruhige, leere Fläche ist kein Fehler.",
+        "2. Bildfehler: Flecken, verschmierte Stellen, Brüche oder verzerrte Formen im Motiv?",
+        "3. Kontrast im Motiv: Wichtige Details, die man aus normaler Entfernung kaum erkennt, weil sie sich farblich fast nicht von ihrem Untergrund abheben (hell auf hell, dunkel auf dunkel), z. B. Augen, Nasen, Sterne, Symbole.",
+        "Melde nur, was ein Betrachter wirklich bemerken oder vermissen würde. Gewollt und kein Fehler: feine Linien einer Strichzeichnung, zarte Flächen, Verläufe, Schatten, Papier- und Hintergrundtexturen.",
+        `Schlage für jeden Kontrast-Fund eine neue Farbe vor, die sich klar abhebt. Bevorzugt eine dieser Farben: ${colors}.${rules ? ` Regeln: ${rules}` : ""}`,
+        "Ist alles in Ordnung: drei leere Listen.",
+      ].join(" "),
+    },
+    { role: "user", content: [{ type: "image_url", image_url: { url: imageUrl } }] },
+  ];
+}
+
 /** Aus SVG gelesene Textelemente (Boxen schon in 0–1000). */
