@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { launchBrowser } from "@/design-space/export/browser";
 import type { Store } from "@/storage/store";
 import { COLLECT_JS, DISMISS_JS, TEXT_JS } from "./collect";
-import type { DsImage, DsLogo, RawPage, SiteMeasure } from "./types";
+import type { DsImage, DsLogo, RawPage, SiteCrop, SiteMeasure, Spot } from "./types";
 
 /**
  * Schritt „measure“: Website im Headless Chrome öffnen (1440 × 900), Cookie-Banner
@@ -61,6 +61,8 @@ export async function measureSite(input: string, store: Store, runId: string): P
     const screenshotId = `${runId}-shot.jpg`;
     await store.putAsset(screenshotId, "image/jpeg", Buffer.from(shot));
 
+    const crops = await cropSpots(page, raw, store, runId).catch(() => [] as SiteCrop[]);
+
     const aboutPages: SiteMeasure["aboutPages"] = [];
     for (const a of raw.about.slice(0, 2)) {
       try {
@@ -91,6 +93,7 @@ export async function measureSite(input: string, store: Store, runId: string): P
       logos,
       ms: Date.now() - started,
       notes,
+      crops,
     };
   } finally {
     await browser.close().catch(() => {});
@@ -159,6 +162,51 @@ async function storeLogos(list: RawPage["logos"], store: Store, runId: string): 
       });
     } catch {
       /* Logo nicht lesbar */
+    }
+  }
+  return out;
+}
+
+/**
+ * Kleine Ausschnitte rund um die Fundstellen der wichtigsten Farben und Buttons,
+ * mit blauem Rahmen um die Stelle. Die Entscheidungskarten zeigen sie, damit man sieht, worum es geht.
+ */
+async function cropSpots(page: import("puppeteer-core").Page, raw: RawPage, store: Store, runId: string): Promise<SiteCrop[]> {
+  const spots = raw.spots ?? [];
+  if (!spots.length) return [];
+  const weight = (h: string) => (raw.samples.surface[h] ?? 0) * 30 + (raw.textColor[h] ?? 0);
+  const hexes = [...new Set(spots.map((p) => p.hex))].sort((a, b) => weight(b) - weight(a)).slice(0, 10);
+  const pick: Spot[] = [];
+  for (const h of hexes) {
+    const sp = spots.find((p) => p.hex === h && p.kind === "bg") ?? spots.find((p) => p.hex === h && p.kind === "text");
+    if (sp) pick.push(sp);
+  }
+  for (const b of spots.filter((p) => p.kind === "button").slice(0, 3)) pick.push(b);
+  const docW = raw.viewport.w;
+  const docH = Math.max(raw.viewport.h, raw.measuredHeight);
+  const out: SiteCrop[] = [];
+  for (const [i, sp] of pick.entries()) {
+    const w = Math.min(docW, Math.max(560, sp.w + 64));
+    const h = Math.min(640, Math.max(300, sp.h + 64));
+    const x = Math.max(0, Math.min(docW - w, Math.round(sp.x + sp.w / 2 - w / 2)));
+    const y = Math.max(0, Math.min(docH - h, Math.round(sp.y + Math.min(sp.h, h - 64) / 2 - h / 2)));
+    try {
+      const shot = Buffer.from(await page.screenshot({ type: "png", clip: { x, y, width: w, height: h }, captureBeyondViewport: true }));
+      const bx = Math.max(2, sp.x - x - 4), by = Math.max(2, sp.y - y - 4);
+      const bw = Math.min(w - bx - 2, sp.w + 8), bh = Math.min(h - by - 2, sp.h + 8);
+      const meta = await sharp(shot).metadata();
+      const iw = meta.width ?? w, ih = meta.height ?? h;
+      const frame = Buffer.from(`<svg width="${iw}" height="${ih}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="6" fill="none" stroke="#3b5bfd" stroke-width="4"/></svg>`);
+      const scale = Math.min(1, 640 / w);
+      // sharp skaliert vor dem Zusammensetzen, darum in zwei Schritten
+      const framed = await sharp(shot).composite([{ input: frame }]).png().toBuffer();
+      const img = await sharp(framed).resize(Math.round(w * scale), Math.round(h * scale), { fit: "fill" }).jpeg({ quality: 74 }).toBuffer();
+      const id = `${runId}-spot-${i}.jpg`;
+      await store.putAsset(id, "image/jpeg", img);
+      out.push({ src: `/api/assets/${id}`, kind: sp.kind, hex: sp.hex.toUpperCase(), w: Math.round(w * scale), h: Math.round(h * scale) });
+    } catch (e) {
+      void e;
+      // ein Ausschnitt fehlt, die Karte zeigt dann nur das Farbfeld
     }
   }
   return out;

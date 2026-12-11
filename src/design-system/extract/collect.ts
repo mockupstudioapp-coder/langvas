@@ -228,6 +228,35 @@ export const COLLECT_JS = String.raw`async (opts) => {
     if (/(über uns|ueber-uns|uber-uns|about|wer wir sind|mission|leitbild|vision|werte|unsere geschichte|who we are|our story|haltung)/i.test(t + ' ' + h)) { seenHref.add(h); about.push({ href: h, text: t.slice(0, 60) }); }
     if (about.length >= 5) break;
   }
+  // 7) Fundstellen: wo steht welche Farbe, wo ein Button. Daraus werden kleine Ausschnitte für die Entscheidungskarten.
+  const spots = [];
+  const spotBest = {};
+  const keep = (kind, hv, r, score) => {
+    if (!hv || r.width < 8 || r.height < 8) return;
+    const top = r.top + window.scrollY; if (top > docH) return;
+    const k = kind + hv; const prev = spotBest[k];
+    if (prev && prev.score >= score) return;
+    spotBest[k] = { kind, hex: hv, x: Math.round(r.left + window.scrollX), y: Math.round(top), w: Math.round(r.width), h: Math.round(r.height), score };
+  };
+  for (let i = 0; i < btnEls.length && i < 60; i++) {
+    const el = btnEls[i]; const r = el.getBoundingClientRect();
+    if (r.width < 40 || r.height < 24 || r.width > 520 || !visible(el)) continue;
+    keep('button', hex(getComputedStyle(el).backgroundColor), r, 1000 - i);
+  }
+  const all = document.body ? document.body.getElementsByTagName('*') : [];
+  for (let i = 0; i < all.length && i < 5000; i++) {
+    const el = all[i]; if (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|svg|path)$/i.test(el.tagName)) continue;
+    const r = el.getBoundingClientRect(); const area = r.width * r.height;
+    if (area < 600 || !visible(el)) continue;
+    const st = getComputedStyle(el);
+    const b = hex(st.backgroundColor);
+    // Flächen: lieber mittelgroß als seitenfüllend, damit man im Ausschnitt etwas erkennt
+    if (b) keep('bg', b, r, Math.min(area, 250000) - Math.max(0, area - 600000) / 4);
+    const own = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim().length > 1);
+    if (own) { const c = hex(st.color); if (c) keep('text', c, r, parseFloat(st.fontSize) * 100 + Math.min(area, 50000) / 100); }
+  }
+  for (const k in spotBest) { const sp = spotBest[k]; delete sp.score; spots.push(sp); }
+
   const meta = (sel) => { const m = document.querySelector(sel); return m ? (m.getAttribute('content') || '').slice(0, 300) : ''; };
   const fontFaces = [];
   try { document.fonts.forEach((f) => { if (f.status !== 'error') { const k = f.family.replace(/["']/g, '') + ' ' + f.weight + (f.style === 'italic' ? ' italic' : ''); if (fontFaces.indexOf(k) < 0 && fontFaces.length < 40) fontFaces.push(k); } }); } catch (e) {}
@@ -241,7 +270,7 @@ export const COLLECT_JS = String.raw`async (opts) => {
     images: images.slice(0, 20), logos,
     mainText, about,
     meta: { description: meta('meta[name="description"]'), ogImage: meta('meta[property="og:image"]'), siteName: meta('meta[property="og:site_name"]'), themeColor: meta('meta[name="theme-color"]') },
-    fontFaces, fontLinks, fontAlias,
+    fontFaces, fontLinks, fontAlias, spots,
   };
 }`;
 

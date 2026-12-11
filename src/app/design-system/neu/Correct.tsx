@@ -46,7 +46,7 @@ const PLACEHOLDER: Partial<Record<DsTarget["kind"], string>> = {
   question: "Erklär kurz, wie es bei euch ist.",
 };
 
-type ExplainResult = { run: DsRun; correction: DsCorrection | null; question: string | null };
+type ExplainResult = { run: DsRun; correction: DsCorrection | null; question: string | null; unsure?: boolean };
 
 export async function postExplain(runId: string, body: { target: DsTarget; text: string; replaceId?: string | null } | { undo: string }): Promise<ExplainResult> {
   const res = await fetch(`/api/ds/runs/${runId}/explain`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -63,6 +63,7 @@ export function Explainer({ run, target, onRun, onDone, initial = "", replaceId 
   const [ask, setAsk] = useState<{ q: string; base: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [unsure, setUnsure] = useState(false);
   const send = async () => {
     const full = ask ? `${ask.base}\nAntwort auf die Rückfrage „${ask.q}“: ${text.trim()}` : text.trim();
     if (full.length < 3) return;
@@ -71,7 +72,11 @@ export function Explainer({ run, target, onRun, onDone, initial = "", replaceId 
     try {
       const out = await postExplain(run.id, { target, text: full, replaceId });
       onRun(out.run);
-      if (out.question) {
+      setUnsure(!!out.unsure);
+      if (out.unsure) {
+        setAsk(null);
+        setText("");
+      } else if (out.question) {
         setAsk({ q: out.question, base: full });
         setText("");
       } else {
@@ -88,6 +93,11 @@ export function Explainer({ run, target, onRun, onDone, initial = "", replaceId 
   return (
     <div className={s.editor}>
       {ask && <div className={s.askBack}>Kurze Rückfrage: {ask.q}</div>}
+      {unsure && (
+        <div className={s.askBack}>
+          Kein Problem, ich lege nichts fest. {target.kind === "question" ? "Schau dir die Ausschnitte oben an oder überspring die Frage. Dann gilt die Empfehlung, und du kannst es später auf der Kachel ändern." : "Du kannst es später hier erklären, bis dahin bleibt der gemessene Stand."}
+        </div>
+      )}
       <textarea
         className={s.textarea}
         value={text}

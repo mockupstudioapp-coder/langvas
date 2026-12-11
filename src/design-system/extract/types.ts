@@ -51,6 +51,26 @@ export interface RawPage {
   fontLinks: string[];
   /** Echte Schrift → Name, unter dem die Website sie zuerst anfordert (z. B. „Recoleta Bold“ → „pk-recoleta“). */
   fontAlias?: Record<string, string>;
+  /** Wo eine Farbe als Fläche, Text oder Button vorkommt (Seitenkoordinaten). */
+  spots?: Spot[];
+}
+
+export interface Spot {
+  kind: "bg" | "text" | "button";
+  hex: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Kleiner Ausschnitt der Website rund um eine Fundstelle. */
+export interface SiteCrop {
+  src: string;
+  kind: Spot["kind"];
+  hex: string;
+  w: number;
+  h: number;
 }
 
 /** Ein gespeichertes Bild (Website-Bild, Upload oder Logo). src zeigt auf /api/assets/… */
@@ -86,6 +106,7 @@ export interface SiteMeasure {
   logos: DsLogo[];
   ms: number;
   notes: string[];
+  crops?: SiteCrop[];
 }
 
 export interface PaletteColor {

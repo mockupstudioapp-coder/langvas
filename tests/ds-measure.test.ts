@@ -63,6 +63,14 @@ describe.skipIf(!chrome)("Website messen (Kiosk am Eck)", () => {
     expect(measure.aboutPages[0]?.text).toContain("Wohnzimmer des Viertels");
   });
 
+  it("schneidet Ausschnitte um Farben und Buttons aus (für die Entscheidungskarten)", () => {
+    const crops = measure.crops ?? [];
+    if (process.env.DS_PRINT) console.log(JSON.stringify({ crops, spots: measure.raw.spots }));
+    expect(crops.some((c) => c.hex === "#F5C400" && c.kind === "bg")).toBe(true);
+    expect(crops.some((c) => c.kind === "button" && c.hex === "#1A1A1A")).toBe(true);
+    expect(crops.every((c) => c.src.startsWith("/api/assets/ds-test-spot-") && c.w <= 640)).toBe(true);
+  });
+
   it("misst Palette mit Rollen, Schriften und Titelbau", () => {
     const b = aggregate(measure);
     if (process.env.DS_PRINT) console.log(JSON.stringify(b, null, 1));
@@ -192,6 +200,11 @@ describe.skipIf(!chrome)("Einlese-Lauf (Schritte, Karten, Modell)", () => {
     const viaQ = await explain(run, { target: { kind: "question", id: q.id }, text: "Keins davon, wir sind einfach der Kiosk." }, { llm: reply({ learned: "Der Kiosk will einfach Kiosk sein." }) });
     expect(viaQ.run.questions[0].answer).toBe("explained");
     expect(viaQ.run.essenceErrors).toEqual([]);
+    // „Weiß ich nicht“ legt nichts fest
+    const dunno = await explain(run, { target: { kind: "question", id: q.id }, text: "Ich bräuchte ein Bild. Ich weiß es gerade nicht auswendig." });
+    expect(dunno.unsure).toBe(true);
+    expect(dunno.correction).toBeNull();
+    expect(dunno.run.questions[0].answer).toBeNull();
     // Eine Erklärung zur Schrift beantwortet auch eine offene Karte, die nach derselben Schrift fragt
     const withQ: DsRun = structuredClone(run);
     const fam = withQ.essence!.fixed.fonts.find((f) => f.role === "Überschriften")!;

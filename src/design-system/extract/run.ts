@@ -148,7 +148,7 @@ export async function explain(
   run: DsRun,
   input: { target: DsTarget; text: string; replaceId?: string | null },
   deps: { llm?: LlmProvider } = {},
-): Promise<{ run: DsRun; correction: DsCorrection | null; question: string | null }> {
+): Promise<{ run: DsRun; correction: DsCorrection | null; question: string | null; unsure?: boolean }> {
   if (!run.essence) throw new Error("Erst fertig einlesen");
   const questionId = input.target.kind === "question" ? input.target.id : undefined;
   const target = questionId ? questionTarget(run, questionId) : input.target;
@@ -163,6 +163,8 @@ export async function explain(
     : mockFeedback({ label: d.label, text: input.text, kind: target.kind });
   const r: DsRun = structuredClone(run);
   r.costUsd = Math.round((r.costUsd + cost) * 10000) / 10000;
+  // „Weiß ich nicht“, „Ich müsste es sehen“: nichts festlegen
+  if (patch.unsure) return { run: r, correction: null, question: null, unsure: true };
   if (!patch.understood && patch.question) return { run: r, correction: null, question: patch.question };
   const correction: DsCorrection = { id: `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, target, label: d.label, text: input.text, patch, ...(questionId ? { questionId } : {}), at: new Date().toISOString() };
   r.corrections = [...(r.corrections ?? []).filter((c) => c.id !== input.replaceId), correction];
@@ -236,7 +238,8 @@ function questionTarget(run: DsRun, qid: string): DsTarget {
   if (q.kind === "open" || q.kind === "color") {
     const hexes = [q.title, ...q.evidence, ...q.options.map((o) => o.detail)].join(" ").match(/#[0-9a-f]{6}/gi) ?? [];
     const hit = e.fixed.colors.find((c) => hexes.some((h) => h.toLowerCase() === c.hex.toLowerCase()));
-    if (hit && (q.kind === "open" || new Set(hexes.map((h) => h.toLowerCase())).size === 1)) return { kind: "color", id: hit.id };
+    // Nennt die Frage zwei Farben (z. B. „Weiß oder Gelb?“), bleibt die Erklärung eine Antwort auf die Frage
+    if (hit && new Set(hexes.map((h) => h.toLowerCase())).size === 1) return { kind: "color", id: hit.id };
   }
   return { kind: "question", id: qid };
 }

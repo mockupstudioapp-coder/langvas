@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DsQuestion } from "@/design-system/extract/decide";
 import type { DsRun, DsStep } from "@/design-system/extract/run";
-import type { DsImage } from "@/design-system/extract/types";
+import type { DsImage, SiteCrop } from "@/design-system/extract/types";
 import { Board, lum, weightName } from "./Board";
 import { CorrectPanel, Explainer, Learned, type FocusKind } from "./Correct";
 import s from "./ds.module.css";
@@ -412,6 +412,7 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
               </span>
               <h1 className={s.h1}>{q.title}</h1>
               <p className={s.sub}>{q.sub}</p>
+              <QuestionPictures q={q} run={run} />
               <div className={s.options} style={{ gridTemplateColumns: q.options.length === 2 || q.options.some((o) => o.swatch || o.image) ? "repeat(2, 1fr)" : "1fr" }}>
                 {q.options.map((o) => {
                   const on = explainQ !== q.id && (picked[q.id] ?? q.recommended) === o.id;
@@ -598,6 +599,55 @@ function summary(r: DsRun): { text: string; warn?: boolean }[] {
   if (e.openQuestions.length) out.push({ text: `${e.openQuestions.length} Punkt${e.openQuestions.length > 1 ? "e" : ""} offen, die Empfehlung gilt so lange`, warn: true });
   if (e.notCovered.length) out.push({ text: `Nicht abgedeckt: ${e.notCovered.slice(0, 2).join(", ")}`, warn: true });
   return out;
+}
+
+/** Worum geht es? Website-Ausschnitte (blau umrahmt) und Farbfelder zu den Farben und Buttons, die die Frage nennt. */
+function QuestionPictures({ q, run }: { q: DsQuestion; run: DsRun }) {
+  if (q.kind === "stance" || q.kind === "logo") return null;
+  const text = [q.title, q.sub, ...q.evidence, ...q.options.map((o) => `${o.label} ${o.detail}`)].join(" ");
+  const palette = run.brand?.colors ?? [];
+  const hexes = [...new Set([...(text.match(/#[0-9a-f]{6}\b/gi) ?? []).map((h) => h.toUpperCase()), ...q.options.flatMap((o) => (o.swatch ? [o.swatch.toUpperCase()] : []))])];
+  for (const c of palette) if (c.name.length >= 4 && text.toLowerCase().includes(c.name.toLowerCase()) && !hexes.includes(c.hex.toUpperCase())) hexes.push(c.hex.toUpperCase());
+  const crops: SiteCrop[] = run.measure?.crops ?? [];
+  const near = (a: string, b: string) => {
+    const n = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const [x, y] = [n(a), n(b)];
+    return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 36;
+  };
+  const shown: SiteCrop[] = [];
+  const wantsButton = /button|knopf|cta/i.test(q.title);
+  if (wantsButton) for (const c of crops.filter((c) => c.kind === "button")) if (shown.length < 2 && !shown.some((x) => near(x.hex, c.hex))) shown.push(c);
+  for (const h of hexes) {
+    if (shown.length >= 3) break;
+    const c = crops.find((c) => near(c.hex, h) && !shown.includes(c) && (wantsButton ? true : c.kind !== "button"));
+    if (c && !shown.some((x) => x.src === c.src)) shown.push(c);
+  }
+  if (!shown.length && !hexes.length) return null;
+  const KIND = { bg: "als Fläche", text: "als Schrift", button: "als Button" } as const;
+  return (
+    <div className={s.qPics}>
+      {shown.map((c) => (
+        <figure key={c.src} className={s.qPic}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={c.src} alt={`Ausschnitt der Website: ${c.hex} ${KIND[c.kind]}`} />
+          <figcaption>
+            <span className={s.qSwatch} style={{ background: c.hex }} />
+            {c.hex} {KIND[c.kind]}
+          </figcaption>
+        </figure>
+      ))}
+      {!shown.length && (
+        <div className={s.qSwatches}>
+          {hexes.slice(0, 4).map((h) => (
+            <span key={h} className={s.qSwatchBig}>
+              <span className={s.qSwatch} style={{ background: h }} />
+              {palette.find((c) => near(c.hex, h))?.name ?? h} {h}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function OptionPreview({ o, run }: { o: DsQuestion["options"][number]; run: DsRun }) {

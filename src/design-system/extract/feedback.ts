@@ -42,6 +42,8 @@ export const DsTargetSchema: z.ZodType<DsTarget> = z.union([
 export const FeedbackSchema = z.object({
   /** false, wenn die Erklärung mehrdeutig ist: dann eine kurze Rückfrage statt einer Änderung. */
   understood: z.boolean(),
+  /** Er weiß es selbst nicht, ist unsicher oder müsste es erst sehen: dann nichts ändern. */
+  unsure: z.boolean(),
   question: z.string().nullable(),
   action: z.enum(["keep", "change", "remove"]),
   /** Neuer Name (Farbe, Schrift, Marke, Bildwelt, Prinzip) oder null. */
@@ -149,6 +151,7 @@ export function feedbackMessages(input: { brand: string; label: string; current:
         "Gewichte statt Regeln: always = immer, mostly = meist, sometimes = manchmal, rarely = selten, never = nie. Saisonal oder nur zu einem Anlass heißt meist rarely plus context.",
         "action: change, wenn sich etwas ändert; remove, wenn es nicht zur Marke gehört; keep, wenn es nur eine Ergänzung ist.",
         "learned: ein deutscher Satz, höchstens 25 Wörter, was Open Canvas sich ab jetzt merkt, konkret und in seinen Worten. Ohne „Gemerkt:“ am Anfang.",
+        "unsure=true, wenn er sagt, dass er es nicht weiß, unsicher ist, es erst sehen oder nachschauen muss. Dann action=keep, alles andere null, learned leer. Lies daraus nie eine Entscheidung ab.",
         "Nur wenn die Erklärung wirklich zweideutig ist: understood=false und eine kurze Rückfrage in question. Sonst question=null.",
       ]
         .filter(Boolean)
@@ -168,10 +171,12 @@ export function mockFeedback(input: { label: string; text: string; kind: DsTarge
   const named = t.match(/(?:heißt|heisst|name ist|nennen (?:sie|wir sie|es))(?:\s+bei\s+uns)?(?:\s+richtig)?:?\s+[„"]?([^„“".,\n]{2,40})/i)?.[1]?.trim() ?? null;
   const remove = /gehört nicht|nicht unsere|falsch erkannt|raus damit|weglassen|keine (?:marken)?farbe/i.test(t);
   const seasonal = /saison|sommer|winter|weihnacht|aktion|limited|nur für/i.test(t);
+  const unsure = /weiß (?:es |ich )?(?:gerade )?nicht|weiss nicht|keine ahnung|unsicher|bräuchte ein bild|muss (?:ich )?(?:erst )?(?:nach)?schauen|zeig mir/i.test(t);
   return {
     understood: true,
+    unsure,
     question: null,
-    action: remove ? "remove" : named || seasonal ? "change" : "keep",
+    action: unsure ? "keep" : remove ? "remove" : named || seasonal ? "change" : "keep",
     name: named,
     weight: seasonal ? "rarely" : null,
     context: seasonal ? t.slice(0, 120) : null,
