@@ -22,7 +22,7 @@ export const BlockSchema = z.object({
   color: z.string().describe("Textfarbe als #RRGGBB"),
   weight: z.enum(["regular", "medium", "bold", "black"]),
   uppercase: z.boolean(),
-  style: z.enum(["plain", "decorative"]).describe("plain = schlichte, waagerechte Groteskschrift; decorative = Schreibschrift, verziert, 3D, gebogen, Effekte, Textur"),
+  style: z.enum(["plain", "decorative"]).describe("plain = flache, waagerechte Schrift ohne Effekte (Grotesk oder Serifenschrift); decorative = Schreibschrift, verziert, 3D, gebogen, Effekte, Textur"),
   pill: z.object({ box: BoxSchema, color: z.string().describe("#RRGGBB") }).nullable().describe("Button, Pille oder Fläche direkt hinter diesem Text, sonst null"),
 });
 export type Block = z.infer<typeof BlockSchema>;

@@ -207,7 +207,9 @@ export function planBrandApply(design: Design, to: BrandKit): BrandApplyPlan {
     }
   }
 
-  const sameFonts = from.fonts.display.family === to.fonts.display.family && from.fonts.body.family === to.fonts.body.family;
+  const fromDisplay = design.fonts?.display ?? from.fonts.display.family;
+  const fromBody = design.fonts?.body ?? from.fonts.body.family;
+  const sameFonts = fromDisplay === to.fonts.display.family && fromBody === to.fonts.body.family;
   const keeps = [
     "Texte und Aufbau bleiben, wie sie sind",
     sameFonts ? `Schrift bleibt (${to.fonts.display.family} und ${to.fonts.body.family}, gleich in ${to.name})` : `Schrift kommt aus ${to.name}: ${to.fonts.display.family} und ${to.fonts.body.family}`,
@@ -225,7 +227,15 @@ export function brandChanges(design: Design, plan: BrandApplyPlan, choice: Brand
   const logoOn = choice.groups.logo && plan.groups.find((g) => g.id === "logo")!.available;
   if (!colorsOn && !logoOn) return [];
 
-  const changes: Change[] = [{ kind: "design", before: { brandKit: design.brandKit }, after: { brandKit: to.id } }];
+  // Eigene Schriften des Designs (ohne Design System gewählt) weichen den Schriften des Ziel-Systems
+  const freeFonts = !!design.fonts && (!!design.fonts.display || !!design.fonts.body);
+  const changes: Change[] = [
+    freeFonts
+      ? { kind: "design", before: { brandKit: design.brandKit, fonts: structuredClone(design.fonts) }, after: { brandKit: to.id, fonts: undefined } }
+      : { kind: "design", before: { brandKit: design.brandKit }, after: { brandKit: to.id } },
+  ];
+  const displayWeight = Math.max(...to.fonts.display.weights);
+  const bodyWeights = to.fonts.body.weights;
 
   // Farben übernehmen oder (ohne Farben) die bisherigen Farben als Hex festhalten
   const { pages, layers } = colorPatches(design, colorsOn ? (v) => mapColor(v, from, to) : (v) => freezeColor(v, from));
@@ -241,8 +251,18 @@ export function brandChanges(design: Design, plan: BrandApplyPlan, choice: Brand
       const key = `${p.id}/${l.id}`;
       const patch: LayerPatch = { ...(layers.get(key) ?? {}) };
       if (hiddenPatch.has(key) && hiddenPatch.get(key) !== l.hidden) patch.hidden = hiddenPatch.get(key);
+      // Schnitte, die die freie Schrift hatte, auf die Schnitte des Ziel-Systems legen
+      if (freeFonts && l.type === "text") {
+        const style = (patch.style as typeof l.style | undefined) ?? l.style;
+        const weight = style.font === "display" ? displayWeight : nearest(bodyWeights, style.weight);
+        if (weight !== style.weight) patch.style = { ...style, weight };
+      }
       if (Object.keys(patch).length) changes.push(layerChange(design, p.id, l.id, patch));
     }
   }
   return changes;
+}
+
+function nearest(list: number[], value: number): number {
+  return list.reduce((best, w) => (Math.abs(w - value) < Math.abs(best - value) ? w : best), list[0] ?? value);
 }

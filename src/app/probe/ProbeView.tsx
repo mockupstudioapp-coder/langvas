@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/design-space/editor/icons";
 import type { Mapping } from "@/design-space/image-layout/mapping";
+import { freeFont } from "@/contract/fonts";
 import { HEADLINE_SWAP_MIN, MAX_REFS, MAX_VARIANTS, PROBE_STEPS, ROUTE_LABEL, ROUTES, STEP_LABEL, type ImageRef, type Probe, type RefImage, type RouteId, type RouteResult } from "@/design-space/image-layout/probe-shared";
 
 interface BriefingItem {
@@ -14,6 +15,14 @@ interface BriefingItem {
 }
 
 type Status = { models: "fal" | "test"; storage: string } | null;
+
+export interface KitItem {
+  id: string;
+  name: string;
+  isDesignSystem: boolean;
+  /** Grundvorlagen mit Bild für das Plakat. */
+  templates: number;
+}
 
 const LAST_KEY = "langvas:probe:last";
 const PROBE_KEY = (id: string) => `langvas:probe:${id}`;
@@ -45,9 +54,10 @@ async function shrinkFile(file: File): Promise<string> {
 
 const isLink = (t: string) => /^https?:\/\/\S+$/i.test(t.trim());
 
-export function ProbeView({ briefings }: { briefings: BriefingItem[] }) {
+export function ProbeView({ briefings, kits }: { briefings: BriefingItem[]; kits: KitItem[] }) {
   const [status, setStatus] = useState<Status>(null);
   const [selected, setSelected] = useState(briefings[0]?.id ?? "");
+  const [kitId, setKitId] = useState(briefings[0]?.kit ?? kits[0]?.id ?? "");
   const [probes, setProbes] = useState<Probe[]>([]);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -146,7 +156,7 @@ export function ProbeView({ briefings }: { briefings: BriefingItem[] }) {
     try {
       const created: Probe[] = [];
       for (let i = 1; i <= variants; i++) {
-        created.push(await step({ briefingId: selected, wish: wish.trim() || undefined, refs: refs.length ? refs : undefined, variant: { index: i, of: variants }, batchId, routes: ["A"] }));
+        created.push(await step({ briefingId: selected, kitId, wish: wish.trim() || undefined, refs: refs.length ? refs : undefined, variant: { index: i, of: variants }, batchId, routes: ["A"] }));
       }
       setProbes(created);
       setFocusId(null);
@@ -216,6 +226,7 @@ export function ProbeView({ briefings }: { briefings: BriefingItem[] }) {
   }
 
   const briefing = briefings.find((b) => b.id === selected);
+  const kit = kits.find((k) => k.id === kitId);
   const live = status?.models === "fal";
   const running = probes.some((p) => p.status === "running");
   const loadingRefs = attachments.some((a) => a.status === "loading");
@@ -241,7 +252,7 @@ export function ProbeView({ briefings }: { briefings: BriefingItem[] }) {
       <div className="lv-abn-controls">
         <div className="lv-probe-pick" role="radiogroup" aria-label="Briefing">
           {briefings.map((b) => (
-            <button key={b.id} role="radio" aria-checked={selected === b.id} className={`lv-probe-chip ${selected === b.id ? "is-active" : ""}`} disabled={busy} onClick={() => setSelected(b.id)}>
+            <button key={b.id} role="radio" aria-checked={selected === b.id} className={`lv-probe-chip ${selected === b.id ? "is-active" : ""}`} disabled={busy} onClick={() => (setSelected(b.id), setKitId(b.kit))}>
               {b.id} · {b.title}
             </button>
           ))}
@@ -311,6 +322,14 @@ export function ProbeView({ briefings }: { briefings: BriefingItem[] }) {
           </form>
           <span className="lv-abn-muted">{attachments.length}/{MAX_REFS}</span>
           <span className="lv-abn-spacer" />
+          <label className="lv-probe-ds" title={kit?.isDesignSystem ? (kit.templates ? `${kit.templates} Grundvorlage${kit.templates > 1 ? "n" : ""} laufen automatisch mit` : "Noch keine Grundvorlage hinterlegt") : "Nano Banana wählt Farben und Headline-Schrift frei"}>
+            <Icon name="palette" size={12} />
+            <select value={kitId} onChange={(e) => setKitId(e.target.value)} disabled={busy} aria-label="Design System">
+              {kits.map((k) => (
+                <option key={k.id} value={k.id}>{k.isDesignSystem ? k.name : "Ohne Design System"}</option>
+              ))}
+            </select>
+          </label>
           <span className="lv-probe-variants" role="radiogroup" aria-label="Varianten">
             {Array.from({ length: MAX_VARIANTS }, (_, i) => i + 1).map((n) => (
               <button key={n} role="radio" aria-checked={variants === n} className={variants === n ? "is-active" : ""} disabled={busy} onClick={() => setVariants(n)}>{n}</button>
@@ -327,7 +346,7 @@ export function ProbeView({ briefings }: { briefings: BriefingItem[] }) {
 
       <div className="lv-abn-controls">
         <p className="lv-abn-muted lv-abn-note" style={{ margin: 0 }}>
-          {live ? `Etwa 0,10 $ und 2 bis 4 Minuten pro Variante; Varianten laufen gleichzeitig. Die Seite kann offen bleiben, ein Neuladen setzt fort.` : "Ohne FAL-Schlüssel läuft ein einfaches Test-Plakat durch die ganze Kette, kostenlos."}
+          {live ? `Etwa 0,16 $ und rund 3 Minuten pro Variante; Varianten laufen gleichzeitig. Die Seite kann offen bleiben, ein Neuladen setzt fort.` : "Ohne FAL-Schlüssel läuft ein einfaches Test-Plakat durch die ganze Kette, kostenlos."}
           {probes.length > 0 && <> Bisher {fmtUsd(totalCost)}.</>}
         </p>
         <span className="lv-abn-spacer" />
@@ -385,7 +404,8 @@ function VariantCard({ p, active, busy, onFocus }: { p: Probe; active: boolean; 
 
 function ProbeDetail({ probe, busy }: { probe: Probe; busy: boolean }) {
   const totalMs = Object.values(probe.steps).reduce((n, s) => n + (s.finishedAt && s.startedAt ? s.finishedAt - s.startedAt : 0), 0);
-  const refs = probe.refs ?? [];
+  const refs = [...(probe.refs ?? []), ...(probe.templates ?? [])];
+  const font = probe.art?.typeface ? freeFont(probe.art.typeface) : null;
   return (
     <div className="lv-abn-grid">
       <aside className="lv-abn-card">
@@ -412,17 +432,17 @@ function ProbeDetail({ probe, busy }: { probe: Probe; busy: boolean }) {
         </p>
         {(probe.wish || refs.length > 0) && (
           <>
-            <h2 className="lv-probe-h2">Wunsch und Referenzen</h2>
+            <h2 className="lv-probe-h2">Wunsch, Referenzen und Vorlagen</h2>
             {probe.wish && <p className="lv-probe-text">„{probe.wish}“</p>}
             {refs.length > 0 && (
               <ul className="lv-probe-refs is-static">
                 {refs.map((r, i) => {
                   const use = probe.art?.references?.find((u) => u.image === i + 1);
                   return (
-                    <li key={r.src} className="lv-probe-ref" title={use ? `${REF_ROLE[use.role]}: ${use.take}` : r.source}>
+                    <li key={r.src} className={`lv-probe-ref ${r.template ? "is-template" : ""}`} title={`${r.template ? `Grundvorlage aus dem Design System: ${r.template.name}. ` : ""}${use ? `${REF_ROLE[use.role]}: ${use.take}` : (r.source ?? "")}`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={r.src} alt={`Referenz ${i + 1}`} />
-                      <span className="lv-probe-ref-n">{i + 1}</span>
+                      <img src={r.src} alt={r.template ? `Vorlage ${r.template.name}` : `Referenz ${i + 1}`} />
+                      <span className="lv-probe-ref-n">{r.template ? "DS" : i + 1}</span>
                       {use && <small className={`lv-probe-ref-role is-${use.role}`}>{REF_ROLE[use.role]}</small>}
                     </li>
                   );
@@ -435,6 +455,7 @@ function ProbeDetail({ probe, busy }: { probe: Probe; busy: boolean }) {
           <>
             <h2 className="lv-probe-h2">Art Direction</h2>
             <p className="lv-probe-text"><b>{probe.art.concept}</b> {probe.art.why}</p>
+            {font && <p className="lv-probe-text">Ohne Design System gewählt: Headline in {font.label}, Farben: {probe.art.palette}</p>}
             {!!probe.art.references?.length && (
               <ul className="lv-probe-text lv-probe-uses">
                 {probe.art.references.map((u) => <li key={u.image}><b>Bild {u.image} · {REF_ROLE[u.role]}:</b> {u.take}</li>)}
@@ -555,6 +576,7 @@ export function probeReport(p: Probe): string {
   const lines = [`# Probe Bild nachbauen · ${p.briefingId} ${p.title}`, "", `${new Date(p.updatedAt).toLocaleString("de-DE")} · ${p.provider === "fal" ? "echte Modelle" : "Testbetrieb"} · Kosten ${fmtUsd(p.costUsd)}${p.costComplete ? "" : " (unvollständig gemeldet)"}`, ""];
   if (p.variant && p.variant.of > 1) lines.push(`Variante ${p.variant.index} von ${p.variant.of}`, "");
   if (p.wish) lines.push(`Wunsch: ${p.wish}`, "");
+  if (p.kitId) lines.push(`Design System: ${p.kitId}${p.templates?.length ? `, ${p.templates.length} Grundvorlage${p.templates.length > 1 ? "n" : ""}` : ""}${p.art?.typeface ? `, freie Headline-Schrift ${p.art.typeface}` : ""}`, "");
   if (p.refs?.length) lines.push(`Referenzen: ${p.refs.length}${p.art?.references?.length ? ` (${p.art.references.map((u) => `Bild ${u.image} ${REF_ROLE[u.role]}`).join(", ")})` : ""}`, "");
   if (p.art) lines.push(`Art Direction: ${p.art.concept}`, "");
   for (const id of p.routesWanted ?? ROUTES) {

@@ -12,7 +12,10 @@ export type Change =
   | { kind: "content"; contentId: string; before: Partial<ContentField>; after: Partial<ContentField> }
   | { kind: "page"; pageId: string; before: { background?: string }; after: { background?: string } }
   /** Felder des ganzen Designs, z. B. welches Design System gilt („Marke anwenden“). */
-  | { kind: "design"; before: { brandKit?: string }; after: { brandKit?: string } };
+  | { kind: "design"; before: DesignPatch; after: DesignPatch };
+
+/** Felder des ganzen Designs, die eine Änderung setzen kann. */
+export type DesignPatch = { brandKit?: string; fonts?: Design["fonts"] };
 
 export type HistorySource = "user" | "ai" | "autofix";
 

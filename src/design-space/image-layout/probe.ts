@@ -1,5 +1,7 @@
 import type { Browser } from "puppeteer-core";
+import { templatesFor } from "@/contract/brand-kit";
 import { cssPxPerUnit, type Design } from "@/contract/design";
+import { freeFont } from "@/contract/fonts";
 import { parseHex, luminance } from "@/design-system/lint/color";
 import { getBrandKit } from "@/design-system/kits";
 import { buildDesign, type SlotId } from "@/design-system/skills";
@@ -28,7 +30,7 @@ import { artMessages, ArtSchema, DECOMPOSE_PROMPT, imageText, posterPrompt, REMO
  */
 
 export * from "./probe-shared";
-import { HEADLINE_SWAP_MIN, MAX_REFS, PROBE_STEPS, ROUTES, type HeadlineDecision, type ImageRef, type Probe, type ProbeStep, type RefImage, type RouteId, type RouteResult } from "./probe-shared";
+import { HEADLINE_SWAP_MIN, MAX_REFS, MAX_TEMPLATES, PROBE_STEPS, ROUTES, type HeadlineDecision, type ImageRef, type Probe, type ProbeStep, type RefImage, type RouteId, type RouteResult } from "./probe-shared";
 
 const POLL_MS = 230_000;
 const MAX_ATTEMPTS = 3;
@@ -54,6 +56,10 @@ export function createProbe(input: {
   routes?: RouteId[];
 }): Probe {
   const steps = Object.fromEntries(PROBE_STEPS.map((s) => [s, { status: "pending", attempts: 0 }])) as Probe["steps"];
+  const kit = getBrandKit(input.kitId);
+  const templates: RefImage[] = templatesFor(kit, "poster-a4")
+    .slice(0, MAX_TEMPLATES)
+    .map((t) => ({ src: t.src!, width: t.width ?? 0, height: t.height ?? 0, source: `Vorlage: ${t.name}`, template: { name: t.name, why: t.why, use: t.use } }));
   const wanted = input.routes?.length ? input.routes : ROUTES;
   // Nicht gewählte Wege gelten als erledigt-fehlgeschlagen: jeder Schritt überspringt sie
   const route = (id: RouteId): RouteResult =>
@@ -61,6 +67,7 @@ export function createProbe(input: {
   return {
     wish: input.wish?.trim() || undefined,
     refs: input.refs?.length ? input.refs.slice(0, MAX_REFS) : undefined,
+    templates: templates.length ? templates : undefined,
     variant: input.variant,
     batchId: input.batchId,
     routesWanted: wanted,
@@ -70,7 +77,7 @@ export function createProbe(input: {
     briefingId: input.briefingId,
     title: input.title,
     briefing: input.briefing,
-    kitId: getBrandKit(input.kitId).id,
+    kitId: kit.id,
     format: "poster-a4",
     provider: process.env.FAL_KEY ? "fal" : "mock",
     status: "running",
@@ -192,9 +199,14 @@ async function falSrc(ctx: ProbeContext, src: string): Promise<string> {
   return bytesToDataUrl(bytes, src.endsWith(".svg") ? "image/svg+xml" : src.endsWith(".jpg") ? "image/jpeg" : "image/png");
 }
 
+/** Alle Bilder, die die Art Direction sieht: erst die des Nutzers, dann die Vorlagen des Design Systems. */
+export function allRefs(p: Probe): RefImage[] {
+  return [...(p.refs ?? []), ...(p.templates ?? [])];
+}
+
 /** Die Referenzbilder, die das Bildmodell bekommt (ohne „ignore“), in Prompt-Reihenfolge. */
 function refsFor(p: Probe): RefImage[] {
-  const refs = p.refs ?? [];
+  const refs = allRefs(p);
   if (!refs.length || !p.art) return [];
   return usedRefs(p.art, refs.length).map((u) => refs[u.image - 1]);
 }
@@ -246,13 +258,14 @@ const STEP: Record<ProbeStep, StepFn> = {
   async art(p, ctx) {
     const kit = getBrandKit(p.kitId);
     const route = p.job!.steps.route.output as Route;
-    const refs = p.refs ?? [];
+    const refs = allRefs(p);
+    const templates = (p.templates ?? []).map((t) => t.template!).filter(Boolean);
     // Die Art Direction sieht die Referenzen selbst (verkleinert), damit sie pro Bild entscheiden kann
     const refUrls = ctx.llm.name === "mock" ? [] : await Promise.all(refs.map(async (r) => toDataUrl(await bytesOf(ctx, r.src), 1024)));
     p.art = ctx.llm.name === "mock"
       ? MOCK_ART
-      : await ctx.llm.json({ role: "planner", messages: artMessages(briefingInput(p.job!), route, kit, p.format, { wish: p.wish, refs: refUrls, variant: p.variant }), schema: ArtSchema, schemaName: "art" });
-    p.prompt = posterPrompt({ art: p.art, kit, route, format: p.format, slots: p.slots!, refCount: refs.length });
+      : await ctx.llm.json({ role: "planner", messages: artMessages(briefingInput(p.job!), route, kit, p.format, { wish: p.wish, refs: refUrls, variant: p.variant, templates }), schema: ArtSchema, schemaName: "art" });
+    p.prompt = posterPrompt({ art: p.art, kit, route, format: p.format, slots: p.slots!, refCount: refs.length, templateFrom: p.templates?.length ? (p.refs?.length ?? 0) + 1 : undefined });
     p.svgPrompt = posterPrompt({ art: p.art, kit, route, format: p.format, slots: p.slots!, svg: true });
     return true;
   },
@@ -384,7 +397,9 @@ const STEP: Record<ProbeStep, StepFn> = {
         const logoBox = r.mapping.logoArea ?? cornerBox(logoCorner);
         const dark = luminance(parseHex(await meanColor(rasterBytes, logoBox))) < 0.4;
         const logoColor = dark ? (kit.colors.white ? "brand.white" : "#FFFFFF") : kit.colors.navy ? "brand.navy" : "#111111";
-        const composed = composeImageDesign({ base: p.base!, kit, format: p.format, plate: r.plate, mapping: r.mapping, plateColor, logoColor, logoCorner });
+        // Ohne Design System: die Headline-Schrift, die die Art Direction gewählt hat
+        const free = kit.isDesignSystem ? null : (freeFont(p.art?.typeface) ?? freeFont("inter-display"));
+        const composed = composeImageDesign({ base: p.base!, kit, format: p.format, plate: r.plate, mapping: r.mapping, plateColor, logoColor, logoCorner, displayFont: free ? { family: free.family, weight: free.weight } : undefined });
         const aligned = await alignToTargets(composed.design, composed.targets, ctx.renderer);
         r.design = aligned.design;
         r.fit = aligned.fit;

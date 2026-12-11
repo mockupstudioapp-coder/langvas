@@ -99,7 +99,7 @@ function LayerView(props: PageRendererProps & { layer: Layer }) {
     case "logo":
       return (
         <div {...handlers} className="lv-layer" style={base}>
-          <Logo color={resolveColor(kit, layer.color)!} wordmark={kit.logo.wordmark} font={fontFamily(kit, "display")} />
+          <Logo color={resolveColor(kit, layer.color)!} wordmark={kit.logo.wordmark} font={fontFamily(kit, "display", props.design)} />
         </div>
       );
     case "image":
@@ -176,7 +176,7 @@ function TextView(
             : undefined
         }
         style={{
-          fontFamily: fontFamily(kit, s.font),
+          fontFamily: fontFamily(kit, s.font, design),
           fontSize: s.size,
           fontWeight: s.weight,
           lineHeight: s.lineHeight,

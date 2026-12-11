@@ -47,7 +47,12 @@ export const MAX_VARIANTS = 4;
 export interface RefImage extends ImageRef {
   /** Woher es kam: Dateiname oder Link. */
   source?: string;
+  /** Gesetzt, wenn das Bild eine Grundvorlage aus dem Design System ist. */
+  template?: { name: string; why: string; use: "layout" | "style" | "both" };
 }
+
+/** Höchstens so viele Grundvorlagen des Design Systems laufen pro Variante mit. */
+export const MAX_TEMPLATES = 3;
 
 export const REF_SRC_RE = /^\/api\/assets\/ref-[\w.-]{1,80}$/;
 
@@ -105,6 +110,8 @@ export interface Probe {
   /** Freier Wunsch zum Look („wie Bild 1, nur in unserem Stil“). */
   wish?: string;
   refs?: RefImage[];
+  /** Grundvorlagen aus dem Design System (Stand beim Start), hinter den Referenzen des Nutzers. */
+  templates?: RefImage[];
   variant?: { index: number; of: number };
   /** Läufe, die zusammen gestartet wurden (Varianten). */
   batchId?: string;

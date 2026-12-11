@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import sharp from "sharp";
 import { boxToPixels, type Box } from "./geometry";
 
@@ -10,6 +12,8 @@ import { boxToPixels, type Box } from "./geometry";
 export type AssetReader = (id: string) => Promise<{ contentType: string; bytes: Buffer } | null>;
 
 /** Bild laden: data-URL, eigenes Asset (/api/assets/…) oder https (FAL-CDN). */
+const KIT_FILE_RE = /^\/kits\/[\w-]+\/templates\/[\w-]+(\.[\w-]+)*\.(png|jpe?g)$/;
+
 export async function loadBytes(src: string, readAsset?: AssetReader): Promise<Buffer> {
   if (src.startsWith("data:")) {
     const comma = src.indexOf(",");
@@ -17,6 +21,8 @@ export async function loadBytes(src: string, readAsset?: AssetReader): Promise<B
     const body = src.slice(comma + 1);
     return meta.endsWith(";base64") ? Buffer.from(body, "base64") : Buffer.from(decodeURIComponent(body));
   }
+  // Grundvorlagen der Design Systems liegen im Repo (public/kits/<kit>/templates)
+  if (KIT_FILE_RE.test(src)) return readFile(path.join(process.cwd(), "public", src));
   const m = src.match(/^\/api\/assets\/([\w.-]+)$/);
   if (m) {
     const a = await readAsset?.(m[1]);

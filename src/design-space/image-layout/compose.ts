@@ -23,6 +23,8 @@ export interface ComposeInput {
   plateColor: string;
   logoColor: string;
   logoCorner: "top-left" | "top-right" | "bottom-left" | "bottom-right";
+  /** Ohne Design System: freie Headline-Schrift, die die Art Direction gewählt hat. */
+  displayFont?: { family: string; weight: number };
 }
 
 export interface Target {
@@ -127,6 +129,7 @@ export function composeImageDesign(input: ComposeInput): Composed {
     }
     const frame = boxToFrame(b.box, t, plate.width, plate.height);
     const style = textStyle(slot, b, kit, 10);
+    if (input.displayFont && style.font === "display") style.weight = input.displayFont.weight;
     style.size = Math.round(sizeFromInk(frame, b.lines, style.lineHeight, b.uppercase) * 2) / 2;
     let box: Frame;
     let pillFrame: Frame | undefined;
@@ -170,7 +173,7 @@ export function composeImageDesign(input: ComposeInput): Composed {
   }
 
   const page: Page = { ...tpl, background: input.plateColor, layers };
-  const design: Design = { ...base, pages: [page] };
+  const design: Design = { ...base, pages: [page], ...(input.displayFont ? { fonts: { ...base.fonts, display: input.displayFont.family } } : {}) };
   return { design, targets, missing };
 }
 

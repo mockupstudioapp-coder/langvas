@@ -2,6 +2,7 @@ import type { Browser } from "puppeteer-core";
 import { z } from "zod";
 import testset from "@/data/testset/weihnachtsmarkt.json";
 import { createProbe, MAX_REFS, MAX_VARIANTS, nextProbeStep, probeContext, recomposeProbe, REF_SRC_RE, runProbeStep, type Probe } from "@/design-space/image-layout/probe";
+import { listBrandKits } from "@/design-system/kits";
 import { browserRenderer, estimateRenderer, type Renderer } from "@/pipeline/render";
 import { ID_RE, serverStore } from "@/storage/store";
 
@@ -13,6 +14,8 @@ const Ref = z.object({ src: z.string().regex(REF_SRC_RE), width: z.number().posi
 const Body = z.union([
   z.object({
     briefingId: z.string().max(40),
+    /** Design System für diesen Lauf; ohne Angabe das des Briefings. */
+    kitId: z.string().max(40).optional(),
     wish: z.string().max(2000).optional(),
     refs: z.array(Ref).max(MAX_REFS).optional(),
     variant: z.object({ index: z.number().int().min(1).max(MAX_VARIANTS), of: z.number().int().min(1).max(MAX_VARIANTS) }).optional(),
@@ -38,7 +41,8 @@ export async function POST(req: Request) {
   if ("briefingId" in body) {
     const b = testset.briefings.find((x) => x.id === body.briefingId);
     if (!b) return Response.json({ error: "Briefing nicht im Testset" }, { status: 404 });
-    const probe = createProbe({ briefingId: b.id, title: b.title, briefing: b.text, kitId: b.kit, wish: body.wish, refs: body.refs, variant: body.variant, batchId: body.batchId, routes: body.routes });
+    if (body.kitId && !listBrandKits().some((k) => k.id === body.kitId)) return Response.json({ error: "Design System unbekannt" }, { status: 400 });
+    const probe = createProbe({ briefingId: b.id, title: b.title, briefing: b.text, kitId: body.kitId ?? b.kit, wish: body.wish, refs: body.refs, variant: body.variant, batchId: body.batchId, routes: body.routes });
     await store?.putProbe(probe.id, probe.status, probe);
     return Response.json({ probe });
   }

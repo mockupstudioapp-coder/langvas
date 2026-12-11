@@ -90,6 +90,27 @@ export const BrandExampleSchema = z.object({
   src: z.string().nullable().default(null),
 });
 
+/**
+ * Grundvorlage eines Design Systems für ein Format (z. B. „Event-Poster A4“): ein
+ * gestaltetes Beispiel mit Platzhaltertexten, meist aus Figma exportiert. Die Art
+ * Direction bekommt sie automatisch als Referenz, auch wenn der Nutzer nichts anhängt.
+ * Je besser die Vorlage, desto besser die Plakate.
+ */
+export const BrandTemplateSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  format: z.string(),
+  /** Bilddatei (PNG/JPEG) unter public/kits/<kit>/templates/. Ohne Datei wird die Vorlage nicht genutzt. */
+  src: z.string().regex(/^\/kits\/[\w-]+\/templates\/[\w.-]+\.(png|jpe?g)$/).nullable().default(null),
+  width: z.number().positive().optional(),
+  height: z.number().positive().optional(),
+  /** Was die Vorlage vorgibt: Aufbau (Raster, Textanordnung), Bildsprache oder beides. */
+  use: z.enum(["layout", "style", "both"]).default("both"),
+  /** Wofür sie gedacht ist und was daran typisch ist. */
+  why: z.string().default(""),
+  approval: ApprovalSchema.default("approved"),
+});
+
 export const BrandKitSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -106,6 +127,10 @@ export const BrandKitSchema = z.object({
   voice: z.array(z.string()),
   assets: AssetsSchema.default({ logos: [], photos: [], mascots: [], products: [], illustrations: [] }),
   examples: z.array(BrandExampleSchema),
+  /** Grundvorlagen pro Format, die automatisch in die Art Direction gehen. */
+  templates: z.array(BrandTemplateSchema).default([]),
+  /** Bildsprache in zwei, drei Sätzen: Technik, Licht, Formen, was nie vorkommt. */
+  imageStyle: z.string().default(""),
   /** Welche Skills (Formate) dieses Design System freigibt. */
   skills: z.array(z.string()).default(["poster-a4", "story-9x16"]),
   rules: z.array(BrandRuleSchema),
@@ -113,6 +138,12 @@ export const BrandKitSchema = z.object({
 
 export type BrandKit = z.infer<typeof BrandKitSchema>;
 export type BrandRule = z.infer<typeof BrandRuleSchema>;
+export type BrandTemplate = z.infer<typeof BrandTemplateSchema>;
+
+/** Freigegebene Vorlagen mit Bilddatei für ein Format. */
+export function templatesFor(kit: BrandKit, format: string): BrandTemplate[] {
+  return kit.templates.filter((t) => t.format === format && !!t.src && t.approval === "approved");
+}
 export type Mascot = z.infer<typeof MascotSchema>;
 export type MascotPose = z.infer<typeof MascotPoseSchema>;
 export type Product = z.infer<typeof ProductSchema>;
@@ -146,6 +177,6 @@ export function resolveColor(kit: BrandKit, color: string | undefined): string |
   return color;
 }
 
-export function fontFamily(kit: BrandKit, font: "display" | "body"): string {
-  return `"${kit.fonts[font].family}", system-ui, sans-serif`;
+export function fontFamily(kit: BrandKit, font: "display" | "body", design?: { fonts?: { display?: string; body?: string } }): string {
+  return `"${design?.fonts?.[font] ?? kit.fonts[font].family}", system-ui, sans-serif`;
 }

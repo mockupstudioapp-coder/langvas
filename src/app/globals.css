@@ -5,6 +5,12 @@
 @font-face { font-family: "Inter"; font-style: normal; font-weight: 700; font-display: block; src: url("/fonts/Inter-Bold.woff2") format("woff2"); }
 @font-face { font-family: "Inter Display"; font-style: normal; font-weight: 800; font-display: block; src: url("/fonts/InterDisplay-ExtraBold.woff2") format("woff2"); }
 @font-face { font-family: "Inter Display"; font-style: normal; font-weight: 900; font-display: block; src: url("/fonts/InterDisplay-Black.woff2") format("woff2"); }
+/* Freie Headline-Schriften für den Modus ohne Design System (OFL, je ein Schnitt, gilt für jedes Gewicht: kein künstliches Fett). */
+@font-face { font-family: "Oswald"; font-style: normal; font-weight: 100 900; font-display: block; src: url("/fonts/Oswald-Bold.woff2") format("woff2"); }
+@font-face { font-family: "Archivo Black"; font-style: normal; font-weight: 100 900; font-display: block; src: url("/fonts/ArchivoBlack-Regular.woff2") format("woff2"); }
+@font-face { font-family: "Space Grotesk"; font-style: normal; font-weight: 100 900; font-display: block; src: url("/fonts/SpaceGrotesk-Bold.woff2") format("woff2"); }
+@font-face { font-family: "Fraunces"; font-style: normal; font-weight: 100 900; font-display: block; src: url("/fonts/Fraunces-Black.woff2") format("woff2"); }
+@font-face { font-family: "Playfair Display"; font-style: normal; font-weight: 100 900; font-display: block; src: url("/fonts/PlayfairDisplay-Black.woff2") format("woff2"); }
 
 :root {
   --blue: #2447f5;
@@ -426,3 +432,10 @@ button.lv-pill.is-action { background: var(--blue-soft); }
 .lv-probe-variant-hit { border: 0; padding: 0; background: none; cursor: pointer; text-align: left; }
 .lv-probe-uses { padding-left: 16px; }
 .lv-probe-uses li { margin-bottom: 4px; }
+
+/* Probe: Design-System-Auswahl im Prompt-Feld (wie der Picker in Screen A/H), Vorlagen in der Referenzliste */
+.lv-probe-ds { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 1px solid var(--line, #e5e7eb); border-radius: 8px; background: #fff; font-size: 12px; color: #111827; }
+.lv-probe-ds select { border: 0; background: transparent; font: inherit; color: inherit; padding: 0 2px; cursor: pointer; }
+.lv-probe-ds select:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+.lv-probe-ref.is-template { outline: 2px solid var(--blue); outline-offset: -2px; }
+.lv-probe-ref.is-template .lv-probe-ref-n { background: var(--blue); color: #fff; }

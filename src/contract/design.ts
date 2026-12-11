@@ -124,6 +124,11 @@ export const DesignSchema = z.object({
   id: z.string(),
   title: z.string(),
   brandKit: z.string(),
+  /**
+   * Schriften, die nur für dieses Design gelten (Modus ohne Design System: die Art
+   * Direction wählt eine freie Headline-Schrift). Fehlt das, gelten die Schriften des Kits.
+   */
+  fonts: z.object({ display: z.string().optional(), body: z.string().optional() }).optional(),
   content: z.record(z.string(), ContentFieldSchema),
   pages: z.array(PageSchema).min(1),
 });

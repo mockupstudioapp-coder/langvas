@@ -186,6 +186,17 @@
       "why": "Navy statt Blau als Fläche ist erlaubt für ernste oder winterliche Anlässe; Lime nur als Akzent, nie als Fläche hinter Fließtext."
     }
   ],
+  "templates": [
+    {
+      "id": "event-poster-a4",
+      "name": "Event-Poster A4",
+      "format": "poster-a4",
+      "src": null,
+      "use": "both",
+      "why": "Grundvorlage aus Figma (folgt): Aufbau und Bildsprache für Event-Plakate. Platzhaltertexte werden nie übernommen."
+    }
+  ],
+  "imageStyle": "Grafisch und klar: große Farbflächen in Blau oder Navy, ein angeschnittener Lime-Kreis als wiederkehrendes Zeichen, viel Luft. Illustrationen und Fotos hochwertig und warm, nie Clipart oder Kitsch.",
   "skills": [
     "poster-a4",
     "story-9x16"
