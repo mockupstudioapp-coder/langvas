@@ -16,6 +16,7 @@ export interface EssenceInput {
   measure: SiteMeasure;
   brand: MeasuredBrand;
   uploads: DsImage[];
+  exemplars?: BrandEssence["exemplars"];
   look: LookOut | null;
   texts: TextsOut | null;
   checks: QuoteCheck | null;
@@ -184,7 +185,7 @@ export function buildEssence(input: EssenceInput): { essence: BrandEssence | nul
     elements,
     voice,
     media,
-    exemplars: [],
+    exemplars: input.exemplars ?? [],
     subBrands: [],
     openQuestions,
     notCovered: [...new Set([...(texts?.notCovered ?? []), "Druckfarben (CMYK, Pantone): auf einer Website nicht messbar"])],

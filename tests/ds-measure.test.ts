@@ -6,7 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { aggregate, cleanFamily, measureShapes } from "@/design-system/extract/aggregate";
 import { shortAddress } from "@/design-system/extract/essence";
 import { measureSite } from "@/design-system/extract/measure";
-import { answer, explain, newRun, runStep, undoCorrection, type DsRun } from "@/design-system/extract/run";
+import { candidates, currentSelections, saveSelections } from "@/design-system/extract/exemplars";
+import { answer, explain, newRun, rebuild, runStep, undoCorrection, type DsRun } from "@/design-system/extract/run";
 import type { LlmProvider } from "@/pipeline/providers";
 import type { SiteMeasure } from "@/design-system/extract/types";
 import { createMemoryStore } from "@/storage/store";
@@ -247,6 +248,27 @@ describe.skipIf(!chrome)("Einlese-Lauf (Schritte, Karten, Modell)", () => {
     if (key) process.env.FAL_KEY = key;
     expect(run.essenceErrors).toEqual([]);
     expect(run.essence?.fixed.colors.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("übernimmt nur bestätigte Bilder des Laufs und behält die Auswahl bei Korrekturen", async () => {
+    const store = createMemoryStore();
+    let run = newRun("ds-kiosk-choices", base, []);
+    run = { ...run, measure, steps: { ...run.steps, measure: { status: "done" } }, brand: aggregate(measure) };
+    for (const step of ["look", "texts", "decide"] as const) run = await runStep(run, step, store, { llm: fakeLlm });
+    const [image] = candidates(run);
+    const item = { id: image.id, focus: ["color"], why: "Nur der Akzent", medium: "any", scope: "" };
+    expect(essenceToKit(run.essence!, run.id).examples).toEqual([]);
+    expect(() => saveSelections(run, [{ ...item, id: "fremd.png" }])).toThrow();
+    expect(() => saveSelections(run, [{ ...item, why: " " }])).toThrow();
+    expect(() => saveSelections(run, [{ ...item, focus: [] }])).toThrow();
+    expect(() => saveSelections(run, [item, item])).toThrow();
+    const next = saveSelections(run, [{ ...item, src: "/api/assets/anderes.jpg" }]);
+    rebuild(next);
+    expect(currentSelections(next)).toEqual([item]);
+    await store.putProbe(run.id, "exemplars", next);
+    await ensureDsKit(run.id, store);
+    expect(getBrandKit(run.id).examples).toEqual([expect.objectContaining({ src: image.src, why: item.why, focus: item.focus })]);
+    expect(saveSelections(next, []).essence?.exemplars).toEqual([]);
   });
 
   it("Brücke: Modell wird Brand Kit, landet in der Liste und gilt im Generator", async () => {

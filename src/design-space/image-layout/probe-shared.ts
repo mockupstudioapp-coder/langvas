@@ -153,6 +153,8 @@ export interface Probe {
   job?: Job;
   base?: Design;
   slots?: Partial<Record<SlotId, string>>;
+  /** Snapshot des konkreten Auftrags, ohne Bilddaten. */
+  direction?: import("@/design-system/direction").Direction;
   art?: ArtDirection;
   prompt?: string;
   image?: ImageRef;

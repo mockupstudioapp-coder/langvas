@@ -18,7 +18,7 @@ export default async function NewPage({ searchParams }: { searchParams: Promise<
   if (sp.job || sp.klassisch !== undefined) {
     return <BriefingFlow kits={listBrandKits()} examples={testset.briefings.map((b) => ({ id: b.id, title: b.title, text: b.text, kit: b.kit, formats: (b as { formats?: string[] }).formats ?? null }))} />;
   }
-  const kits: KitInfo[] = listBrandKits().map((k) => {
+  const kits: KitInfo[] = listBrandKits().filter(k => !k.id.startsWith("ds-")).map((k) => {
     const kit = getBrandKit(k.id);
     return {
       ...k,

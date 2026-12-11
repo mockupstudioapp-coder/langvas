@@ -1,3 +1,5 @@
+import { ColorUseSchema, ImageWorldSchema, MediumSchema } from "./brand-essence";
+import { aspectSchema } from "./exemplars";
 import { z } from "zod";
 
 export const BrandRuleSchema = z.object({
@@ -82,6 +84,8 @@ export const AssetsSchema = z.object({
 });
 
 export const BrandExampleSchema = z.object({
+  focus: z.array(aspectSchema).optional(),
+  scope: z.string().optional(),
   id: z.string(),
   title: z.string(),
   format: z.string(),
@@ -127,6 +131,12 @@ export const BrandKitSchema = z.object({
   voice: z.array(z.string()),
   assets: AssetsSchema.default({ logos: [], photos: [], mascots: [], products: [], illustrations: [] }),
   examples: z.array(BrandExampleSchema),
+  /** Nur die auftragsabhängigen Teile aus dem Markenmodell. Alte Kits bleiben gültig. */
+  directionProfile: z.object({
+    worlds: z.array(ImageWorldSchema.omit({ origin: true })),
+    media: z.array(MediumSchema.omit({ origin: true })),
+    colors: z.array(ColorUseSchema.omit({ origin: true }).extend({ name: z.string(), confidence: z.string() })),
+  }).optional(),
   /** Grundvorlagen pro Format, die automatisch in die Art Direction gehen. */
   templates: z.array(BrandTemplateSchema).default([]),
   /** Bildsprache in zwei, drei Sätzen: Technik, Licht, Formen, was nie vorkommt. */

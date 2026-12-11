@@ -36,6 +36,16 @@ function slug(s: string, taken: Set<string>): string {
   return k;
 }
 
+export function directionProfile(e: BrandEssence, keys?: Map<string, string>): BrandKit["directionProfile"] {
+  return {
+    worlds: e.imageWorlds,
+    media: e.media,
+    colors: e.color.uses.map(u => ({
+      ...u, color: keys?.get(u.color) ?? u.color, name: e.fixed.colors.find(c => c.id === u.color)?.name ?? u.color, confidence: u.origin.confidence,
+    })),
+  };
+}
+
 export function essenceToKit(e: BrandEssence, id: string): BrandKit {
   const taken = new Set<string>();
   const key = new Map<string, string>();
@@ -48,7 +58,8 @@ export function essenceToKit(e: BrandEssence, id: string): BrandKit {
   }
   const pairings = new Map<string, string[]>();
   for (const p of e.color.pairings) {
-    if (p.weight === "never" || p.weight === "rarely") continue;
+    // Selten bleibt möglich. Ein ausdrücklich ausgeschlossenes Paar hat Vorrang.
+    if (e.color.pairings.some(other => other.background === p.background && other.foreground === p.foreground && other.weight === "never")) continue;
     const bg = key.get(p.background), fg = key.get(p.foreground);
     if (!bg || !fg) continue;
     pairings.set(bg, [...(pairings.get(bg) ?? []), fg]);
@@ -82,7 +93,9 @@ export function essenceToKit(e: BrandEssence, id: string): BrandKit {
       products: [],
       illustrations: [],
     },
-    examples: [],
+    examples: e.exemplars.filter(x => x.origin.method === "confirmed" && x.focus?.length).map(({ id, title, medium, src, why, focus, scope }) =>
+      ({ id, title, format: medium, src, why, focus, scope })),
+    directionProfile: directionProfile(e, key),
     templates: [],
     imageStyle: top ? `${top.look}${top.never.length ? ` Nie: ${top.never.slice(0, 3).join(", ")}.` : ""}` : "",
     skills: ["poster-a4", "story-9x16"],
@@ -94,31 +107,29 @@ export function essenceToKit(e: BrandEssence, id: string): BrandKit {
 
 /**
  * Kurzer Markentext für die Art Direction. Gewichte als Wörter (immer … nie), keine Regel-Listen.
- * Höchstens etwa 15 Zeilen, damit die Kreativität des Bildmodells nicht erstickt.
+ * Medien und Farbrollen kommen auftragsabhängig hinzu.
  */
 export function essenceBrief(e: BrandEssence, x: { display: { family: string; substitute: boolean }; head: string; colorKey: Map<string, string> }): string {
   const w = (v: Weight) => WEIGHT_LABEL[v];
   const name = (id: string) => e.fixed.colors.find((c) => c.id === id)?.name ?? id;
   const lines: string[] = [];
   if (e.stance) lines.push(`Haltung: ${e.stance.statement}`);
-  const pr = byWeight(e.principles).slice(0, 4);
-  if (pr.length) lines.push(`Prinzipien: ${pr.map((p) => `${p.name} (${w(p.weight)}: ${p.visibleAs[0]})`).join("; ")}`);
-  const uses = e.color.uses.map((u) => {
-    const main = byWeight(u.uses)[0];
-    return `${name(u.color)} ${e.fixed.colors.find((c) => c.id === u.color)?.hex ?? ""} ${w(main.weight)} als ${main.as}${u.context ? ` (gilt: ${u.context})` : ""}`;
-  });
-  if (uses.length) lines.push(`Farben mit Gewicht: ${uses.slice(0, 8).join("; ")}`);
-  const never = e.color.pairings.filter((p) => p.weight === "never").slice(0, 3).map((p) => `${name(p.foreground)} auf ${name(p.background)}`);
-  if (never.length) lines.push(`Nie zusammen: ${never.join("; ")}`);
+  if (e.stance?.meaning) lines.push(e.stance.meaning);
+  const pr = byWeight(e.principles);
+  if (pr.length) lines.push(`Prinzipien: ${pr.map((p) => `${p.name} (${w(p.weight)}: ${p.visibleAs.join(", ")} · ${p.why})`).join("; ")}`);
+  // Rollen und Bildwelt werden bei der Auswahl pro Auftrag ergänzt.
+  lines.push("Farben nach Funktion einsetzen. Der Anteil beschreibt die Fläche, nicht die Bedeutung.");
+  const pairs = e.color.pairings.filter(p => p.weight === "never" || (p.weight === "rarely" &&
+    !e.color.pairings.some(q => q.background === p.background && q.foreground === p.foreground && q.weight === "never")));
+  if (pairs.length) lines.push("Farbpaare: " + pairs.map(p =>
+    `${name(p.foreground)} auf ${name(p.background)} ${w(p.weight)}${p.why ? " (" + p.why + ")" : ""}`).join(", "));
   const t = e.title;
   const treat = (Object.entries(t.treatment) as [string, Weight][]).filter(([, v]) => v === "always" || v === "mostly").map(([k]) => ({ pure: "pur", onSurface: "auf Fläche", decoration: "verziert", shadow: "mit Schatten", outline: "mit Kontur", gradient: "mit Verlauf" })[k] ?? k);
   lines.push(
     `Titelbau: ${x.head} ${t.font.weight}${x.display.substitute ? ` (Langvas setzt ersatzweise ${x.display.family}, bis die Schriftdatei da ist)` : ""}, ${t.size}${treat.length ? `, ${treat.join(", ")}` : ""}, ${({ sentence: "Satzschreibung", upper: "Versalien", title: "Wortanfänge groß", mixed: "gemischt" } as const)[t.setting.case]}${t.accent.how ? `; Akzent ${w(t.accent.weight)}: ${t.accent.how}` : ""}`,
   );
-  const worlds = byWeight(e.imageWorlds).slice(0, 3);
-  if (worlds.length) lines.push(`Bildwelten: ${worlds.map((iw) => `${iw.name} (${w(iw.weight)}, für ${iw.when.slice(0, 2).join("/")}): ${iw.look}`).join(" | ")}`);
   const el = byWeight(e.elements).filter((k) => k.weight !== "never").slice(0, 3);
   if (el.length) lines.push(`Elemente: ${el.map((k) => `${k.name} (${w(k.weight)})`).join(", ")}`);
-  for (const n of e.notes.slice(-5)) lines.push(`Von der Marke erklärt: ${n.text}`);
+  for (const n of e.notes) lines.push(`Von der Marke erklärt: ${n.text}`);
   return lines.join("\n");
 }

@@ -1,3 +1,5 @@
+import { directionFor, withDirection, describeExample } from "@/design-system/direction";
+import type { ExampleView } from "./exemplars";
 import type { Browser } from "puppeteer-core";
 import { templatesFor } from "@/contract/brand-kit";
 import { cssPxPerUnit, type Design } from "@/contract/design";
@@ -106,7 +108,9 @@ export function deriveProbe(parent: Probe, format: Probe["format"]): Probe {
   p.art = parent.art;
   p.slots = parent.slots;
   p.base = buildDesign({ id: p.id, title: plan.title, kit, formats: [format], slots: p.slots, sources: slotSources(route), choices: { background: plan.background, visual: { kind: "shape" } } });
-  p.prompt = reformatPrompt({ art: parent.art, kit, route, format, slots: p.slots });
+  p.direction = directionFor(kit, format, [briefingInput(p.job), p.wish].join(" "));
+  const guidance = p.direction && [p.direction.style, ...p.direction.guidance, ...p.direction.exemplars.map(describeExample)].filter(Boolean);
+  p.prompt = reformatPrompt({ art: parent.art, kit, route, format, slots: p.slots, guidance });
   p.steps.brief = { status: "done", attempts: 0 };
   p.steps.art = { status: "done", attempts: 0 };
   p.log.push(`Abgeleitet aus ${parent.id}: ${format}`);
@@ -218,7 +222,7 @@ async function falSrc(ctx: ProbeContext, src: string): Promise<string> {
   return bytesToDataUrl(bytes, src.endsWith(".svg") ? "image/svg+xml" : src.endsWith(".jpg") ? "image/jpeg" : "image/png");
 }
 
-/** Alle Bilder, die die Art Direction sieht: erst die des Nutzers, dann die Vorlagen des Design Systems. */
+/** Nummerierte Bilder für das Bildmodell: erst die des Nutzers, dann die Vorlagen des Design Systems. */
 export function allRefs(p: Probe): RefImage[] {
   return [...(p.refs ?? []), ...(p.templates ?? [])];
 }
@@ -261,6 +265,20 @@ async function refOf(ctx: ProbeContext, f: FalImageFile): Promise<ImageRef> {
   return { src: f.url, ...size };
 }
 
+async function exampleViews(p: Probe, ctx: ProbeContext, size: number): Promise<ExampleView[]> {
+  return Promise.all((p.direction?.exemplars ?? []).map(async example => {
+    // Ausschließlich lokale, bestätigte Assets des Kits lesen. Bei fehlendem Bild bleibt das Warum.
+    if (!/^\/api\/assets\/[\w.-]+$/.test(example.src)) return { example };
+    try {
+      return { example, dataUrl: await toDataUrl(await bytesOf(ctx, example.src), size) };
+    } catch {
+      const note = "Vorbild nur als Beschreibung verfügbar: " + example.title;
+      if (!p.log.includes(note)) p.log.push(note);
+      return { example };
+    }
+  }));
+}
+
 const STEP: Record<ProbeStep, StepFn> = {
   async brief(p, ctx) {
     // Nur die Fakten (Datum, Ort, Frist, Kontakt) wörtlich lesen; Langvas prüft ihre Quelle nach
@@ -272,7 +290,9 @@ const STEP: Record<ProbeStep, StepFn> = {
   },
 
   async art(p, ctx) {
-    const kit = getBrandKit(p.kitId);
+    const baseKit = getBrandKit(p.kitId);
+    p.direction = directionFor(baseKit, p.format, [briefingInput(p.job!), p.wish].join(" "));
+    const kit = withDirection(baseKit, p.direction);
     const route = p.job!.steps.route.output as Route;
     const refs = allRefs(p);
     const templates = (p.templates ?? []).map((t) => t.template!).filter(Boolean);
@@ -282,7 +302,7 @@ const STEP: Record<ProbeStep, StepFn> = {
       const mp = mockPlan(briefingInput(p.job!), route, kit);
       p.art = { ...MOCK_ART, title: mp.title, direction: p.variant && p.variant.of > 1 ? `${MOCK_ART.direction} ${p.variant.index}` : MOCK_ART.direction, texts: mp.slots };
     } else {
-      p.art = await ctx.llm.json({ role: "planner", messages: artMessages(briefingInput(p.job!), route, kit, p.format, { wish: p.wish, refs: refUrls, variant: p.variant, templates }), schema: ArtSchema, schemaName: "art" });
+      p.art = await ctx.llm.json({ role: "planner", messages: artMessages(briefingInput(p.job!), route, kit, p.format, { wish: p.wish, refs: refUrls, variant: p.variant, templates, exemplars: await exampleViews(p, ctx, 768) }), schema: ArtSchema, schemaName: "art" });
     }
     // Die Art Direction ist auch der Plan: Texte, Titel und Begründung für Editor und Bericht
     const plan = planFromArt(p.art);
@@ -378,7 +398,7 @@ const STEP: Record<ProbeStep, StepFn> = {
    * (Der Schritt heißt aus Kompatibilität mit gespeicherten Läufen weiter „motif“.)
    */
   async motif(p, ctx) {
-    const kit = getBrandKit(p.kitId);
+    const kit = withDirection(getBrandKit(p.kitId), p.direction);
     let waiting = false;
     for (const id of ROUTES) {
       const r = p.routes[id];
@@ -436,7 +456,7 @@ const STEP: Record<ProbeStep, StepFn> = {
   },
 
   async compose(p, ctx) {
-    const kit = getBrandKit(p.kitId);
+    const kit = withDirection(getBrandKit(p.kitId), p.direction);
     const todo = ROUTES.filter((id) => { const r = p.routes[id]; return r.status !== "failed" && !r.design && !!r.plate && !!r.mapping && !!r.original; });
     // Eine Route pro Aufruf: jede misst mehrmals im Browser, zusammen könnte das Zeitlimit reißen
     for (const id of todo.slice(0, 1)) {
@@ -558,7 +578,7 @@ async function rankVariant(p: Probe, ctx: ProbeContext, preview: Buffer): Promis
   const route = p.job!.steps.route.output as Route;
   const facts = [route.facts.date, route.facts.place, route.facts.deadline && `Anmeldung bis ${route.facts.deadline}`, route.facts.contact].filter((x): x is string => !!x);
   const refs = await Promise.all((p.refs ?? []).slice(0, 2).map(async (r) => toDataUrl(await bytesOf(ctx, r.src), 512)));
-  const out = await ctx.llm.json({ role: "judge", messages: rankMessages({ preview: await toDataUrl(preview, 1024), briefing: briefingInput(p.job!), kit: getBrandKit(p.kitId), refs, facts }), schema: RankSchema, schemaName: "rank" });
+  const out = await ctx.llm.json({ role: "judge", messages: rankMessages({ preview: await toDataUrl(preview, 1024), briefing: briefingInput(p.job!), kit: withDirection(getBrandKit(p.kitId), p.direction), format: p.format, refs, facts, exemplars: await exampleViews(p, ctx, 512) }), schema: RankSchema, schemaName: "rank" });
   return scoreOf(out, MODELS.judge);
 }
 

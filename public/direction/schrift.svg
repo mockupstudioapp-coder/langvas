@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="460" viewBox="0 0 360 460" fill="#172221" font-family="Arial, sans-serif" font-weight="900">
+ <path fill="#fff8e2" d="M0 0h360v460H0z"/>
+ <text x="18" y="46" font-size="35" letter-spacing="-2">ECK.</text>
+ <text x="342" y="37" font-size="15" text-anchor="end">KIOSK AM ECK</text>
+ <path d="M18 60h324M18 413h324" stroke="#172221" stroke-width="3"/>
+ <path d="M8 312l334-27 6 95-334 19z" fill="#d9ff4f"/>
+ <g font-size="132" letter-spacing="-9" stroke="#172221" stroke-width="3">
+  <text x="11" y="181" textLength="322" lengthAdjust="spacingAndGlyphs">BIS</text>
+  <text x="11" y="283" textLength="322" lengthAdjust="spacingAndGlyphs">GLEI</text>
+  <text x="11" y="388" textLength="322" lengthAdjust="spacingAndGlyphs">CH!</text>
+ </g>
+ <text x="18" y="441" font-size="16">MO – SO</text><text x="342" y="441" text-anchor="end" font-size="16">07 – 24 UHR</text>
+</svg>

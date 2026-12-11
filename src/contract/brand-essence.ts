@@ -1,3 +1,4 @@
+import { aspectSchema } from "./exemplars";
 import { z } from "zod";
 
 /**
@@ -187,6 +188,8 @@ export const MediumSchema = z.object({
 
 /** Vorbild: ein echtes Stück, das der Nutzer als optimal markiert. */
 export const ExemplarSchema = z.object({
+  focus: z.array(aspectSchema).optional(),
+  scope: z.string().optional(),
   id: z.string(),
   title: z.string(),
   medium: z.string(),

@@ -1,5 +1,6 @@
 "use client";
 
+import { RunReferences } from "./References";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { WeightSchema, type Weight } from "@/contract/brand-essence";
@@ -24,6 +25,7 @@ export function SkillsRules({ id }: { id: string | null }) {
   const [run, setRun] = useState<DsRun | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [state, setState] = useState<State | null>(null);
+  const [pending, setPending] = useState(false);
   const [more, setMore] = useState(false);
   const [weightFor, setWeightFor] = useState<string | null>(null);
   const [saved, setSaved] = useState<"idle" | "saving" | "saved" | "failed">("idle");
@@ -147,7 +149,7 @@ export function SkillsRules({ id }: { id: string | null }) {
           {state && theme && (
             <>
               <h1 className={s.h1}>So arbeitet Open Canvas mit {name}</h1>
-              <p className={s.sub}>Alles ist vorausgewählt. Du kannst einfach weiter oder einzelne Karten anpassen.</p>
+              <p className={s.sub}>Skills und Regeln sind vorausgewählt. Du entscheidest, welche Bilder als Vorbilder gelten.</p>
 
               <div className={s.section}>Skills · welcher Inhalt in welchem Format entsteht</div>
               <div className={s.skills}>
@@ -167,6 +169,8 @@ export function SkillsRules({ id }: { id: string | null }) {
                   </div>
                 ))}
               </div>
+
+              {run && <RunReferences run={run} onPending={setPending} />}
 
               <div className={s.sectionRow}>
                 <div className={s.section} style={{ margin: 0 }}>
@@ -207,9 +211,9 @@ export function SkillsRules({ id }: { id: string | null }) {
                   <Link href={backHref} className={s.btn}>
                     Zurück
                   </Link>
-                  <Link href={`/design-system/probefahrt?id=${id}`} className={s.btnPrimary}>
+                  {pending ? <button className={s.btn} disabled>Bitte Vorbilder speichern</button> : <Link href={`/design-system/probefahrt?id=${id}`} className={s.btnPrimary}>
                     Weiter zur Probefahrt
-                  </Link>
+                  </Link>}
                 </div>
               </div>
             </>

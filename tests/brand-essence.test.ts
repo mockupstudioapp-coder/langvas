@@ -1,3 +1,4 @@
+import { essenceToKit } from "@/design-system/extract/to-kit";
 import { describe, expect, it } from "vitest";
 import { BrandEssenceSchema, checkEssence, essenceFacts, essenceSlice } from "@/contract/brand-essence";
 
@@ -51,6 +52,18 @@ describe("Marken-Modell", () => {
     const e = BrandEssenceSchema.parse(sample);
     expect(checkEssence(e)).toEqual([]);
     expect(essenceFacts(e).length).toBeGreaterThan(8);
+  });
+
+  it("erhält seltene Kombinationen und lässt ein ausdrückliches Nie vorgehen", () => {
+    const e = BrandEssenceSchema.parse(sample);
+    const pair = e.color.pairings[0];
+    e.color.pairings.push({ ...pair, weight: "rarely" }, { ...pair, weight: "rarely", foreground: "schwarz" });
+    const kit = essenceToKit(e, "ds-kiosk");
+    expect(kit.pairings).toEqual([{ background: "kioskgelb", foreground: ["schwarz"] }]);
+    expect(kit.essence).toContain("Schwarz auf Kioskgelb selten");
+    expect(kit.essence).toContain("Weiß auf Kioskgelb nie");
+    expect(kit.essence).not.toContain("Weiß auf Kioskgelb selten");
+    expect(kit.essence).toContain(sample.principles[0].why);
   });
 
   it("lehnt ein Prinzip ohne sichtbare Entscheidung ab", () => {

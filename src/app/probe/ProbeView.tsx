@@ -1,5 +1,6 @@
 "use client";
 
+import { describeExample } from "@/design-system/direction";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/design-space/editor/icons";
@@ -239,6 +240,7 @@ export function ProbeView({ kits }: { kits: KitItem[] }) {
           </p>
         </div>
         <div className="lv-abn-status">
+          <Link href="/probe/direction">Vorbilder testen →</Link>
           <span className={`lv-abn-badge ${live ? "is-live" : ""}`}>{status ? (live ? "Echte Modelle (FAL)" : "Testbetrieb, ohne FAL-Schlüssel") : "Prüft …"}</span>
           <span className="lv-abn-badge">{status ? (status.storage === "neon" ? "Speichert in Neon" : status.storage === "memory" ? "Speichert im Server-Speicher" : "Speichert nur im Browser") : "…"}</span>
         </div>
@@ -440,6 +442,12 @@ function ProbeDetail({ probe, busy }: { probe: Probe; busy: boolean }) {
             )}
           </>
         )}
+        {probe.direction && <>
+          <h2 className="lv-probe-h2">Marke für diesen Auftrag</h2>
+          <p className="lv-probe-text">{[probe.direction.style, ...probe.direction.guidance].filter(Boolean).join(" • ")}</p>
+          {probe.direction.exemplars.map(e => <p className="lv-probe-text" key={e.id}><b>{e.title}</b> · {describeExample(e)}</p>)}
+          {!probe.direction.exemplars.length && <p>Kein passendes Vorbild.</p>}
+        </>}
         {probe.art && (
           <>
             <h2 className="lv-probe-h2">Art Direction</h2>
@@ -580,6 +588,7 @@ export function probeReport(p: Probe): string {
   if (p.variant && p.variant.of > 1) lines.push(`Variante ${p.variant.index} von ${p.variant.of}`, "");
   if (p.briefingId === FREE_BRIEFING) lines.push(`Text: ${p.briefing}`, "");
   if (p.wish) lines.push(`Wunsch: ${p.wish}`, "");
+  if (p.direction) lines.push("Marke für diesen Auftrag", p.direction.style, ...p.direction.guidance, ...p.direction.exemplars.map(e => e.title + " · " + describeExample(e)), "");
   if (p.kitId) lines.push(`Design System: ${p.kitId}${p.templates?.length ? `, ${p.templates.length} Grundvorlage${p.templates.length > 1 ? "n" : ""}` : ""}${p.art?.typeface ? `, freie Headline-Schrift ${p.art.typeface}` : ""}`, "");
   if (p.refs?.length) lines.push(`Referenzen: ${p.refs.length}${p.art?.references?.length ? ` (${p.art.references.map((u) => `Bild ${u.image} ${REF_ROLE[u.role]}`).join(", ")})` : ""}`, "");
   if (p.art) lines.push(`Art Direction: ${p.art.concept}`, "");

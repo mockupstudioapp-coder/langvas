@@ -125,7 +125,7 @@ export async function runStep(run: DsRun, step: DsStep, store: Store, deps: { ll
 
 export function rebuild(r: DsRun) {
   if (!r.measure || !r.brand) return;
-  const out = buildEssence({ id: r.id, measure: r.measure, brand: r.brand, uploads: r.input.uploads, look: r.look, texts: r.texts, checks: r.checks, questions: r.questions, corrections: r.corrections ?? [] });
+  const out = buildEssence({ id: r.id, exemplars: r.essence?.exemplars, measure: r.measure, brand: r.brand, uploads: r.input.uploads, look: r.look, texts: r.texts, checks: r.checks, questions: r.questions, corrections: r.corrections ?? [] });
   r.essence = out.essence;
   r.essenceErrors = out.errors;
 }

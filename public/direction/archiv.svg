@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="460" viewBox="0 0 360 460" fill="#172221" font-family="Georgia, serif">
+ <path fill="#ffb697" d="M0 0h360v460H0z"/>
+ <rect x="14" y="14" width="332" height="432" rx="164" fill="none" stroke="#172221" stroke-width="2"/>
+ <g text-anchor="middle" font-style="italic">
+  <text x="180" y="106" font-size="34">Kiosk am</text>
+  <text x="176" y="215" font-size="137" letter-spacing="-11">Eck</text>
+  <text x="180" y="377" font-size="23">Seit 1994</text>
+ </g>
+ <g fill="#cc3a24" stroke="#172221" stroke-width="3">
+  <circle cx="141" cy="301" r="30"/><circle cx="209" cy="312" r="30"/>
+  <path d="M141 299q31-23 51-74-2 53 17 85" fill="none" stroke-width="5"/>
+  <path d="M191 236q43-26 71 8-47 15-71-8Z" fill="#172221"/>
+ </g>
+</svg>

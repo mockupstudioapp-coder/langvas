@@ -39,7 +39,7 @@ export function kitSummary(kit: BrandKit): string {
     `Schriften: ${kit.fonts.display.family} (Headlines), ${kit.fonts.body.family} (Text)`,
     `Tonalität: ${kit.voice.join("; ")}`,
     kit.imageStyle && `Bildsprache: ${kit.imageStyle}`,
-    `Beispiele und warum sie typisch sind:\n${kit.examples.map((e) => `- ${e.title}: ${e.why}`).join("\n")}`,
+    `Beispiele und warum sie typisch sind:\n${kit.examples.filter(e => !e.focus?.length).map((e) => `- ${e.title}: ${e.why}`).join("\n")}`,
     `Regeln:\n${kit.rules.map((r) => `- [${r.severity}] ${r.description}`).join("\n")}`,
     mascots && `Maskottchen:\n${mascots}`,
     `Assets:\n${assets}`,
