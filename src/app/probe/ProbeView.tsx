@@ -232,10 +232,10 @@ export function ProbeView({ kits }: { kits: KitItem[] }) {
       <header className="lv-abn-head">
         <div>
           <div className="lv-abn-brand"><span className="lv-logo-dot" /> Open Canvas</div>
-          <h1>Probe: Plakat aus dem Bild nachbauen</h1>
+          <h1>Werkstatt: Bild-Pipeline im Detail</h1>
           <p className="lv-abn-sub">
-            Nano Banana 3 malt das Plakat mit Text, gern nach deinen Referenzen. Langvas misst, wo jeder Text steht, malt den Text weg und setzt echte, editierbare Texte in den
-            Schriften des Design Systems an dieselbe Stelle.
+            Dieselbe Pipeline wie unter <Link href="/new">Neues Design</Link>, hier mit allen Zwischenschritten, Masken, Kosten und Bericht zum Kopieren. Nano Banana 3 malt das
+            Plakat mit Text, Langvas misst, wo jeder Text steht, malt ihn weg und setzt echte, editierbare Texte an dieselbe Stelle.
           </p>
         </div>
         <div className="lv-abn-status">

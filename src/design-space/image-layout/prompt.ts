@@ -17,6 +17,7 @@ import type { Route } from "@/pipeline/types";
 
 export const ArtSchema = z.object({
   title: z.string().describe("Arbeitstitel, deutsch, z. B. 'Plakat Oster-Brunch'"),
+  direction: z.string().describe("Name dieser Richtung für die Variantenliste, deutsch, 1–3 Wörter, z. B. 'Blau & Lime', 'Hell', 'Nacht-Edition', 'Papierschnitt'"),
   texts: z.object({
     eyebrow: z.string().describe("Absender oder Einladungszeile, kurz, wird in Versalien gesetzt. Leer, wenn das Plakat ohne besser ist"),
     headline: z.string().describe("Die Headline, kurz und stark, Trennstellen langer Wörter mit | markieren"),

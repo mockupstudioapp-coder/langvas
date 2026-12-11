@@ -84,6 +84,7 @@ export function mockPoster(slots: Partial<Record<SlotId, string>>, kit: BrandKit
 
 export const MOCK_ART: ArtDirection = {
   title: "Testplakat",
+  direction: "Testrichtung",
   texts: { eyebrow: "Einladung", headline: "Test", program: null, ctaText: null },
   concept: "Testbild: Lichterkreis über dunkler Fläche",
   scene: "a big glowing circle and a star over a dark plane",

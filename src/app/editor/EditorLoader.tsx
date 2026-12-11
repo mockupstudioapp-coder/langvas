@@ -3,13 +3,18 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { Design } from "@/contract/design";
-import { Editor, type EditorContext } from "@/design-space/editor/Editor";
+import { Editor, type EditorContext, type VariantNav } from "@/design-space/editor/Editor";
+import { PROBE_STEPS, STEP_LABEL, type Probe } from "@/design-space/image-layout/probe-shared";
+import { getBrandKit } from "@/design-system/kits";
 import type { CheckResult, Job, Plan, RepairOutput, Route } from "@/pipeline/types";
 
 export function EditorLoader({ fallback }: { fallback: Design }) {
   const params = useSearchParams();
   const jobId = params.get("job");
-  const [state, setState] = useState<{ design: Design; context?: EditorContext; seedStamp?: number } | null>(jobId ? null : { design: fallback });
+  // Varianten desselben Auftrags (aus /new): ?v=probe1,probe2,…
+  const variantIds = (params.get("v") ?? "").split(",").filter((x) => /^[\w-]{1,80}$/.test(x)).slice(0, 8);
+  const vKey = variantIds.join(",");
+  const [state, setState] = useState<{ design: Design; context?: EditorContext; seedStamp?: number; variants?: VariantNav } | null>(jobId ? null : { design: fallback });
 
   useEffect(() => {
     if (!jobId) return;
@@ -27,16 +32,75 @@ export function EditorLoader({ fallback }: { fallback: Design }) {
         job = server;
         localStorage.setItem(`langvas:job:${jobId}`, JSON.stringify(job));
       }
+      const probes = vKey ? await loadProbes(vKey.split(",")) : [];
       if (cancelled) return;
-      setState(job?.result ? { design: job.result.design, context: contextFromJob(job), seedStamp: job.updatedAt ?? job.createdAt } : { design: fallback });
+      if (!job?.result) return setState({ design: fallback });
+      const context = contextFromJob(job);
+      const variants = probes.length ? variantNav(probes, job.id, vKey) : undefined;
+      if (variants) Object.assign(context, variantContext(probes, job.id));
+      setState({ design: job.result.design, context, seedStamp: job.updatedAt ?? job.createdAt, variants });
     })();
     return () => {
       cancelled = true;
     };
-  }, [jobId, fallback]);
+  }, [jobId, vKey, fallback]);
 
   if (!state) return null;
-  return <Editor key={`${state.design.id}:${state.seedStamp ?? 0}`} seed={state.design} context={state.context} seedStamp={state.seedStamp} />;
+  return <Editor key={`${state.design.id}:${state.seedStamp ?? 0}`} seed={state.design} context={state.context} seedStamp={state.seedStamp} variants={state.variants} />;
+}
+
+async function loadProbes(ids: string[]): Promise<Probe[]> {
+  const list = await Promise.all(
+    ids.map(async (id) => {
+      const res = await fetch(`/api/probe/${encodeURIComponent(id)}`, { cache: "no-store" }).catch(() => null);
+      const body = res?.ok ? ((await res.json().catch(() => null)) as { probe: Probe | null } | null) : null;
+      if (body?.probe) return body.probe;
+      try {
+        return JSON.parse(localStorage.getItem(`langvas:probe:${id}`) ?? "null") as Probe | null;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return list.filter((p): p is Probe => !!p);
+}
+
+/** Rechte Spalte „Varianten“ (Screen C): fertige öffnen sich im Editor, laufende in der Fortschrittsansicht. */
+function variantNav(probes: Probe[], jobId: string, ids: string): VariantNav {
+  return {
+    items: probes.map((p) => {
+      const r = p.routes.A;
+      const done = p.status === "done" && !!r.jobId;
+      const step = PROBE_STEPS.find((s) => (p.steps[s]?.status ?? "pending") !== "done");
+      return {
+        id: p.id,
+        label: `${p.variant?.index ?? 1} · ${p.art?.direction || p.title}`,
+        preview: r.preview ?? p.image?.src,
+        href: done ? `/editor?job=${encodeURIComponent(r.jobId!)}&v=${ids}` : `/new?batch=${ids}`,
+        active: r.jobId === jobId,
+        state: done ? "done" : p.status === "failed" ? "failed" : "running",
+        note: p.status === "running" && step ? STEP_LABEL[step] : undefined,
+      };
+    }),
+    moreHref: probes.length < 4 ? `/new?batch=${ids}&mehr` : undefined,
+  };
+}
+
+/** Erste Nachricht im Editor nach dem Generieren: was entschieden wurde, welche Variante im Canvas liegt. */
+function variantContext(probes: Probe[], jobId: string): Partial<EditorContext> {
+  const current = probes.find((p) => p.routes.A.jobId === jobId);
+  const kit = getBrandKit(probes[0].kitId);
+  const done = probes.filter((p) => p.status === "done").length;
+  const chips: EditorContext["chips"] = [{ icon: "layers", text: `Skill „Print“ gewählt · ${kit.isDesignSystem ? kit.name : "ohne Design System"}` }];
+  if (probes[0].document) chips.push({ icon: "file", text: `„${probes[0].document.name}“ gelesen` });
+  if (probes[0].refs?.length) chips.push({ icon: "image", text: probes.some((p) => p.art?.vibe) ? "Look der Referenz übernommen" : "Referenzen gelesen" });
+  chips.push({ icon: "check", text: `${probes.length} ${probes.length === 1 ? "Variante" : "Varianten"} · Design-System-Check ✓` });
+  const art = current?.art;
+  const intro = probes.length > 1 ? `Ich habe ${done} ${done === 1 ? "Richtung" : "Richtungen"} entworfen. Variante ${current?.variant?.index ?? 1}${art?.direction ? ` „${art.direction}“` : ""} liegt im Canvas` : "Der Entwurf liegt im Canvas";
+  return {
+    chips,
+    rationale: art ? `${intro}: ${art.concept} ${art.why}` : `${intro}.`,
+  };
 }
 
 function contextFromJob(job: Job): EditorContext {

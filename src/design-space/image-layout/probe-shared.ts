@@ -1,4 +1,5 @@
 import type { Design } from "@/contract/design";
+import type { BriefingDocument } from "@/design-space/briefing/sources";
 import type { SlotId } from "@/design-system/skills";
 import type { Job } from "@/pipeline/types";
 import type { FitResult } from "./compose";
@@ -47,6 +48,9 @@ export interface ImageRef {
  * abgelehnt, damit sie nicht mit alten Annahmen einen bezahlten Lauf startet.
  */
 export const PROBE_CLIENT = 3;
+
+/** Standard im normalen Ablauf (/new): drei Richtungen wie im Figma-Entwurf. */
+export const DEFAULT_VARIANTS = 3;
 
 /** briefingId für Läufe, deren Briefing der eigene Text des Nutzers ist. */
 export const FREE_BRIEFING = "frei";
@@ -128,6 +132,8 @@ export interface Probe {
   /** Freier Wunsch zum Look („wie Bild 1, nur in unserem Stil“). */
   wish?: string;
   refs?: RefImage[];
+  /** Angehängtes Briefing-Dokument (nur Text); Fakten daraus bekommen „Aus dem Dokument“ als Quelle. */
+  document?: BriefingDocument;
   /** Grundvorlagen aus dem Design System (Stand beim Start), hinter den Referenzen des Nutzers. */
   templates?: RefImage[];
   variant?: { index: number; of: number };

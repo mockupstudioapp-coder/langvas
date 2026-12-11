@@ -5,7 +5,7 @@ import { freeFont } from "@/contract/fonts";
 import { parseHex, luminance } from "@/design-system/lint/color";
 import { getBrandKit } from "@/design-system/kits";
 import { buildDesign, type SlotId } from "@/design-system/skills";
-import { briefingInput } from "@/design-space/briefing/sources";
+import { briefingInput, type BriefingDocument } from "@/design-space/briefing/sources";
 import { FalLlm, MODELS, type LlmProvider, type LlmUsage } from "@/pipeline/providers";
 import type { Renderer } from "@/pipeline/render";
 import { mockPlan } from "@/pipeline/mock";
@@ -50,6 +50,7 @@ export function createProbe(input: {
   kitId: string;
   wish?: string;
   refs?: RefImage[];
+  document?: BriefingDocument;
   variant?: { index: number; of: number };
   batchId?: string;
 }): Probe {
@@ -61,6 +62,7 @@ export function createProbe(input: {
   return {
     wish: input.wish?.trim() || undefined,
     refs: input.refs?.length ? input.refs.slice(0, MAX_REFS) : undefined,
+    document: input.document,
     templates: templates.length ? templates : undefined,
     variant: input.variant,
     batchId: input.batchId,
@@ -234,7 +236,7 @@ async function refOf(ctx: ProbeContext, f: FalImageFile): Promise<ImageRef> {
 const STEP: Record<ProbeStep, StepFn> = {
   async brief(p, ctx) {
     // Nur die Fakten (Datum, Ort, Frist, Kontakt) wörtlich lesen; Langvas prüft ihre Quelle nach
-    const job = await runJob(createJob({ id: `${p.id}-job`, briefing: p.briefing, kitId: p.kitId, formats: ["poster-a4"] }), ctx.llm.name === "mock" ? {} : { llm: ctx.llm }, { stopAfter: "route" });
+    const job = await runJob(createJob({ id: `${p.id}-job`, briefing: p.briefing, document: p.document, kitId: p.kitId, formats: ["poster-a4"] }), ctx.llm.name === "mock" ? {} : { llm: ctx.llm }, { stopAfter: "route" });
     const route = job.steps.route.output as Route | undefined;
     if (!route) throw new Error(job.steps.route.error ?? "Briefing nicht lesbar");
     p.job = job;
@@ -250,7 +252,7 @@ const STEP: Record<ProbeStep, StepFn> = {
     const refUrls = ctx.llm.name === "mock" ? [] : await Promise.all(refs.map(async (r) => toDataUrl(await bytesOf(ctx, r.src), 1024)));
     if (ctx.llm.name === "mock") {
       const mp = mockPlan(briefingInput(p.job!), route, kit);
-      p.art = { ...MOCK_ART, title: mp.title, texts: mp.slots };
+      p.art = { ...MOCK_ART, title: mp.title, direction: p.variant && p.variant.of > 1 ? `${MOCK_ART.direction} ${p.variant.index}` : MOCK_ART.direction, texts: mp.slots };
     } else {
       p.art = await ctx.llm.json({ role: "planner", messages: artMessages(briefingInput(p.job!), route, kit, p.format, { wish: p.wish, refs: refUrls, variant: p.variant, templates }), schema: ArtSchema, schemaName: "art" });
     }

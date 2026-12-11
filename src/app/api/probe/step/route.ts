@@ -1,6 +1,7 @@
 import type { Browser } from "puppeteer-core";
 import { z } from "zod";
 import { createProbe, FREE_BRIEFING, PROBE_CLIENT, MAX_REFS, MAX_VARIANTS, nextProbeStep, probeContext, recomposeProbe, REF_SRC_RE, runProbeStep, type Probe } from "@/design-space/image-layout/probe";
+import { MAX_DOC_CHARS } from "@/design-space/briefing/extract-config";
 import { listBrandKits } from "@/design-system/kits";
 import { browserRenderer, estimateRenderer, type Renderer } from "@/pipeline/render";
 import { ID_RE, serverStore } from "@/storage/store";
@@ -10,7 +11,10 @@ export const maxDuration = 300;
 
 const Ref = z.object({ src: z.string().regex(REF_SRC_RE), width: z.number().positive().max(10000), height: z.number().positive().max(10000), source: z.string().max(500).optional() });
 
+const Doc = z.object({ name: z.string().min(1).max(200), text: z.string().min(1).max(MAX_DOC_CHARS), truncated: z.boolean().optional() });
+
 const Start = {
+  document: Doc.optional(),
   wish: z.string().max(2000).optional(),
   refs: z.array(Ref).max(MAX_REFS).optional(),
   variant: z.object({ index: z.number().int().min(1).max(MAX_VARIANTS), of: z.number().int().min(1).max(MAX_VARIANTS) }).optional(),
@@ -18,8 +22,10 @@ const Start = {
 };
 
 const Body = z.union([
-  // Eigener Text des Nutzers ist das Briefing
-  z.object({ client: z.number().int().optional(), text: z.string().trim().min(8).max(4000), kitId: z.string().max(40), ...Start }),
+  // Eigener Text des Nutzers ist das Briefing (oder ein angehängtes Dokument)
+  z
+    .object({ client: z.number().int().optional(), text: z.string().trim().max(4000), kitId: z.string().max(40), ...Start })
+    .refine((b) => b.text.length >= 8 || !!b.document, "Schreib kurz, was entstehen soll, oder häng ein Dokument an"),
   // Start von einer alten Seite (mit festen Briefings): nur noch Hinweis zum Neuladen
   z.object({ briefingId: z.string().max(40) }),
   // Fertigen Lauf neu zusammensetzen, ohne neue Bilder zu bezahlen
@@ -43,7 +49,7 @@ export async function POST(req: Request) {
   if ("text" in body) {
     if (body.client !== PROBE_CLIENT) return Response.json({ error: STALE }, { status: 409 });
     if (!listBrandKits().some((k) => k.id === body.kitId)) return Response.json({ error: "Design System unbekannt" }, { status: 400 });
-    const probe = createProbe({ briefingId: FREE_BRIEFING, title: "Eigener Text", briefing: body.text, kitId: body.kitId, wish: body.wish, refs: body.refs, variant: body.variant, batchId: body.batchId });
+    const probe = createProbe({ briefingId: FREE_BRIEFING, title: "Eigener Text", briefing: body.text, document: body.document, kitId: body.kitId, wish: body.wish, refs: body.refs, variant: body.variant, batchId: body.batchId });
     await store?.putProbe(probe.id, probe.status, probe);
     return Response.json({ probe });
   }

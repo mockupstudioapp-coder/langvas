@@ -48,9 +48,18 @@ export interface EditorContext {
   documentName?: string;
   /** Zusammenfassung des Jobs für die erste Nachricht im Assistenten (E3). */
   job?: { rounds: number; fixes: number; score?: number; pass?: boolean };
+  /** Was beim Generieren passiert ist, als Chips im Assistenten (Screen C). */
+  chips?: { icon: string; text: string }[];
 }
 
-export function Editor({ seed, context, seedStamp }: { seed: Design; context?: EditorContext; seedStamp?: number }) {
+/** Varianten desselben Auftrags (Screen C): rechts zur Wahl, die aktive liegt im Canvas. */
+export interface VariantNav {
+  items: { id: string; label: string; preview?: string; href?: string; active: boolean; state: "running" | "done" | "failed"; note?: string }[];
+  /** Zur Generierungsansicht, um eine weitere Richtung zu erzeugen. */
+  moreHref?: string;
+}
+
+export function Editor({ seed, context, seedStamp, variants }: { seed: Design; context?: EditorContext; seedStamp?: number; variants?: VariantNav }) {
   const [state, dispatch] = useReducer(reducer, seed, (d) => initialState(d));
   const kit = useMemo(() => getBrandKit(state.design.brandKit), [state.design.brandKit]);
   const facts = useMemo(() => context?.facts ?? factsFromDesign(seed), [context?.facts, seed]);
@@ -535,6 +544,7 @@ export function Editor({ seed, context, seedStamp }: { seed: Design; context?: E
             />
           ) : (
           <RightPanel
+            variants={variants}
             design={state.design}
             page={state.design.pages.find((p) => p.id === state.activePageId)!}
             history={history}
@@ -705,6 +715,7 @@ function AssistantPanel({
           <div className="lv-bubble-user">{context?.briefing ?? "Erstelle eine Einladung zum Weihnachtsmarkt als A4-Poster und Story."}</div>
         ) : null}
         {context?.documentName && <div className="lv-bubble-doc"><Icon name="file" size={13} /> {context.documentName}</div>}
+        {context?.chips?.map((c) => <span key={c.text} className="lv-chip"><Icon name={c.icon} size={12} /> {c.text}</span>)}
         {missing.length > 0 && (
           <div className="lv-issue">
             <div className="lv-issue-title"><Icon name="alert" size={15} /> Bitte prüfen</div>
@@ -720,7 +731,7 @@ function AssistantPanel({
         {context?.declined && context.declined.length > 0 && (
           <div className="lv-issue"><div className="lv-issue-title"><Icon name="info" size={15} /> Nicht übernommen</div>{context.declined.map((d) => <div key={d} className="lv-issue-detail">{d}</div>)}</div>
         )}
-        <a className="lv-btn" href="/new" style={{ alignSelf: "flex-start" }}><Icon name="sparkle" size={14} /> Neues Briefing</a>
+        <a className="lv-btn" href="/new" style={{ alignSelf: "flex-start" }}><Icon name="compose" size={14} /> Neues Design</a>
         {extra}
         {protectedFields.length > 0 && (
           <div className="lv-chip-row">
@@ -842,14 +853,43 @@ function ToolRail({ onAddText, onBrand, brandActive, onImages, imagesActive }: {
 }
 
 function RightPanel({
-  design, page, history, selection, onSelect, onCommit, onUndoEntry,
+  variants, design, page, history, selection, onSelect, onCommit, onUndoEntry,
 }: {
-  design: Design; page: Page; history: HistoryEntry[]; selection: Selection | null;
+  variants?: VariantNav; design: Design; page: Page; history: HistoryEntry[]; selection: Selection | null;
   onSelect: (s: Selection) => void; onCommit: (label: string, changes: Change[]) => void; onUndoEntry: (id: string) => void;
 }) {
   const layers = [...page.layers].reverse();
+  const [tab, setTab] = useState<"variants" | "layers">(variants && variants.items.length > 1 ? "variants" : "layers");
+  const seg = variants && variants.items.length > 0 && (
+    <div className="lv-right-seg">
+      <div className="lv-seg" role="tablist">
+        <button role="tab" aria-selected={tab === "variants"} className={tab === "variants" ? "is-active" : ""} onClick={() => setTab("variants")}>Varianten</button>
+        <button role="tab" aria-selected={tab === "layers"} className={tab === "layers" ? "is-active" : ""} onClick={() => setTab("layers")}>Ebenen</button>
+      </div>
+    </div>
+  );
+  if (variants && tab === "variants") {
+    return (
+      <aside className="lv-right lv-variants">
+        {seg}
+        {variants.items.map((v) => (
+          <div key={v.id} className={`lv-var ${v.active ? "is-active" : ""}`}>
+            <a className="lv-var-thumb" href={v.active ? undefined : v.href} aria-label={v.label} aria-current={v.active ? "true" : undefined}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {v.preview ? <img src={v.preview} alt="" /> : <span className="lv-var-ph" />}
+              {v.state !== "done" && <span className={`lv-var-state ${v.state === "failed" ? "is-failed" : ""}`}><Icon name={v.state === "failed" ? "alert" : "loader"} size={11} className={v.state === "running" ? "lv-spin" : undefined} /> {v.note ?? (v.state === "failed" ? "fehlgeschlagen" : "läuft")}</span>}
+            </a>
+            <div className="lv-var-caption"><span>{v.label}</span>{v.active && <Icon name="check" size={12} />}</div>
+          </div>
+        ))}
+        {variants.moreHref && <a className="lv-btn lv-var-more" href={variants.moreHref}><Icon name="sparkle" size={13} /> Mehr Varianten</a>}
+        <p className="lv-legend">Jede Variante behält ihre eigenen Änderungen. Klick öffnet sie im Canvas.</p>
+      </aside>
+    );
+  }
   return (
     <aside className="lv-right">
+      {seg}
       <div className="lv-panel-title">Ebenen</div>
       <div className="lv-panel-sub">{page.name}</div>
       <div className="lv-layers">
