@@ -10,11 +10,11 @@ export type DsIndexEntry = { id: string; name: string; colors: string[]; at: str
 
 export const isDsKitId = (id: string | null | undefined): id is string => !!id && /^ds-[\w-]{4,40}$/.test(id) && id !== DS_INDEX_ID;
 
-export async function loadDsKit(id: string, store: Store | null): Promise<BrandKit | null> {
+export async function loadDsKit(id: string, store: Store | null, fonts: "canvas" | "brand" = "canvas"): Promise<BrandKit | null> {
   if (!isDsKitId(id) || !store) return null;
   const run = await store.getProbe<DsRun>(id);
   if (!run || run.kind !== "ds-run" || !run.essence) return null;
-  return essenceToKit(run.essence, id);
+  return essenceToKit(run.essence, id, fonts);
 }
 
 /** Server: vor jedem Schritt frisch laden, damit Korrekturen sofort gelten. */

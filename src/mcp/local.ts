@@ -1,0 +1,42 @@
+import { readFile, readdir } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { BrandEssenceSchema, checkEssence } from "@/contract/brand-essence";
+import { essenceToKit } from "@/design-system/extract/to-kit";
+import { BrandKitSchema } from "@/contract/brand-kit";
+import nordlicht from "@/design-system/kits/nordlicht.json";
+import kiosk from "../../examples/kiosk.json";
+import { fixedCatalog } from "@/headless/brands";
+import { CreativeDirection } from "@/headless/creative";
+import { localJournal } from "@/headless/local-journal";
+import { BrandMemory } from "@/headless/memory";
+
+export async function localCore(home = process.env.LANGVAS_HOME || join(homedir(), ".langvas")) {
+  const root = resolve(home);
+  const files = await readdir(join(root, "kits"), { withFileTypes: true }).catch(e => {
+    if (e.code === "ENOENT") return [];
+    throw e;
+  });
+  const kits = [BrandKitSchema.parse(kiosk), BrandKitSchema.parse(nordlicht)];
+  for (const file of files) {
+    if (!file.isFile() || !file.name.endsWith(".json")) continue;
+    const value = JSON.parse(await readFile(join(root, "kits", file.name), "utf8"));
+    if (value.fixed) {
+      const essence = BrandEssenceSchema.parse(value);
+      if (checkEssence(essence).length) throw Error("Ungültige Verweise im Markenmodell");
+      kits.push(essenceToKit(essence, essence.id, "brand"));
+    } else kits.push(BrandKitSchema.parse(value));
+  }
+  const catalog = fixedCatalog(kits);
+  catalog.reference = async (id, src) => {
+    const kit = await catalog.get(id);
+    if (!kit?.examples.some(e => e.src === src && e.focus?.length)) return null;
+    // Only the three bundled illustrations can be SVG. User references are local rasters.
+    if (id === kiosk.id && kiosk.examples.some(e => e.src === src)) {
+      return readFile(join(import.meta.dirname, "../../public/direction", src));
+    }
+    if (!/^[\w-]+\.(jpg|jpeg|png|webp)$/i.test(src)) return null;
+    return readFile(join(root, "references", id, src));
+  };
+  return new CreativeDirection(catalog, new BrandMemory(localJournal(root)));
+}

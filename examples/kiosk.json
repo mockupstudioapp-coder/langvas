@@ -1,0 +1,26 @@
+{
+  "id": "kiosk",
+  "name": "Kiosk am Eck",
+  "essence": "Die Produkte kommen aus dem Alltag im Kiez. Die Gestaltung ist direkt genug, dass man sie im Vorbeigehen versteht.",
+  "colors": { "ink": "#172221", "paper": "#FFF8E2", "lime": "#D9FF4F", "blue": "#203CEB" },
+  "fonts": { "display": { "family": "Archivo Black", "weights": [400] }, "body": { "family": "Inter", "weights": [400, 600] } },
+  "logo": { "wordmark": "ECK." },
+  "voice": ["Du", "kurz", "wie am Tresen"],
+  "assets": {},
+  "examples": [
+    { "id": "limonade", "title": "Limette", "src": "limonade.svg", "format": "print", "scope": "Retail", "focus": ["product"], "why": "Die schräge Dose ist von weitem als Silhouette erkennbar. Ein harter Schatten gibt ihr Halt." },
+    { "id": "abend", "title": "Späti Disco", "src": "abend.svg", "format": "print", "scope": "Event", "focus": ["mood", "imagery"], "why": "Eine einzige große Form und schräge Zeilen bringen Bewegung in den Abend." },
+    { "id": "schrift", "title": "Bis gleich", "src": "schrift.svg", "format": "any", "focus": ["typography"], "why": "Die fetten Buchstaben stehen so dicht, dass die Wörter eigene Formen bilden." }
+  ],
+  "directionProfile": {
+    "worlds": [
+      { "id": "object", "name": "Ein Objekt im Fokus", "kind": "product", "weight": "sometimes", "when": ["Retail"], "look": "Klare Silhouette und harter Schatten" },
+      { "id": "night", "name": "Nacht im Kiez", "kind": "illustration", "weight": "sometimes", "when": ["Event"], "look": "Leuchtende Flächen auf dunklem Grund" },
+      { "id": "type", "name": "Schrift als Motiv", "kind": "type", "weight": "mostly", "when": ["Immer"], "look": "Kompakte, schwere Lettern" }
+    ],
+    "media": [{ "id": "print", "status": "source", "differences": ["Aus ein paar Metern muss das Motiv erkennbar bleiben."] }],
+    "colors": [{ "name": "Limette", "color": "lime", "share": "rare", "role": "Signal", "confidence": "high", "uses": [{ "as": "Blickfang", "weight": "mostly" }] }]
+  },
+  "skills": ["poster-a4"],
+  "rules": []
+}

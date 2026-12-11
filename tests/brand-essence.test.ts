@@ -1,4 +1,7 @@
 import { essenceToKit } from "@/design-system/extract/to-kit";
+import { DS_INDEX_ID } from "@/design-system/extract/kit-store";
+import { publishedCatalog } from "@/headless/brands";
+import { createMemoryStore } from "@/storage/store";
 import { describe, expect, it } from "vitest";
 import { BrandEssenceSchema, checkEssence, essenceFacts, essenceSlice } from "@/contract/brand-essence";
 
@@ -48,6 +51,30 @@ const sample = {
 };
 
 describe("Marken-Modell", () => {
+  it("übergibt im MCP die Originalschrift und nur bestätigte Vorbilder einer veröffentlichten Marke", async () => {
+    const ref = { id: "sorte", title: "Limo", medium: "print", src: "/api/assets/limo.jpg",
+      why: "Markante Form", focus: ["product"], origin: { ...origin, method: "confirmed" } };
+    const e = BrandEssenceSchema.parse({ ...sample, exemplars: [ref, { ...ref, id: "entwurf", src: "/api/assets/test.jpg", origin }] });
+    e.fixed.fonts[0].family = e.title.font.family = "Kiosk Original";
+    e.fixed.fonts[0].weights = [500];
+    e.title.font.weight = 500;
+    const store = createMemoryStore();
+    await store.putProbe(DS_INDEX_ID, "index", { entries: [{ id: "ds-kiosk", name: e.name }] });
+    await store.putProbe("ds-kiosk", "done", { kind: "ds-run", essence: e });
+    const bytes = Buffer.from("test");
+    await store.putAsset("limo.jpg", "image/jpeg", bytes);
+    await store.putAsset("test.jpg", "image/jpeg", bytes);
+    const catalog = publishedCatalog(store, new Map([["laden", "ds-kiosk"]]));
+    const kit = await catalog.get("laden");
+    expect(kit?.id).toBe("laden");
+    expect(kit?.fonts.display).toEqual({ family: "Kiosk Original", weights: [500] });
+    expect(kit?.essence).not.toContain("ersatzweise");
+    expect(essenceToKit(e, "ds-kiosk").fonts.display.family).toBe("Inter Display");
+    expect(kit?.examples.map(x => x.id)).toEqual(["sorte"]);
+    expect(await catalog.reference!("laden", ref.src)).toEqual(bytes);
+    expect(await catalog.reference!("laden", "/api/assets/test.jpg")).toBeNull();
+  });
+
   it("liest eine gültige Marke und findet keine Querfehler", () => {
     const e = BrandEssenceSchema.parse(sample);
     expect(checkEssence(e)).toEqual([]);

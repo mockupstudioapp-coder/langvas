@@ -1,5 +1,7 @@
 # Langvas · Open Canvas (MVP)
 
+**[Headless Creative Direction über MCP](docs/headless.md)** läuft ohne Canvas und ohne fal. Nach `npm ci` zeigt `npm run mcp:demo` die Auswahl der Vorbilder, den Vergleich zweier Entwürfe und die Übernahme einer bestätigten Entscheidung.
+
 Prompt-first Design-Editor. v1-Schnitt: ein Sommerfest-Briefing → A4-Poster (Druck-PDF mit 3 mm Beschnitt) + Instagram Story, Brand Kit „Nordlicht“.
 
 **Stand:** Editor + Druck-Export, Design System „Nordlicht“ mit Assets und Skills, Generierungs-Pipeline als fortsetzbarer Job (läuft ohne FAL-Key mit Test-Provider), Testset mit 10 Weihnachtsmarkt-Briefings.
@@ -12,7 +14,7 @@ Open Canvas besteht aus zwei getrennt verkaufbaren Komponenten, die über einen 
 | --- | --- | --- |
 | Was | Einfacher Gestaltungsraum: Editor, Render-Engine, Druck-Export | Marke als Maschine: Tokens, Assets mit Freigabe, Regeln, Skills, Judge-Rubrik |
 | Für wen | Alle ohne Design-Erfahrung | Marketing/Brand-Team, das die Marke pflegt |
-| Ohne die andere | Läuft mit neutralem Kit („Ohne Design System“) | Prüft Designs aus jeder Quelle (Linter, Fakten-Check, Freigaben), später per MCP |
+| Ohne die andere | Läuft mit neutralem Kit („Ohne Design System“) | Liefert über MCP die Art Direction und prüft übermittelte A4-Ebenen |
 
 `src/contract` ist der gemeinsame Vertrag, `src/pipeline` verbindet beide: Briefing → Router → Planner (liest das Design System) → Skills setzen das Layout → Prüfung mit Auto-Fix → Judge → Editor.
 
@@ -62,7 +64,7 @@ Testset: `src/data/testset/weihnachtsmarkt.json`, Rubrik: `src/design-system/jud
 1. FAL-Key eintragen und das Testset mit echten Modellen laufen lassen (Judge vs. Jonny vergleichen)
 2. KI-Edits pro Ebene (diff-basiert, einzeln rückgängig)
 3. Produktbilder (Thermobecher) erzeugen und freigeben
-4. Design System als MCP-Server (get_tokens, get_assets, check_design, get_skill)
+4. Art Direction im Blindvergleich mit zwei Marken und je zehn A4-Briefings prüfen
 5. Persistenz (DB) statt localStorage
 
 Schriften: Inter / Inter Display v4 (SIL OFL, `public/fonts/Inter-LICENSE.txt`).

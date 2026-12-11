@@ -7,12 +7,16 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "mcp": "node --import tsx src/mcp/stdio.ts",
+    "mcp:review": "node --import tsx src/mcp/stdio.ts --review",
+    "mcp:demo": "node --import tsx scripts/mcp-demo.ts"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@neondatabase/serverless": "^1.2.2",
     "@sparticuz/chromium": "^158.0.1",
     "mammoth": "^1.13.1",
@@ -21,6 +25,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sharp": "^0.35.6",
+    "tsx": "^4.23.15",
     "unpdf": "^3.0.0",
     "zod": "^4.6.7"
   },

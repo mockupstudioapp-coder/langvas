@@ -48,22 +48,24 @@ function colorHint(c: Profile["colors"][number]) {
 }
 
 /** Deterministische Auswahl. Das Zielformat steht fest, der Freitext ergänzt den Einsatzort. */
-export function selectDirection(profile: Profile | undefined, examples: Exemplar[], medium: Medium, brief: string): Direction {
-  const text = normalize(brief);
+export function selectDirection(profile: Profile | undefined, examples: Exemplar[], medium: Medium, brief: string, application?: string): Direction {
+  const preferred = normalize(application ?? "");
+  const text = normalize([application, brief].join(" "));
   // Ein im Text erwähntes anderes Medium soll das gewählte Zielformat nicht überschreiben.
   const relevant = (k: string) => {
     const key = normalize(k);
     const target = formatNames.get(key);
     return target ? target === medium : matches(key, text);
   };
-  const score = (e: Exemplar) => (e.scope ? 2 : 0) + Number(e.medium === medium);
+  const score = (e: Exemplar) => (e.scope && matches(e.scope, preferred) ? 4 : e.scope ? 2 : 0) + Number(e.medium === medium);
   const exemplars = examples.filter(e => (e.medium === "any" || e.medium === medium) && (!e.scope || matches(e.scope, text)))
     .sort((a,b) => score(b) - score(a)).slice(0, 3);
 
   const relevance = (w: Profile["worlds"][number]) => {
+    const direct = preferred && w.when.some(k => matches(k, preferred));
     const hit = w.when.some(relevant);
     const broad = w.when.some(k => /^(immer|alle|allgemein|uberall|always|standard)$/.test(normalize(k)));
-    return (hit ? 10 : broad ? 5 : 0) - WeightSchema.options.indexOf(w.weight);
+    return (direct ? 15 : hit ? 10 : broad ? 5 : 0) - WeightSchema.options.indexOf(w.weight);
   };
   const world = profile?.worlds.filter(w => w.weight !== "never" && relevance(w) > 0).sort((a,b) => relevance(b)-relevance(a))[0];
   const mediumInfo = profile?.media.find(m => m.id === medium);

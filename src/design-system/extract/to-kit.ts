@@ -46,7 +46,7 @@ export function directionProfile(e: BrandEssence, keys?: Map<string, string>): B
   };
 }
 
-export function essenceToKit(e: BrandEssence, id: string): BrandKit {
+export function essenceToKit(e: BrandEssence, id: string, fonts: "canvas" | "brand" = "canvas"): BrandKit {
   const taken = new Set<string>();
   const key = new Map<string, string>();
   const colors: Record<string, string> = {};
@@ -66,8 +66,13 @@ export function essenceToKit(e: BrandEssence, id: string): BrandKit {
   }
   const head = e.fixed.fonts.find((f) => /überschrift|headline|titel|display/i.test(f.role)) ?? e.fixed.fonts[0];
   const body = e.fixed.fonts.find((f) => /fließtext|body|text|lesen/i.test(f.role) && f !== head) ?? e.fixed.fonts.find((f) => f !== head) ?? head;
-  const display = substituteFont(e.title.font.family || head.family, "display");
-  const bodyFont = substituteFont(body.family, "body");
+  // An external editor may have the original fonts even when Canvas does not.
+  const family = e.title.font.family || head.family;
+  const titleWeights = e.fixed.fonts.find(f => f.family === family)?.weights;
+  const display = fonts === "brand"
+    ? { family, weights: titleWeights?.length ? titleWeights : [e.title.font.weight], substitute: false }
+    : substituteFont(family, "display");
+  const bodyFont = fonts === "brand" ? body : substituteFont(body.family, "body");
   const logo = e.fixed.logos.find((l) => l.src) ?? null;
   const worlds = byWeight(e.imageWorlds).filter((w) => w.weight !== "never");
   const top = worlds[0];
@@ -100,7 +105,7 @@ export function essenceToKit(e: BrandEssence, id: string): BrandKit {
     imageStyle: top ? `${top.look}${top.never.length ? ` Nie: ${top.never.slice(0, 3).join(", ")}.` : ""}` : "",
     skills: ["poster-a4", "story-9x16"],
     rules: neutral.rules,
-    essence: essenceBrief(e, { display, head: head.family, colorKey: key }),
+    essence: essenceBrief(e, { display, head: fonts === "brand" ? family : head.family, colorKey: key }),
   };
   return BrandKitSchema.parse(kit);
 }

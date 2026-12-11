@@ -1,0 +1,130 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { aspectSchema } from "@/contract/exemplars";
+
+export const brandId = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/);
+const label = z.string().trim().min(1).max(100);
+const context = {
+  application: label.describe("Einsatzort, z. B. Retail, Event oder Recruiting. In Folgeaufträgen denselben Begriff verwenden."),
+  campaign: label.optional().describe("Stabile Kampagnenkennung, falls bekannt."),
+};
+export const assignment = z.strictObject({
+  brandId, ...context, brief: z.string().trim().min(3).max(4000),
+  format: z.literal("poster-a4").default("poster-a4"),
+});
+export type Assignment = z.infer<typeof assignment>;
+
+const scope = z.discriminatedUnion("level", [
+  z.strictObject({ level: z.literal("brand") }),
+  z.strictObject({ level: z.literal("application"), application: label }),
+  z.strictObject({ level: z.literal("campaign"), campaign: label, application: label.optional() }),
+]);
+const preference = z.enum(["draft", "final", "both", "neither", "unknown"]);
+export const feedback = z.strictObject({
+  brandId,
+  designId: label.describe("Stabile Kennung des Entwurfs, z. B. Figma-Datei und Frame-ID."),
+  version: label.describe("Version des beurteilten Entwurfs."),
+  aspect: aspectSchema,
+  observation: z.string().trim().min(1).max(500).describe("Konkretes menschliches Feedback oder bestätigte Änderung."),
+  proposal: z.string().trim().min(1).max(320).describe("Eine übertragbare gestalterische Tendenz als Vorschlag."),
+  why: z.string().trim().min(1).max(400),
+  scope,
+  brandFit: preference.default("unknown").describe("Welche Version passt zur Marke?"),
+  designQuality: preference.default("unknown").describe("Welche Version ist gestalterisch besser?"),
+});
+export const decision = z.strictObject({
+  brandId, id: z.string().regex(/^[a-f0-9]{24}$/), action: z.enum(["approve", "reject", "revoke"]),
+  reason: z.string().trim().min(1).max(320),
+});
+export const query = z.strictObject({
+  brandId, status: z.enum(["all", "pending", "approved", "rejected", "revoked"]).default("all"),
+  offset: z.number().int().nonnegative().default(0),
+});
+
+export const eventSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("propose"), at: z.iso.datetime(), data: feedback }),
+  z.strictObject({ kind: z.literal("decide"), at: z.iso.datetime(), data: decision }),
+]);
+export type Event = z.infer<typeof eventSchema>;
+
+/** Separate events per brand. An append must fail if another client claimed the same revision. */
+export interface Journal {
+  read(brand: string): Promise<Event[]>;
+  append(brand: string, revision: number, event: Event): Promise<boolean>;
+}
+
+export class DirectionError extends Error {}
+type Status = "pending" | "approved" | "rejected" | "revoked";
+type Entry = z.infer<typeof feedback> & {
+  id: string; createdAt: string; status: Status;
+  history: { at: string; action: z.infer<typeof decision>["action"]; reason: string }[];
+};
+const transitions = { approve: "approved", reject: "rejected", revoke: "revoked" } as const;
+
+function apply(entries: Map<string, Entry>, event: Event) {
+  if (event.kind === "propose") {
+    const id = createHash("sha256").update(JSON.stringify(event.data)).digest("hex").slice(0, 24);
+    const existing = entries.get(id);
+    if (existing) return { entry: existing, duplicate: true };
+    const entry: Entry = { ...event.data, id, createdAt: event.at, status: "pending", history: [] };
+    entries.set(id, entry);
+    return { entry, duplicate: false };
+  }
+  const { id, action, reason } = event.data;
+  const entry = entries.get(id);
+  if (!entry) throw new DirectionError("Vorschlag für diese Marke nicht gefunden.");
+  if (entry.status === transitions[action]) return { entry, duplicate: true };
+  if (entry.status !== (action === "revoke" ? "approved" : "pending")) {
+    throw new DirectionError("Status geändert. Erst den aktuellen Stand der Marke abrufen.");
+  }
+  entry.status = transitions[action];
+  entry.history.push({ at: event.at, action, reason });
+  return { entry, duplicate: false };
+}
+
+const key = (s?: string) => s?.trim().toLowerCase().normalize("NFC");
+export function relevant(entries: Entry[], job: Assignment) {
+  return entries.filter(e => {
+    if (e.brandId !== job.brandId || e.status !== "approved") return false;
+    const s = e.scope;
+    if (s.level === "brand") return true;
+    if (s.application && key(s.application) !== key(job.application)) return false;
+    return s.level !== "campaign" || key(s.campaign) === key(job.campaign);
+  }).map(({ id, aspect, proposal, why, scope, designId, version, history }) =>
+    ({ id, aspect, proposal, why, scope, designId, version, approvedAt: history.at(-1)?.at }));
+}
+
+export class BrandMemory {
+  constructor(private journal: Journal) {}
+
+  async load(brand: string) {
+    const events = await this.journal.read(brandId.parse(brand));
+    const entries = new Map<string, Entry>();
+    for (const raw of events) {
+      // Parsing also restores deterministic key order after Postgres JSONB normalization.
+      const event = eventSchema.parse(raw);
+      if (event.data.brandId !== brand) throw new Error("Falsches Markenjournal");
+      apply(entries, event);
+    }
+    return { entries, revision: events.length };
+  }
+
+  async list(input: z.infer<typeof query>) {
+    const { entries, revision } = await this.load(input.brandId);
+    const matches = [...entries.values()].reverse().filter(e => input.status === "all" || e.status === input.status);
+    const end = input.offset + 20;
+    return { revision, total: matches.length, nextOffset: end < matches.length ? end : null, items: matches.slice(input.offset, end) };
+  }
+
+  async record(raw: Event) {
+    const event = eventSchema.parse(raw);
+    const brand = event.data.brandId;
+    for (let i = 0; i < 5; i++) {
+      const { entries, revision } = await this.load(brand);
+      const { entry, duplicate } = apply(entries, event);
+      if (duplicate) return { entry, revision, duplicate };
+      if (await this.journal.append(brand, revision + 1, event)) return { entry, revision: revision + 1, duplicate };
+    }
+    throw new DirectionError("Parallele Änderungen. Bitte erneut versuchen.");
+  }
+}
