@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { aggregate, cleanFamily } from "@/design-system/extract/aggregate";
+import { aggregate, cleanFamily, measureShapes } from "@/design-system/extract/aggregate";
 import { shortAddress } from "@/design-system/extract/essence";
 import { measureSite } from "@/design-system/extract/measure";
 import { answer, explain, newRun, runStep, undoCorrection, type DsRun } from "@/design-system/extract/run";
@@ -100,6 +100,12 @@ describe.skipIf(!chrome)("Website messen (Kiosk am Eck)", () => {
     expect(measure.raw.fontAlias?.["Kiosk Stempel Bold"]).toBe("kae-stempel");
   });
 
+  it("klickt den Cookie-Banner weg und blendet übrige Overlays aus", () => {
+    expect(Object.keys(measure.raw.textColor)).not.toContain("#123456");
+    expect(Object.keys(measure.raw.textColor)).not.toContain("#654321");
+    expect(measure.notes.some((n) => /Overlay/.test(n))).toBe(true);
+  });
+
   it("macht aus Alias und Schnitt im Namen eine saubere Familie (wie pk-recoleta bei Pick'em)", () => {
     const m = structuredClone(measure);
     m.raw.fonts = { "Recoleta Bold|700|h": 1200, "Recoleta Bold|700|b": 80, "Inter|500|b": 1600, "Inter|600|b": 3700 };
@@ -112,6 +118,17 @@ describe.skipIf(!chrome)("Website messen (Kiosk am Eck)", () => {
     expect(b.fonts.find((f) => f.role === "Fließtext")?.family).toBe("Inter");
     expect(b.title?.family).toBe("Recoleta");
     expect(b.title?.weight).toBe(700);
+  });
+
+  it("behält eine Leseschrift neben der Hausschrift und bestimmt Fließtext über Absätze (wie bei Heukelbach)", () => {
+    const m = structuredClone(measure);
+    m.raw.fonts = { "Outfit|800|h": 900, "Outfit|500|b": 2400, "Wix Madefor Text|400|p": 256, "Wix Madefor Text|400|b": 256 };
+    m.raw.fontFaces = ["Outfit 500", "Outfit 800", "Wix Madefor Text 400"];
+    m.raw.fontAlias = {};
+    m.raw.heads = m.raw.heads.map((h) => ({ ...h, family: "Outfit", weight: 800 }));
+    const b = aggregate(m);
+    expect(b.fonts.find((f) => f.role === "Überschriften")?.family).toBe("Outfit");
+    expect(b.fonts.find((f) => f.role === "Fließtext")?.family).toBe("Wix Madefor Text");
   });
 });
 
@@ -283,5 +300,15 @@ describe("Ersatzschrift", () => {
     expect(substituteFont("Recoleta", "display")).toMatchObject({ family: "Fraunces", substitute: true });
     expect(substituteFont("Avenir Next", "display")).toMatchObject({ family: "Inter Display", substitute: true });
     expect(substituteFont("Avenir Next", "body")).toMatchObject({ family: "Inter", substitute: true });
+  });
+});
+
+describe("Formen messen", () => {
+  it("erkennt eckig, rund und eine einzelne große Ecke", () => {
+    const shapes = measureShapes({ "0 0 0 0|400": 500_000, "0 0 0 120|300": 300_000, "8 8 8 8|200": 100_000, "24 24 24 24|48": 2_000 });
+    expect(shapes[0]).toMatchObject({ kind: "eckig" });
+    expect(shapes.find((s) => s.kind === "eine Ecke anders")?.sample).toMatch(/^0\/0\/0\/120/);
+    expect(shapes.some((s) => s.kind === "leicht gerundet")).toBe(true);
+    expect(measureShapes({})).toEqual([]);
   });
 });

@@ -53,6 +53,8 @@ export interface RawPage {
   fontAlias?: Record<string, string>;
   /** Wo eine Farbe als Fläche, Text oder Button vorkommt (Seitenkoordinaten). */
   spots?: Spot[];
+  /** „tl tr br bl|kürzere Seite“ → Fläche in px² */
+  corners?: Record<string, number>;
 }
 
 export interface Spot {
@@ -144,8 +146,12 @@ export interface MeasuredBrand {
   colors: PaletteColor[];
   imageShare: number;
   pairings: { bg: string; fg: string; share: number }[];
-  fonts: { family: string; role: "Überschriften" | "Fließtext" | "Buttons"; weights: number[]; share: number; loaded: boolean; alias?: string; css?: string }[];
+  fonts: { family: string; role: "Überschriften" | "Fließtext" | "Buttons" | "Zweitschrift"; weights: number[]; share: number; loaded: boolean; alias?: string; css?: string }[];
   title: MeasuredTitle | null;
   button: { radius: string; bg: string; color: string | null } | null;
+  /** Gemessene Eckenformen großer Kästen, nach Flächenanteil */
+  shapes?: { kind: ShapeKind; share: number; sample: string }[];
   fontCss: string[];
 }
+
+export type ShapeKind = "eckig" | "leicht gerundet" | "deutlich gerundet" | "rund oder Pille" | "eine Ecke anders";

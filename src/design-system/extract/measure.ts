@@ -51,8 +51,14 @@ export async function measureSite(input: string, store: Store, runId: string): P
       if (http !== url && (await open(http))) notes.push("Nur über http erreichbar.");
       else throw new Error("Die Website ist nicht erreichbar. Stimmt die Adresse?");
     }
-    const dismissed = await page.evaluate(`(${DISMISS_JS})()`).catch(() => null);
-    if (dismissed) await new Promise((r) => setTimeout(r, 600));
+    // Banner kommen oft verzögert: klicken, kurz warten, nochmal; danach übrig gebliebene Overlays ausblenden.
+    const first = await page.evaluate(`(${DISMISS_JS})(false)`).catch(() => null);
+    await new Promise((r) => setTimeout(r, first ? 700 : 1200));
+    const second = await page.evaluate(`(${DISMISS_JS})(true)`).catch(() => null) as { how: string | null; hidden: number } | null;
+    if (second?.hidden) {
+      notes.push(`${second.hidden} Overlay${second.hidden > 1 ? "s" : ""} (z. B. Cookie-Hinweis) ausgeblendet, damit sie nicht als Markenfläche zählen.`);
+      await new Promise((r) => setTimeout(r, 300));
+    }
     // Schriften fertig laden lassen, sonst steht ein Alias noch auf „loading“ statt „error“.
     await page.evaluate(`Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))])`).catch(() => null);
     const raw = (await page.evaluate(`(${COLLECT_JS})(${JSON.stringify({ maxScreens: 8 })})`)) as RawPage;
@@ -64,7 +70,13 @@ export async function measureSite(input: string, store: Store, runId: string): P
     const crops = await cropSpots(page, raw, store, runId).catch(() => [] as SiteCrop[]);
 
     const aboutPages: SiteMeasure["aboutPages"] = [];
-    for (const a of raw.about.slice(0, 2)) {
+    // Zeitbudget: der Schritt darf auf Vercel höchstens 120 s laufen.
+    const late = () => Date.now() - started > 70_000;
+    for (const a of raw.about.slice(0, late() ? 0 : 2)) {
+      if (late()) {
+        notes.push("Weitere Unterseiten aus Zeitgründen übersprungen.");
+        break;
+      }
       try {
         await page.goto(a.href, { waitUntil: "domcontentloaded", timeout: 12_000 });
         await new Promise((r) => setTimeout(r, 800));
@@ -75,8 +87,7 @@ export async function measureSite(input: string, store: Store, runId: string): P
       }
     }
 
-    const images = await storeImages(raw.images.slice(0, 10), store, runId, raw.url);
-    const logos = await storeLogos(raw.logos, store, runId);
+    const [images, logos] = await Promise.all([storeImages(raw.images.slice(0, late() ? 5 : 10), store, runId, raw.url), storeLogos(raw.logos, store, runId)]);
     const { logos: _l, images: _i, mainText, ...rest } = raw;
     void _l;
     void _i;

@@ -1,4 +1,4 @@
-import type { MeasuredBrand, MeasuredTitle, PaletteColor, SiteMeasure } from "./types";
+import type { ShapeKind, MeasuredBrand, MeasuredTitle, PaletteColor, SiteMeasure } from "./types";
 
 /**
  * Aus den Rohmessungen der Website wird ein gemessenes Markenbild: Palette mit
@@ -192,14 +192,15 @@ export function aggregate(m: SiteMeasure): MeasuredBrand {
   // Schriften
   // Schlüssel „Familie Gewicht [italic]“; Gewicht kann auch „bold“, „normal“ oder „100 900“ sein
   const loaded = new Set(raw.fontFaces.map((f) => f.replace(/\s+(\d+(\s+\d+)?|normal|bold|bolder|lighter)(\s+(italic|oblique.*))?$/i, "").trim().toLowerCase()));
-  const famAcc = new Map<string, { h: number; b: number; weights: Set<number>; loaded: boolean; alias?: string; css?: string }>();
+  const famAcc = new Map<string, { h: number; b: number; p: number; weights: Set<number>; loaded: boolean; alias?: string; css?: string }>();
   for (const [k, n] of Object.entries(raw.fonts)) {
     const [rawFamily, weight, role] = k.split("|");
     if (!rawFamily) continue;
     const { family, weight: implied } = cleanFamily(rawFamily);
-    const e = famAcc.get(family) ?? { h: 0, b: 0, weights: new Set<number>(), loaded: false };
+    const e = famAcc.get(family) ?? { h: 0, b: 0, p: 0, weights: new Set<number>(), loaded: false };
     if (role === "h") e.h += n;
     else e.b += n;
+    if (role === "p") e.p += n;
     const css = Number(weight) || 400;
     e.weights.add(implied !== null && css <= 400 ? implied : css);
     e.loaded ||= loaded.has(rawFamily.toLowerCase());
@@ -209,7 +210,8 @@ export function aggregate(m: SiteMeasure): MeasuredBrand {
   }
   const fontTotal = Math.max(1, [...famAcc.values()].reduce((a, e) => a + e.h + e.b, 0));
   const headFam = [...famAcc].sort((a, b) => b[1].h - a[1].h)[0]?.[0];
-  const bodyFam = [...famAcc].sort((a, b) => b[1].b - a[1].b)[0]?.[0];
+  // Fließtext: wer die echten Absätze setzt; erst ohne Absätze zählt aller übrige Text
+  const bodyFam = [...famAcc].sort((a, b) => b[1].p - a[1].p || b[1].b - a[1].b)[0]?.[0];
   const btnFam = mode(raw.buttons.map((b) => cleanFamily(b.family).family));
   const fonts: MeasuredBrand["fonts"] = [];
   for (const [family, e] of famAcc) {
@@ -217,6 +219,8 @@ export function aggregate(m: SiteMeasure): MeasuredBrand {
     if (family === headFam && e.h > 0) roles.push("Überschriften");
     if (family === bodyFam) roles.push("Fließtext");
     if (!roles.length && family === btnFam) roles.push("Buttons");
+    // Weitere Familie mit echtem Anteil (z. B. eine Leseschrift neben der Hausschrift) nicht wegwerfen
+    if (!roles.length && (e.h + e.b) / fontTotal >= 0.04 && e.loaded) roles.push("Zweitschrift");
     if (!roles.length) continue;
     for (const role of roles) {
       fonts.push({ family, role, weights: [...e.weights].sort((a, b) => a - b), share: round((e.h + e.b) / fontTotal), loaded: e.loaded, ...(e.alias ? { alias: e.alias } : {}), ...(e.css ? { css: e.css } : {}) });
@@ -238,6 +242,7 @@ export function aggregate(m: SiteMeasure): MeasuredBrand {
     fonts,
     title,
     button,
+    shapes: measureShapes(raw.corners ?? {}),
     fontCss: raw.fontLinks,
   };
 }
@@ -345,4 +350,32 @@ export function cleanFamily(name: string): { family: string; weight: number | nu
   const word = m[2].toLowerCase().replace(/[_-]/g, " ");
   const hit = STYLE_WORDS.find(([re]) => re.test(word));
   return { family: m[1], weight: hit ? hit[1] : null };
+}
+
+/** Ecken großer Kästen in wenige Formarten fassen, nach Flächenanteil. */
+export function measureShapes(corners: Record<string, number>): NonNullable<MeasuredBrand["shapes"]> {
+  const acc = new Map<ShapeKind, { area: number; sample: string; best: number }>();
+  let total = 0;
+  for (const [k, area] of Object.entries(corners)) {
+    const [c, side] = k.split("|");
+    const r = c.split(" ").map(Number);
+    const short = Number(side) || 1;
+    const max = Math.max(...r), min = Math.min(...r);
+    let kind: ShapeKind;
+    if (max - min >= Math.max(12, short * 0.08) && r.filter((x) => x === max).length === 1) kind = "eine Ecke anders";
+    else if (max <= 2) kind = "eckig";
+    else if (min >= short * 0.45) kind = "rund oder Pille";
+    else if (max <= 12) kind = "leicht gerundet";
+    else kind = "deutlich gerundet";
+    total += area;
+    const e = acc.get(kind) ?? { area: 0, sample: "", best: 0 };
+    e.area += area;
+    if (area > e.best) Object.assign(e, { best: area, sample: r.every((x) => x === r[0]) ? `${r[0]} px` : r.map((x) => `${x}`).join("/") + " px (oben links, oben rechts, unten rechts, unten links)" });
+    acc.set(kind, e);
+  }
+  if (!total) return [];
+  return [...acc]
+    .map(([kind, e]) => ({ kind, share: Math.round((e.area / total) * 100) / 100, sample: e.sample }))
+    .filter((x) => x.share >= 0.05 || x.kind === "eine Ecke anders")
+    .sort((a, b) => b.share - a.share);
 }

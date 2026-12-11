@@ -114,6 +114,8 @@ export function measuredSummary(b: MeasuredBrand): string {
     lines.push(`Beispiele: ${t.samples.map((s) => `„${s}“`).join(", ")}`);
   }
   if (b.button) lines.push(`Buttons: ${b.button.bg}, Radius ${b.button.radius}`);
+  if (b.shapes?.length) lines.push(`Formen großer Flächen und Bilder (gemessen, Anteil der Fläche): ${b.shapes.map((x) => `${x.kind} ${pct(x.share)} (z. B. ${x.sample})`).join("; ")}`);
+  else lines.push("Formen: nicht gemessen.");
   return lines.join("\n");
 }
 
@@ -139,7 +141,7 @@ export function lookMessages(input: {
       "1. logo: Welches der Logo-Bilder (Index ab 0) ist das Hauptlogo? null, wenn keins wie ein Logo aussieht. Beschreib es in einem Satz.",
       "2. colorNames: Gib jeder gemessenen Farbe (Hexwert genau so) einen kurzen, sprechenden Namen, wie ihn die Marke nennen würde (z. B. „Waldgrün“, „Kioskgelb“). Keine neuen Farben.",
       "3. imageWorlds: 1 bis 4 Bildwelten. Was ist zu sehen, wie ist es fotografiert oder gezeichnet (Licht, Nähe, Farbe, Stimmung), wann passt sie (when), was gibt es nie (never). prompt: ein kurzer englischer Satz für ein Bildmodell, ohne Marken- oder Personennamen. images: Indizes der Beispielbilder. weight: wie zentral (always/mostly/sometimes/rarely).",
-      "4. elements: wiederkehrende Formen oder Zeichen (z. B. abgerundete Ecke, Marker-Strich, Pille). Nur was du wirklich mehrfach siehst.",
+      "4. elements: wiederkehrende Formen oder Zeichen (z. B. abgerundete Ecke, Marker-Strich, Pille). Nur was du wirklich mehrfach siehst. Ecken und Rundungen nur passend zu den gemessenen Formen oben.",
       "5. title: Wie wirken die Überschriften? size: Größe im Verhältnis zur Fläche in einem Satz. decoration: wie oft Deko am Titel. accentHow: wie Wörter hervorgehoben werden (oder „keine Hervorhebung“). wording: wie Überschriften formuliert sind (Länge, Ton).",
       "Gewichte: always, mostly, sometimes, rarely, never. „never“ nur, wenn es klar nicht zur Marke passt.",
     ].join("\n"),
@@ -186,6 +188,7 @@ export function textsMessages(input: { brand: MeasuredBrand; look: LookOut | nul
         "- questions: höchstens 2 echte Unklarheiten, die nur ein Mensch der Marke beantworten kann, mit Belegen und 2 bis 3 Antworten.",
         "- notCovered: was sich aus diesem Material NICHT sagen lässt (z. B. Druckfarben, Print-Regeln).",
         "- funFact: eine überraschende, konkrete Beobachtung in einem Satz, z. B. ein Anteil aus der Messung.",
+        "- Formen (rund, eckig, Ecken, Pillen) beschreibst du nur so, wie sie unter „Formen“ gemessen sind. Steht dort nichts oder nur wenig, mach keine Formaussage in Haltung und Prinzipien. Eine einzelne Button-Form ist keine Formsprache der Marke.",
       ].join("\n"),
     },
     {

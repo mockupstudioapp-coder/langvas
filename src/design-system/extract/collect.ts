@@ -117,7 +117,8 @@ export const COLLECT_JS = String.raw`async (opts) => {
     }
     const size = Math.round(parseFloat(s.fontSize));
     const headEl = el.closest('h1,h2,h3') || (size >= 30 ? el : null);
-    const k = fam(s) + '|' + s.fontWeight + '|' + (headEl ? 'h' : 'b');
+    // 'p' = Text in echten Absätzen (lang genug): bestimmt die Fließtextschrift, Navigation und Buttons zählen dort nicht
+    const k = fam(s) + '|' + s.fontWeight + '|' + (headEl ? 'h' : t.length >= 80 && el.closest('p, article, li') ? 'p' : 'b');
     fonts[k] = (fonts[k] || 0) + t.length;
     if (!headEl) bodySizes[size] = (bodySizes[size] || 0) + t.length;
     if (headEl && !seenHead.has(headEl) && heads.length < 30) {
@@ -231,6 +232,7 @@ export const COLLECT_JS = String.raw`async (opts) => {
   // 7) Fundstellen: wo steht welche Farbe, wo ein Button. Daraus werden kleine Ausschnitte für die Entscheidungskarten.
   const spots = [];
   const spotBest = {};
+  const corners = {};
   const keep = (kind, hv, r, score) => {
     if (!hv || r.width < 8 || r.height < 8) return;
     const top = r.top + window.scrollY; if (top > docH) return;
@@ -254,6 +256,16 @@ export const COLLECT_JS = String.raw`async (opts) => {
     if (b) keep('bg', b, r, Math.min(area, 250000) - Math.max(0, area - 600000) / 4);
     const own = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim().length > 1);
     if (own) { const c = hex(st.color); if (c) keep('text', c, r, parseFloat(st.fontSize) * 100 + Math.min(area, 50000) / 100); }
+    // Ecken großer sichtbarer Kästen (Fläche, Bild, Rahmen), damit Formaussagen gemessen sind statt geraten
+    const boxed = b || /^(IMG|VIDEO|PICTURE|CANVAS)$/.test(el.tagName) || parseFloat(st.borderTopWidth) > 0 || st.backgroundImage !== 'none';
+    if (boxed && area >= 12000 && r.width < innerWidth * 0.98 && r.top + window.scrollY <= docH) {
+      const c = [st.borderTopLeftRadius, st.borderTopRightRadius, st.borderBottomRightRadius, st.borderBottomLeftRadius].map((v) => {
+        const px = v.indexOf('%') > 0 ? parseFloat(v) / 100 * Math.min(r.width, r.height) : parseFloat(v) || 0;
+        return Math.round(Math.min(px, Math.min(r.width, r.height) / 2));
+      });
+      const k = c.join(' ') + '|' + Math.round(Math.min(r.width, r.height));
+      corners[k] = (corners[k] || 0) + area;
+    }
   }
   for (const k in spotBest) { const sp = spotBest[k]; delete sp.score; spots.push(sp); }
 
@@ -266,7 +278,7 @@ export const COLLECT_JS = String.raw`async (opts) => {
     url: location.href, title: document.title.slice(0, 200), lang: document.documentElement.lang || '',
     viewport: { w: vw, h: vh }, measuredHeight: docH,
     samples: { total, imagePts, gradientPts, surface, gradients },
-    textColor, pairs, fonts, bodySizes, heads, buttons,
+    textColor, pairs, fonts, bodySizes, heads, buttons, corners,
     images: images.slice(0, 20), logos,
     mainText, about,
     meta: { description: meta('meta[name="description"]'), ogImage: meta('meta[property="og:image"]'), siteName: meta('meta[property="og:site_name"]'), themeColor: meta('meta[name="theme-color"]') },
@@ -280,10 +292,51 @@ export const TEXT_JS = String.raw`() => {
   return { url: location.href, title: document.title.slice(0, 200), text: (main.innerText || '').replace(/\n{3,}/g, '\n\n').slice(0, 7000) };
 }`;
 
-/** Häufige Cookie-Banner wegklicken, damit sie nicht als Markenfläche zählen. */
-export const DISMISS_JS = String.raw`() => {
-  const words = /^(alle akzeptieren|alles akzeptieren|akzeptieren|zustimmen|alle zulassen|accept all|accept|agree|ok|verstanden|einverstanden)$/i;
-  const els = Array.from(document.querySelectorAll('button, a[role="button"], [role="button"]'));
-  for (const el of els) { const t = (el.innerText || '').replace(/\s+/g, ' ').trim(); if (words.test(t)) { el.click(); return t; } }
-  return null;
+/**
+ * Cookie-Banner wegklicken, damit sie nicht als Markenfläche zählen. Erst bekannte Anbieter
+ * (Borlabs, OneTrust, Cookiebot, Complianz, Usercentrics auch im Shadow DOM), dann Knöpfe mit
+ * Zustimmungs-Text. Gibt `{ how }` zurück; `hidden` zählt fixe Overlays, die zusätzlich ausgeblendet wurden.
+ */
+export const DISMISS_JS = String.raw`(hideOverlays) => {
+  const SEL = ['#BorlabsCookieBox .brlbs-btn-accept-all', '.brlbs-btn-accept-all', '[data-borlabs-cookie-accept-all]', '#BorlabsCookieBox a[data-cookie-accept-all]',
+    '#onetrust-accept-btn-handler', '#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll', '#CybotCookiebotDialogBodyButtonAccept',
+    '.cmplz-btn.cmplz-accept', '.cmplz-accept', '[data-testid="uc-accept-all-button"]', '#uc-btn-accept-banner', '.cc-allow', '.cc-accept-all',
+    '#didomi-notice-agree-button', '.cky-btn-accept', '#cookie_action_close_header', '.iubenda-cs-accept-btn', '[data-cookiefirst-action="accept"]', '#axeptio_btn_acceptAll'];
+  const roots = [document];
+  for (const h of Array.from(document.querySelectorAll('#usercentrics-root, #usercentrics-cmp-ui, [id*="consent" i], [class*="consent" i]'))) if (h.shadowRoot) roots.push(h.shadowRoot);
+  const visible = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+  let how = null;
+  for (const root of roots) {
+    for (const sel of SEL) { const el = root.querySelector(sel); if (el && visible(el)) { el.click(); how = sel; break; } }
+    if (how) break;
+  }
+  if (!how) {
+    const words = /(alle[ns]? (akzeptieren|annehmen|zulassen|erlauben)|akzeptieren|zustimmen|accept( all)?|allow all|agree|einverstanden|verstanden|got it)/i;
+    const no = /(ablehnen|nur (notwendige|essenzielle)|einstellungen|settings|reject|decline|mehr|details)/i;
+    for (const root of roots) {
+      const els = Array.from(root.querySelectorAll('button, a, [role="button"], input[type="button"], input[type="submit"]'));
+      for (const el of els) {
+        const t = (el.innerText || el.value || '').replace(/\s+/g, ' ').trim();
+        if (t && t.length < 40 && words.test(t) && !no.test(t) && visible(el)) { el.click(); how = t; break; }
+      }
+      if (how) break;
+    }
+  }
+  let hidden = 0;
+  if (hideOverlays) {
+    const W = innerWidth, H = innerHeight;
+    for (const el of Array.from(document.body.querySelectorAll('*'))) {
+      const cs = getComputedStyle(el);
+      if (cs.position !== 'fixed' && cs.position !== 'sticky') continue;
+      if (cs.position === 'sticky') continue;
+      const r = el.getBoundingClientRect();
+      const z = parseInt(cs.zIndex) || 0;
+      const big = r.width * r.height > W * H * 0.12;
+      const looksConsent = /cookie|consent|gdpr|privacy|datenschutz|borlabs|cmp/i.test((el.id || '') + ' ' + (typeof el.className === 'string' ? el.className : ''));
+      if ((looksConsent || (big && z >= 1000)) && !/^(header|nav)$/i.test(el.tagName)) { el.style.setProperty('display', 'none', 'important'); hidden++; }
+    }
+    for (const el of [document.documentElement, document.body]) { el.style.setProperty('overflow', 'auto', 'important'); el.style.removeProperty('position'); }
+    for (const c of ['modal-open', 'no-scroll', 'noscroll', 'overflow-hidden']) { document.documentElement.classList.remove(c); document.body.classList.remove(c); }
+  }
+  return how || hidden ? { how, hidden } : null;
 }`;

@@ -114,7 +114,11 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
           continue;
         }
         if (!res.ok) {
-          setError(r.steps[step]?.error ? `${labelOf(step)} hat nicht geklappt: ${r.steps[step].error}` : (j.error ?? "Das hat nicht geklappt"));
+          setError(
+            res.status === 504 || res.status === 502
+              ? `${labelOf(step)} hat zu lange gedauert. „Nochmal versuchen“ startet den Schritt neu (nach spätestens zwei Minuten).`
+              : r.steps[step]?.error ? `${labelOf(step)} hat nicht geklappt: ${r.steps[step].error}` : (j.error ?? "Das hat nicht geklappt"),
+          );
           setHalted(true);
           break;
         }
