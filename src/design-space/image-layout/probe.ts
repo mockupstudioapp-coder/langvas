@@ -99,6 +99,12 @@ export function recomposeProbe(input: Probe): Probe {
     r.status = "pending";
     for (const k of ["error", "design", "fit", "missing", "headline", "preview", "jobId", "check"] as const) delete r[k];
   }
+  // Weg C liest das SVG neu (kostenlos, im Browser), damit Verbesserungen beim Lesen greifen
+  const c = p.routes.C;
+  if (p.svg && c.plate) {
+    for (const k of ["plate", "plateRaster", "mapping", "original"] as const) delete c[k];
+    p.steps.map = { status: "pending", attempts: 0 };
+  }
   delete p.pending.cutAB;
   delete p.pending.cutC;
   p.status = "running";
