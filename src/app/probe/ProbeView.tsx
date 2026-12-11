@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/design-space/editor/icons";
 import type { Mapping } from "@/design-space/image-layout/mapping";
 import { freeFont } from "@/contract/fonts";
-import { FREE_BRIEFING, HEADLINE_SWAP_MIN, MAX_REFS, MAX_VARIANTS, PROBE_STEPS, ROUTE_LABEL, ROUTES, STEP_LABEL, type ImageRef, type Probe, type RefImage, type RouteId, type RouteResult } from "@/design-space/image-layout/probe-shared";
+import { FREE_BRIEFING, HEADLINE_SWAP_MIN, PROBE_CLIENT, MAX_REFS, MAX_VARIANTS, PROBE_STEPS, ROUTE_LABEL, ROUTES, STEP_LABEL, type ImageRef, type Probe, type RefImage, type RouteId, type RouteResult } from "@/design-space/image-layout/probe-shared";
 
 type Status = { models: "fal" | "test"; storage: string } | null;
 
@@ -152,7 +152,7 @@ export function ProbeView({ kits }: { kits: KitItem[] }) {
     try {
       const created: Probe[] = [];
       for (let i = 1; i <= variants; i++) {
-        created.push(await step({ text: text.trim(), kitId, refs: refs.length ? refs : undefined, variant: { index: i, of: variants }, batchId, routes: ["A"] }));
+        created.push(await step({ client: PROBE_CLIENT, text: text.trim(), kitId, refs: refs.length ? refs : undefined, variant: { index: i, of: variants }, batchId, routes: ["A"] }));
       }
       setProbes(created);
       setFocusId(null);
@@ -424,13 +424,14 @@ function ProbeDetail({ probe, busy }: { probe: Probe; busy: boolean }) {
             {refs.length > 0 && (
               <ul className="lv-probe-refs is-static">
                 {refs.map((r, i) => {
-                  const use = probe.art?.references?.find((u) => u.image === i + 1);
+                  const uses = probe.art?.references?.filter((u) => u.image === i + 1) ?? [];
+                  const use = uses[0];
                   return (
-                    <li key={r.src} className={`lv-probe-ref ${r.template ? "is-template" : ""}`} title={`${r.template ? `Grundvorlage aus dem Design System: ${r.template.name}. ` : ""}${use ? `${REF_ROLE[use.role]}: ${use.take}` : (r.source ?? "")}`}>
+                    <li key={r.src} className={`lv-probe-ref ${r.template ? "is-template" : ""}`} title={`${r.template ? `Grundvorlage aus dem Design System: ${r.template.name}. ` : ""}${uses.length ? uses.map((u) => `${REF_ROLE[u.role]}: ${u.take}`).join(" ") : (r.source ?? "")}`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={r.src} alt={r.template ? `Vorlage ${r.template.name}` : `Referenz ${i + 1}`} />
                       <span className="lv-probe-ref-n">{r.template ? "DS" : i + 1}</span>
-                      {use && <small className={`lv-probe-ref-role is-${use.role}`}>{REF_ROLE[use.role]}</small>}
+                      {use && <small className={`lv-probe-ref-role is-${use.role}`}>{[...new Set(uses.map((u) => REF_ROLE[u.role]))].join(" + ")}</small>}
                     </li>
                   );
                 })}
@@ -443,9 +444,10 @@ function ProbeDetail({ probe, busy }: { probe: Probe; busy: boolean }) {
             <h2 className="lv-probe-h2">Art Direction</h2>
             <p className="lv-probe-text"><b>{probe.art.concept}</b> {probe.art.why}</p>
             {font && <p className="lv-probe-text">Ohne Design System gewählt: Headline in {font.label}, Farben: {probe.art.palette}</p>}
+            {probe.art.vibe?.trim() && <p className="lv-probe-text">Look aus der Referenz: {probe.art.vibe}</p>}
             {!!probe.art.references?.length && (
               <ul className="lv-probe-text lv-probe-uses">
-                {probe.art.references.map((u) => <li key={u.image}><b>Bild {u.image} · {REF_ROLE[u.role]}:</b> {u.take}</li>)}
+                {probe.art.references.map((u, i) => <li key={`${u.image}-${i}`}><b>Bild {u.image} · {REF_ROLE[u.role]}:</b> {u.take}</li>)}
               </ul>
             )}
             <details className="lv-probe-details">
@@ -574,6 +576,7 @@ export function probeReport(p: Probe): string {
   if (p.kitId) lines.push(`Design System: ${p.kitId}${p.templates?.length ? `, ${p.templates.length} Grundvorlage${p.templates.length > 1 ? "n" : ""}` : ""}${p.art?.typeface ? `, freie Headline-Schrift ${p.art.typeface}` : ""}`, "");
   if (p.refs?.length) lines.push(`Referenzen: ${p.refs.length}${p.art?.references?.length ? ` (${p.art.references.map((u) => `Bild ${u.image} ${REF_ROLE[u.role]}`).join(", ")})` : ""}`, "");
   if (p.art) lines.push(`Art Direction: ${p.art.concept}`, "");
+  if (p.art?.vibe?.trim()) lines.push(`Look aus der Referenz: ${p.art.vibe}`, "");
   for (const id of p.routesWanted ?? ROUTES) {
     const r = p.routes[id];
     lines.push(`## ${id} · ${ROUTE_LABEL[id]}`);

@@ -56,4 +56,39 @@ describe("Leichte Leitplanken statt schwerer Vorgaben", () => {
     expect(p.briefing).toContain("Oster-Brunch");
     expect(p.slots?.date).toContain("16.03.");
   });
+
+  it("Look der Referenz: alle Rollen eines Bilds und der vibe gehen an Nano Banana", () => {
+    const art = {
+      ...MOCK_ART,
+      vibe: "Black hand-drawn line art with even medium stroke, no fills, off-white paper.",
+      references: [
+        { image: 1, role: "layout" as const, take: "big headline on top, facts in two columns at the bottom." },
+        { image: 1, role: "style" as const, take: "black line drawing of characters on off-white paper." },
+      ],
+    };
+    const prompt = posterPrompt({ art, kit: nordlicht, route, format: "poster-a4", slots, refCount: 1 });
+    expect(prompt).toContain("- image 1, take its composition, grid and text placement and its visual language, technique, light and mood: big headline on top");
+    expect(prompt).toContain("black line drawing of characters");
+    expect(prompt).toContain("Keep the look of the reference closely: Black hand-drawn line art");
+    expect(prompt).toContain("Only the subject changes to fit this event.");
+    // ohne vibe keine Zeile
+    expect(posterPrompt({ art: { ...art, vibe: "" }, kit: nordlicht, route, format: "poster-a4", slots, refCount: 1 })).not.toContain("Keep the look");
+  });
+
+  it("Varianten mit Referenz behalten den Look, ohne Referenz dürfen sie die Technik wechseln", () => {
+    const withRef = String(artMessages("Text", route, nordlicht, "poster-a4", { refs: ["data:image/jpeg;base64,AA"], variant: { index: 2, of: 2 } })[0].content);
+    expect(withRef).toContain("im selben Look");
+    expect(withRef).toContain("nicht in Technik oder Stil");
+    expect(withRef).toContain("Den Look einer Referenz übernimmst du immer mit (role style)");
+    const noRef = String(artMessages("Text", route, nordlicht, "poster-a4", { variant: { index: 2, of: 2 } })[0].content);
+    expect(noRef).toContain("andere Technik");
+    expect(noRef).not.toContain("im selben Look");
+  });
+
+  it("Mit eigener Bildsprache im Design System geht die vor der Referenz", () => {
+    const kit = { ...nordlicht, imageStyle: "Feine Linienzeichnungen in Blau." };
+    const sys = String(artMessages("Text", route, kit, "poster-a4", { refs: ["data:image/jpeg;base64,AA"] })[0].content);
+    expect(sys).toContain("Die Bildsprache kommt aus dem Design System");
+    expect(sys).not.toContain("Den Look einer Referenz übernimmst du immer mit");
+  });
 });

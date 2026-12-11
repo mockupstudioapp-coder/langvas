@@ -89,6 +89,7 @@ export const MOCK_ART: ArtDirection = {
   palette: "navy background, accent circle",
   layout: { headline: "middle", details: "bottom", align: "left", logoCorner: "top-left" },
   why: "Testbetrieb ohne Bildmodell.",
+  vibe: "",
   references: [],
   typeface: null,
 };

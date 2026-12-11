@@ -1,7 +1,6 @@
 import type { Browser } from "puppeteer-core";
 import { z } from "zod";
-import testset from "@/data/testset/weihnachtsmarkt.json";
-import { createProbe, FREE_BRIEFING, MAX_REFS, MAX_VARIANTS, nextProbeStep, probeContext, recomposeProbe, REF_SRC_RE, runProbeStep, type Probe } from "@/design-space/image-layout/probe";
+import { createProbe, FREE_BRIEFING, PROBE_CLIENT, MAX_REFS, MAX_VARIANTS, nextProbeStep, probeContext, recomposeProbe, REF_SRC_RE, runProbeStep, type Probe } from "@/design-space/image-layout/probe";
 import { listBrandKits } from "@/design-system/kits";
 import { browserRenderer, estimateRenderer, type Renderer } from "@/pipeline/render";
 import { ID_RE, serverStore } from "@/storage/store";
@@ -21,20 +20,17 @@ const Start = {
 
 const Body = z.union([
   // Eigener Text des Nutzers ist das Briefing
-  z.object({ text: z.string().trim().min(8).max(4000), kitId: z.string().max(40), ...Start }),
-  // Briefing aus dem Testset (Tests und Abnahme)
-  z.object({
-    briefingId: z.string().max(40),
-    /** Design System für diesen Lauf; ohne Angabe das des Briefings. */
-    kitId: z.string().max(40).optional(),
-    ...Start,
-  }),
+  z.object({ client: z.number().int().optional(), text: z.string().trim().min(8).max(4000), kitId: z.string().max(40), ...Start }),
+  // Start von einer alten Seite (mit festen Briefings): nur noch Hinweis zum Neuladen
+  z.object({ briefingId: z.string().max(40) }),
   // Fertigen Lauf neu zusammensetzen, ohne neue Bilder zu bezahlen
   z.object({ id: z.string().regex(ID_RE), recompose: z.literal(true) }),
   z.object({ id: z.string().regex(ID_RE) }),
   // Ohne Datenbank (lokal): der Browser hält den Lauf
   z.object({ probe: z.custom<Probe>((v) => !!v && typeof v === "object" && "steps" in (v as object) && "routes" in (v as object)) }),
 ]);
+
+const STALE = "Diese Seite ist eine ältere Version. Bitte neu laden (Cmd+Shift+R), dann erneut erzeugen.";
 
 const BROWSER_STEPS = new Set(["map", "compose", "verify"]);
 
@@ -46,20 +42,14 @@ export async function POST(req: Request) {
   const body = parsed.data;
 
   if ("text" in body) {
+    if (body.client !== PROBE_CLIENT) return Response.json({ error: STALE }, { status: 409 });
     if (!listBrandKits().some((k) => k.id === body.kitId)) return Response.json({ error: "Design System unbekannt" }, { status: 400 });
     const probe = createProbe({ briefingId: FREE_BRIEFING, title: "Eigener Text", briefing: body.text, kitId: body.kitId, wish: body.wish, refs: body.refs, variant: body.variant, batchId: body.batchId, routes: body.routes });
     await store?.putProbe(probe.id, probe.status, probe);
     return Response.json({ probe });
   }
 
-  if ("briefingId" in body) {
-    const b = testset.briefings.find((x) => x.id === body.briefingId);
-    if (!b) return Response.json({ error: "Briefing nicht im Testset" }, { status: 404 });
-    if (body.kitId && !listBrandKits().some((k) => k.id === body.kitId)) return Response.json({ error: "Design System unbekannt" }, { status: 400 });
-    const probe = createProbe({ briefingId: b.id, title: b.title, briefing: b.text, kitId: body.kitId ?? b.kit, wish: body.wish, refs: body.refs, variant: body.variant, batchId: body.batchId, routes: body.routes });
-    await store?.putProbe(probe.id, probe.status, probe);
-    return Response.json({ probe });
-  }
+  if ("briefingId" in body) return Response.json({ error: STALE }, { status: 409 });
 
   const loaded = "id" in body ? await store?.getProbe<Probe>(body.id) : body.probe;
   if (!loaded) return Response.json({ error: "Probe nicht gefunden" }, { status: 404 });

@@ -41,6 +41,12 @@ export interface ImageRef {
 }
 
 /** Bis zu so viele Referenzbilder pro Lauf (wie Anhänge im Chat). */
+/**
+ * Stand der /probe-Seite. Ein Start von einer älteren, nicht neu geladenen Seite wird
+ * abgelehnt, damit sie nicht mit alten Annahmen einen bezahlten Lauf startet.
+ */
+export const PROBE_CLIENT = 3;
+
 /** briefingId für Läufe, deren Briefing der eigene Text des Nutzers ist. */
 export const FREE_BRIEFING = "frei";
 

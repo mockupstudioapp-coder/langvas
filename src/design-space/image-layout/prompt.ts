@@ -27,6 +27,9 @@ export const ArtSchema = z.object({
     logoCorner: z.enum(["top-left", "top-right", "bottom-left", "bottom-right"]).describe("Ecke, in der das Logo am wenigsten stört"),
   }).describe("Grober Aufbau, nur als Orientierung"),
   why: z.string().describe("Warum das zur Marke und zum Anlass passt, 1–2 Sätze, deutsch"),
+  vibe: z
+    .string()
+    .describe("Nur mit Referenzbild des Nutzers: der Look der Referenz so genau, dass ein Illustrator ihn nachmachen kann, englisch, 2–4 Sätze: Technik, Linienführung und Strichstärke, Flächen und Zahl der Farben, Textur und Papier, Figurenstil, Dichte, Stimmung. Leer ohne Referenz, wenn der Nutzer nur den Aufbau will oder das Design System eine eigene Bildsprache festlegt."),
   references: z
     .array(
       z.object({
@@ -56,6 +59,14 @@ export interface ArtOptions {
    */
   templates?: { name: string; why: string; use: "layout" | "style" | "both" }[];
 }
+
+/** Varianten mit Referenz: der Look bleibt, Motiv und Komposition wechseln. */
+const VARIANT_HINT_REF = [
+  "die naheliegendste, stärkste Interpretation",
+  "ein anderes Motiv oder eine andere Szene zum Anlass, im selben Look",
+  "eine andere Komposition (z. B. ein großes Einzelmotiv statt einer Szene oder umgekehrt), im selben Look",
+  "eine verspieltere Interpretation, im selben Look",
+];
 
 const VARIANT_HINT = [
   "die naheliegendste, stärkste Interpretation",
@@ -93,7 +104,10 @@ export function artMessages(briefing: string, route: Route, kit: BrandKit, forma
     extra.push(
       "",
       `Der Nutzer hat ${userCount} Referenzbild${userCount > 1 ? "er" : ""} angehängt (Bild 1 bis ${userCount}). Referenzen sind sehr wichtig.`,
-      "Lege für jedes Bild fest, was du übernimmst: layout (Aufbau, Raster, Textanordnung), style (Bildsprache, Technik, Licht, Stimmung), motif (Motiv) oder ignore.",
+      "Lege für jedes Bild fest, was du übernimmst: layout (Aufbau, Raster, Textanordnung), style (Bildsprache, Technik, Licht, Stimmung), motif (Motiv) oder ignore. Ein Bild darf mehrere Zeilen haben, z. B. layout und style.",
+      kit.isDesignSystem && kit.imageStyle.trim()
+        ? "Die Bildsprache kommt aus dem Design System. Von Referenzen übernimmst du Aufbau, Stimmung und Motividee, den Look nur, wo er zur Bildsprache des Design Systems passt."
+        : "Den Look einer Referenz übernimmst du immer mit (role style), außer der Nutzer will ausdrücklich nur den Aufbau. Beschreibe ihn in vibe so genau, dass ein Illustrator ihn nachmachen kann. Das Motiv passt sich dem Anlass des Nutzers an (z. B. Osterbrunch statt DJ-Pult), der Look bleibt.",
       "Sagt der Nutzer, wie ein Bild gemeint ist (z. B. „so wie das, nur in unserem Stil“ oder „in die Richtung“), folge ihm. Sonst entscheide selbst, was dem Plakat am meisten hilft.",
       kit.isDesignSystem
         ? `Aus dem Design System kommen Schriften, Logo und die Markenfarben für Schrift und Akzente${kit.imageStyle.trim() ? ", dazu seine Bildsprache" : ""}. Alles andere darf aus der Referenz kommen: Aufbau, Technik, Stimmung, auch die Farbe des Hintergrunds.`
@@ -122,7 +136,12 @@ export function artMessages(briefing: string, route: Route, kit: BrandKit, forma
     extra.push("", "typeface: null (die Schriften kommen aus dem Design System).");
   }
   if (opts.variant && opts.variant.of > 1) {
-    extra.push("", `Das ist Variante ${opts.variant.index} von ${opts.variant.of}: ${VARIANT_HINT[(opts.variant.index - 1) % VARIANT_HINT.length]}. Die Varianten sollen sich klar unterscheiden, nicht nur im Detail. Text und Referenzen des Nutzers gelten für alle.`);
+    const hints = userCount > 0 ? VARIANT_HINT_REF : VARIANT_HINT;
+    extra.push(
+      "",
+      `Das ist Variante ${opts.variant.index} von ${opts.variant.of}: ${hints[(opts.variant.index - 1) % hints.length]}. Die Varianten sollen sich klar unterscheiden, nicht nur im Detail. Text und Referenzen des Nutzers gelten für alle.`,
+      ...(userCount > 0 ? ["Mit Referenz behalten alle Varianten denselben Look der Referenz; sie unterscheiden sich in Motiv und Komposition, nicht in Technik oder Stil."] : []),
+    );
   }
   const userText = `Format: ${format === "story-9x16" ? "Instagram Story 9:16" : "Plakat A4 hoch, Druck"}\nAnlass: ${route.occasion}\nWünsche: ${route.wishes.join("; ") || "keine"}${opts.wish?.trim() ? `\nWunsch zum Look: ${opts.wish.trim()}` : ""}\n\nText des Nutzers (das Wichtigste, auch jeder Hinweis zum Look darin):\n${briefing}`;
   return [
@@ -173,10 +192,16 @@ export function imageText(slot: SlotId, text: string): string {
   return slot === "eyebrow" ? t.toUpperCase() : t;
 }
 
-/** Referenzen, die das Bildmodell bekommt, in der Reihenfolge der Bild-Nummern im Prompt. */
+/** Referenzen, die das Bildmodell bekommt, in der Reihenfolge der Bild-Nummern im Prompt (ein Eintrag pro Bild). */
 export function usedRefs(art: ArtDirection, count: number): RefUse[] {
   const seen = new Set<number>();
   return (art.references ?? []).filter((r) => r.role !== "ignore" && r.image >= 1 && r.image <= count && !seen.has(r.image) && (seen.add(r.image), true));
+}
+
+/** Alles, was von einem Bild übernommen wird: Rollen und Beschreibungen aller Zeilen zu diesem Bild. */
+function usesOf(art: ArtDirection, image: number): { roles: RefUse["role"][]; takes: string[] } {
+  const rows = (art.references ?? []).filter((r) => r.image === image && r.role !== "ignore");
+  return { roles: [...new Set(rows.map((r) => r.role))], takes: [...new Set(rows.map((r) => r.take.trim()).filter(Boolean))] };
 }
 
 export function posterPrompt(input: {
@@ -220,7 +245,13 @@ export function posterPrompt(input: {
     ...(refs.length
       ? [
           `Reference images are attached (image 1 to ${refs.length}). Use them like this:`,
-          ...refs.map((r, i) => `- image ${i + 1}${isTemplate(r) ? " (a design template of this brand)" : ""}, take its ${ROLE[r.role]}: ${r.take}`),
+          ...refs.map((r, i) => {
+            const u = usesOf(art, r.image);
+            return `- image ${i + 1}${isTemplate(r) ? " (a design template of this brand)" : ""}, take its ${u.roles.map((x) => ROLE[x]).join(" and its ")}: ${u.takes.join(" ")}`;
+          }),
+          ...(art.vibe?.trim() && refs.some((r) => !isTemplate(r))
+            ? [`Keep the look of the reference closely: ${art.vibe.trim()} Only the subject changes to fit this event.`]
+            : []),
           ds
             ? "Never copy any text, logo, brand mark or recognizable person from the reference images, and never the placeholder texts of a template. The typography and text colors above win over the references; everything else may follow them."
             : "Never copy any text, logo, brand mark or recognizable person from the reference images.",
