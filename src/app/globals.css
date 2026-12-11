@@ -296,3 +296,8 @@ button.lv-pill.is-action { background: var(--blue-soft); }
 .lv-field-source svg { flex: none; }
 .lv-field-source.is-missing { color: var(--warn); }
 .lv-field.is-missing { border-color: #f1d3c4; }
+
+/* --- Speichern / Sync --- */
+.lv-sync.is-offline, .lv-sync.is-conflict { color: var(--warn); }
+.lv-sync-conflict { position: sticky; top: 16px; left: 16px; z-index: 20; margin: 16px 0 0 16px; max-width: 440px; background: #fff; border: 1px solid #f1d3c4; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 8px 24px rgba(11, 27, 77, 0.08); }
+.lv-sync-conflict .lv-issue-title svg { color: var(--warn); }

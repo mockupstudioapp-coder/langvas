@@ -33,7 +33,7 @@ const MAX_REPAIR_ROUNDS = 2;
 export function createJob(input: { briefing: string; document?: BriefingDocument; kitId?: string | null; formats?: Job["formats"]; id?: string }): Job {
   const steps = Object.fromEntries(STEPS.map((s) => [s, { status: "pending", attempts: 0 }])) as Job["steps"];
   return {
-    id: input.id ?? `job_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    id: input.id ?? `job_${Date.now().toString(36)}${crypto.randomUUID().replaceAll("-", "").slice(0, 10)}`,
     createdAt: Date.now(),
     briefing: input.briefing,
     ...(input.document ? { document: input.document } : {}),

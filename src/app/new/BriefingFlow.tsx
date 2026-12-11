@@ -24,17 +24,24 @@ export function BriefingFlow({ kits, examples }: { kits: { id: string; name: str
   const running = useRef(false);
   const sawRunning = useRef(false);
 
-  // Fortsetzen nach Reload
+  // Fortsetzen nach Reload; mit ?job= auch auf einem anderen Gerät (Job liegt dann in der Datenbank)
   useEffect(() => {
-    const id = localStorage.getItem(ACTIVE_KEY);
+    const fromUrl = new URLSearchParams(window.location.search).get("job");
+    const id = fromUrl ?? localStorage.getItem(ACTIVE_KEY);
     const raw = id && localStorage.getItem(JOB_KEY(id));
-    if (raw) setJob(JSON.parse(raw));
+    if (raw) return setJob(JSON.parse(raw));
+    if (!fromUrl) return;
+    fetch(`/api/jobs/${encodeURIComponent(fromUrl)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b: { job: Job | null } | null) => (b?.job ? setJob(b.job) : setError("Diesen Job gibt es hier nicht (mehr).")))
+      .catch(() => setError("Job ließ sich nicht laden."));
   }, []);
 
   useEffect(() => {
     if (!job) return;
     localStorage.setItem(JOB_KEY(job.id), JSON.stringify(job));
     localStorage.setItem(ACTIVE_KEY, job.id);
+    if (new URLSearchParams(window.location.search).get("job") !== job.id) window.history.replaceState(null, "", `/new?job=${job.id}`);
     if (job.status === "queued" || job.status === "running") sawRunning.current = true;
     if ((job.status === "queued" || job.status === "running") && !running.current) void advance(job);
     // Fertig geworden, während die Seite offen war: weiter in den Editor (Entwurf im Canvas)
@@ -96,7 +103,7 @@ export function BriefingFlow({ kits, examples }: { kits: { id: string; name: str
       <JobView
         job={job}
         onRetry={() => setJob({ ...job, status: "queued", steps: Object.fromEntries(Object.entries(job.steps).map(([k, v]) => [k, v.status === "failed" ? { ...v, attempts: 0 } : v])) as Job["steps"] })}
-        onNew={() => { setJob(null); localStorage.removeItem(ACTIVE_KEY); }}
+        onNew={() => { setJob(null); localStorage.removeItem(ACTIVE_KEY); window.history.replaceState(null, "", "/new"); }}
       />
     );
   }

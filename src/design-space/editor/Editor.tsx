@@ -15,11 +15,11 @@ import { contentCheck, factsFromDesign } from "@/design-space/review/content-che
 import { BrandCanvas, BrandPanel, BrandSummary, type BrandView } from "./BrandPanel";
 import { ExportPanel } from "./ExportPanel";
 import { Icon } from "./icons";
+import { SYNC_LABEL, useDesignSync, type Snapshot, type SyncStatus } from "./sync";
 import { HintCard, layerLabel, OpenSpotCard, SpotMarkers } from "./Review";
 import { initialState, reducer, type Selection } from "./store";
 
 const BASE_HEIGHT: Record<Page["format"], number> = { "poster-a4": 520, "story-9x16": 460 };
-const STORAGE_KEY = (id: string) => `langvas:v1:${id}`;
 
 type Handle = "move" | "nw" | "ne" | "sw" | "se";
 interface DragState {
@@ -50,7 +50,6 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
   const [state, dispatch] = useReducer(reducer, seed, (d) => initialState(d));
   const kit = useMemo(() => getBrandKit(state.design.brandKit), [state.design.brandKit]);
   const facts = useMemo(() => context?.facts ?? factsFromDesign(seed), [context?.facts, seed]);
-  const [hydrated, setHydrated] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [drag, setDrag] = useState<DragState | null>(null);
   const [dragDelta, setDragDelta] = useState<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
@@ -60,26 +59,15 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
   // Marke anwenden (Screen I): Vorschau, bis die Person übernimmt
   const [brand, setBrand] = useState<{ toKitId: string | null; view: BrandView; choice: BrandChoice } | null>(null);
 
-  // --- Laden / Speichern (lokal, bis es eine Datenbank gibt) ---
+  // --- Laden / Speichern: sofort im Browser, mit Datenbank auch auf dem Server ---
+  const snapshot = useMemo(() => ({ design: state.design, history: state.history, dismissed: state.dismissed }), [state.design, state.history, state.dismissed]);
+  const onLoadSnapshot = useCallback((s: Snapshot) => dispatch({ type: "load", design: s.design, history: s.history, dismissed: s.dismissed }), []);
+  const store = useDesignSync({ id: seed.id, snapshot, sync: seed.id.startsWith("job_"), onLoad: onLoadSnapshot });
+  const hydrated = store.hydrated;
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY(seed.id));
-      if (raw) {
-        const saved = JSON.parse(raw) as { design: unknown; history?: HistoryEntry[]; dismissed?: string[] };
-        dispatch({ type: "load", design: DesignSchema.parse(saved.design), history: saved.history ?? [], dismissed: saved.dismissed ?? [] });
-      }
-    } catch {
-      localStorage.removeItem(STORAGE_KEY(seed.id));
-    }
-    setHydrated(true);
     document.fonts.ready.then(() => setFontsReady(true));
-  }, [seed.id]);
+  }, []);
   const history = state.history;
-
-  useEffect(() => {
-    if (!hydrated) return;
-    localStorage.setItem(STORAGE_KEY(seed.id), JSON.stringify({ design: state.design, history, dismissed: state.dismissed }));
-  }, [state.design, history, state.dismissed, hydrated, seed.id]);
 
   // --- Live-Vorschau beim Ziehen ---
   const dragChange: Change | null = useMemo(() => {
@@ -339,9 +327,10 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
           onUndo={() => dispatch({ type: "undoLast" })}
           onRedo={() => dispatch({ type: "redo" })}
           onReset={() => {
-            localStorage.removeItem(STORAGE_KEY(seed.id));
+            store.clearLocal();
             dispatch({ type: "reset", design: seed });
           }}
+          sync={store.status}
         />
 
         <div className={`lv-workspace ${brand ? "is-brand" : ""}`}>
@@ -363,6 +352,18 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
             </div>
           )}
           <div className="lv-canvas" style={brand && brandResult ? { display: "none" } : undefined} onPointerDown={() => dispatch({ type: "select", selection: null })}>
+            {store.conflict && (
+              <div className="lv-sync-conflict" onPointerDown={(e) => e.stopPropagation()}>
+                <div className="lv-issue-title"><Icon name="alert" size={15} /> Dieses Design wurde woanders geändert</div>
+                <div className="lv-issue-detail">
+                  In einem anderen Tab oder auf einem anderen Gerät wurde um {new Date(store.conflict.updatedAt).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr eine neuere Fassung gespeichert ({steps(store.conflict.history)} im Verlauf). Diese Fassung hier hat {steps(history)}.
+                </div>
+                <div className="lv-issue-actions">
+                  <button className="lv-btn" onClick={() => store.resolve("server")}>Neuere Fassung laden</button>
+                  <button className="lv-btn" onClick={() => store.resolve("mine")}>Meine Fassung behalten</button>
+                </div>
+              </div>
+            )}
             <div className="lv-pages">
               {design.pages.map((page) => {
                 const scale = pageScale(page, zoom);
@@ -708,10 +709,10 @@ function AssistantPanel({
 }
 
 function TopBar({
-  design, kit, openSpots, hints, measurements, content, activePage, canUndo, canRedo, onUndo, onRedo, onReset, onBrand,
+  design, kit, openSpots, hints, measurements, content, activePage, canUndo, canRedo, onUndo, onRedo, onReset, onBrand, sync,
 }: {
   design: Design; kit: BrandKit; openSpots: number[]; hints: number; measurements: Measurements; content: ReturnType<typeof contentCheck>;
-  activePage: Page; canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void; onReset: () => void; onBrand: () => void;
+  activePage: Page; canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void; onReset: () => void; onBrand: () => void; sync: SyncStatus;
 }) {
   const status = [
     openSpots.length ? `${openSpots.length} offene ${openSpots.length === 1 ? "Stelle" : "Stellen"}` : "keine offenen Stellen",
@@ -722,7 +723,7 @@ function TopBar({
       <button className="lv-icon-btn" title="Schließen" disabled><Icon name="x" size={18} /></button>
       <div className="lv-title">
         <div className="lv-title-main">{design.title}</div>
-        <div className="lv-title-sub">Lokal gespeichert · Prüfung: {status}</div>
+        <div className="lv-title-sub"><span className={`lv-sync is-${sync}`}>{SYNC_LABEL[sync]}</span> · Prüfung: {status}</div>
       </div>
       <span className="lv-pill"><Icon name="grid" size={14} /> {activePage.name}</span>
       <button className="lv-icon-btn" onClick={onUndo} disabled={!canUndo} title="Rückgängig (⌘Z)"><Icon name="undo" size={17} /></button>
@@ -821,4 +822,9 @@ function RightPanel({
       <p className="lv-legend">Jeder Schritt lässt sich einzeln zurücknehmen. Spätere Edits bleiben.</p>
     </aside>
   );
+}
+
+function steps(history: HistoryEntry[]): string {
+  const n = history.filter((h) => !h.undone).length;
+  return `${n} ${n === 1 ? "Schritt" : "Schritte"}`;
 }

@@ -3,6 +3,7 @@ import { MAX_DOC_CHARS } from "@/design-space/briefing/extract";
 import { createJob, nextStep, runStep } from "@/pipeline/run";
 import { browserRenderer, estimateRenderer, type Renderer } from "@/pipeline/render";
 import type { Job } from "@/pipeline/types";
+import { serverStore } from "@/storage/store";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -28,7 +29,7 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json());
   if (!parsed.success) return Response.json({ error: parsed.error.message }, { status: 400 });
   const job = "job" in parsed.data ? parsed.data.job : createJob(parsed.data);
-  if ("briefing" in parsed.data) return Response.json(job);
+  if ("briefing" in parsed.data) return Response.json(await persist(job));
 
   const step = nextStep(job);
   let renderer: Renderer = estimateRenderer;
@@ -40,8 +41,20 @@ export async function POST(req: Request) {
     }
   }
   try {
-    return Response.json(await runStep(job, { renderer }));
+    return Response.json(await persist(await runStep(job, { renderer })));
   } finally {
     await renderer.close?.();
   }
+}
+
+/** Mit Datenbank: Job nach jedem Schritt auch dort speichern. Klappt das nicht, läuft der Job trotzdem weiter. */
+async function persist(job: Job): Promise<Job> {
+  const { store } = serverStore();
+  if (!store) return job;
+  try {
+    await store.putJob(job);
+  } catch (e) {
+    job.log.push(`Speichern in der Datenbank fehlgeschlagen: ${e instanceof Error ? e.message.slice(0, 160) : e}`);
+  }
+  return job;
 }
