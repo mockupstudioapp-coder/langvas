@@ -9,6 +9,7 @@ import { brandChanges, planBrandApply, type BrandChoice } from "@/design-system/
 import { getBrandKit, listBrandKits } from "@/design-system/kits";
 import { checkFacts } from "@/design-system/lint/facts";
 import { lintDesign, type LintIssue, type Measurements } from "@/design-system/lint/lint";
+import { FACT_LABEL, unsupportedFacts, type FactSources } from "@/design-space/briefing/sources";
 import { measurePage } from "@/design-space/measure";
 import { contentCheck, factsFromDesign } from "@/design-space/review/content-check";
 import { BrandCanvas, BrandPanel, BrandSummary, type BrandView } from "./BrandPanel";
@@ -38,6 +39,9 @@ export interface EditorContext {
   declined?: string[];
   /** Fakten aus dem Briefing (Router). Ohne Job: die geschützten Inhalte der Ausgangsfassung. */
   facts?: Record<string, string | null>;
+  /** Woher die Fakten stammen (Briefing, Dokument oder nicht gefunden). */
+  factSources?: FactSources;
+  documentName?: string;
   /** Zusammenfassung des Jobs für die erste Nachricht im Assistenten (E3). */
   job?: { rounds: number; fixes: number; score?: number; pass?: boolean };
 }
@@ -584,6 +588,8 @@ function AssistantPanel({
   extra?: React.ReactNode;
 }) {
   const protectedFields = Object.values(design.content).filter((f) => f.protected);
+  const missing = unsupportedFacts(context?.factSources);
+  const sourceLabels = [...new Set(protectedFields.map((f) => f.source).filter((l): l is string => !!l))];
   const [draft, setDraft] = useState("");
   const [turns, setTurns] = useState<AiTurn[]>([]);
   const busy = turns.some((t) => t.state === "busy");
@@ -612,7 +618,18 @@ function AssistantPanel({
         <span className="lv-logo-dot" /> Open Canvas
       </div>
       <div className="lv-assistant-body">
-        <div className="lv-bubble-user">{context?.briefing ?? "Erstelle eine Einladung zum Weihnachtsmarkt als A4-Poster und Story."}</div>
+        {(context?.briefing ?? "").trim() || !context ? (
+          <div className="lv-bubble-user">{context?.briefing ?? "Erstelle eine Einladung zum Weihnachtsmarkt als A4-Poster und Story."}</div>
+        ) : null}
+        {context?.documentName && <div className="lv-bubble-doc"><Icon name="file" size={13} /> {context.documentName}</div>}
+        {missing.length > 0 && (
+          <div className="lv-issue">
+            <div className="lv-issue-title"><Icon name="alert" size={15} /> Bitte prüfen</div>
+            <div className="lv-issue-detail">
+              {missing.map((k) => FACT_LABEL[k]).join(", ")} {missing.length === 1 ? "steht" : "stehen"} so weder im Briefing{context?.documentName ? ` noch in „${context.documentName}“` : ""}. Bitte mit dem Original vergleichen.
+            </div>
+          </div>
+        )}
         <p className="lv-assistant-text">
           {context?.rationale ?? `Entwurf aus ${kit.isDesignSystem ? `dem Design System „${kit.name}“` : "dem neutralen Stil (ohne Design System)"}.`}{" "}
           Doppelklick auf Text bearbeitet, Ziehen verschiebt, Ecken skalieren.
@@ -625,7 +642,7 @@ function AssistantPanel({
         {protectedFields.length > 0 && (
           <div className="lv-chip-row">
             {protectedFields.map((f) => (
-              <span key={f.id} className="lv-chip"><Icon name="lock" size={12} /> {f.label} geschützt</span>
+              <span key={f.id} className="lv-chip" title={f.source ? `Quelle: ${f.source}` : undefined}><Icon name="lock" size={12} /> {f.label} geschützt</span>
             ))}
           </div>
         )}
@@ -634,6 +651,7 @@ function AssistantPanel({
             <div><Icon name="check" size={14} /> Entwurf fertig nach {context.job.rounds} {context.job.rounds === 1 ? "Prüfrunde" : "Prüfrunden"}{context.job.fixes ? `, ${context.job.fixes} automatische Korrekturen` : ""}</div>
             <div><Icon name={openSpots.length ? "alert" : "check"} size={14} /> {openSpots.length ? `${openSpots.length} offene ${openSpots.length === 1 ? "Stelle" : "Stellen"} markiert` : "Keine offenen Stellen"}</div>
             {protectedFields.length > 0 && <div><Icon name="lock" size={14} /> Inhalt unverändert: {protectedFields.map((f) => f.label).join(", ")}</div>}
+            {sourceLabels.length > 0 && <div><Icon name="file" size={14} /> Fakten aus {sourceLabels.map((l) => (l === "Briefing" ? "dem Briefing" : `„${l}“`)).join(" und ")}</div>}
           </div>
         )}
         <div className="lv-section-label">Offene Stellen</div>
@@ -770,7 +788,7 @@ function RightPanel({
                 {l.type === "text" && field && l.override === null && (
                   <button
                     className={`lv-flag-btn ${isProt ? "" : "is-faint"}`}
-                    title={isProt ? "Geschützt: KI und Auto-Fix ändern diesen Text nie. Klicken zum Entsperren." : "Klicken zum Schützen"}
+                    title={`${isProt ? "Geschützt: KI und Auto-Fix ändern diesen Text nie. Klicken zum Entsperren." : "Klicken zum Schützen"}${field.source ? ` Quelle: ${field.source}.` : ""}`}
                     onClick={(e) => { e.stopPropagation(); onCommit(`${field.label} ${isProt ? "entsperrt" : "geschützt"}`, [contentChange(design, field.id, { protected: !isProt })]); }}
                   >
                     <Icon name={isProt ? "lock" : "unlock"} size={13} />

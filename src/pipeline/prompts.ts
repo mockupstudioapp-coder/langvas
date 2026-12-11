@@ -15,6 +15,7 @@ export function routerMessages(briefing: string): ChatMessage[] {
         "Fakten nie erfinden: Fehlt etwas, ist der Wert null.",
         "Datum kurz formatieren (Wochentag kurz, Tag, Monat ausgeschrieben, Uhrzeit), aber nichts hinzufügen, was nicht im Briefing steht.",
         "Sprache = Sprache des Briefings.",
+        "Hängt ein Dokument an, lies auch das. Widersprechen sich Briefing und Dokument, gilt das Briefing.",
         "Formate: poster-a4 (Plakat, Aushang, Druck) und story-9x16 (Story, Insta). Ohne Angabe beide.",
       ].join("\n"),
     },

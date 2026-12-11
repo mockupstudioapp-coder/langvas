@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ACCEPT } from "@/design-space/briefing/extract-config";
+import type { BriefingDocument } from "@/design-space/briefing/sources";
 import { Icon } from "@/design-space/editor/icons";
 import type { Job } from "@/pipeline/types";
 import { JobView } from "./JobView";
@@ -16,6 +18,9 @@ export function BriefingFlow({ kits, examples }: { kits: { id: string; name: str
   const [formats, setFormats] = useState<string[] | null>(null);
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [doc, setDoc] = useState<(BriefingDocument & { chars: number }) | null>(null);
+  const [docState, setDocState] = useState<{ busy: boolean; error: string | null; drag: boolean }>({ busy: false, error: null, drag: false });
+  const fileInput = useRef<HTMLInputElement>(null);
   const running = useRef(false);
   const sawRunning = useRef(false);
 
@@ -57,10 +62,29 @@ export function BriefingFlow({ kits, examples }: { kits: { id: string; name: str
     }
   }
 
+  async function attach(file: File | undefined) {
+    if (!file) return;
+    setDocState({ busy: true, error: null, drag: false });
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/briefing/extract", { method: "POST", body: form });
+      const data = await res.json().catch(() => ({ error: "Die Datei ließ sich nicht lesen." }));
+      if (!res.ok) throw new Error(data.error ?? "Die Datei ließ sich nicht lesen.");
+      setDoc({ name: data.name, text: data.text, truncated: data.truncated, chars: data.chars });
+      setDocState({ busy: false, error: null, drag: false });
+    } catch (e) {
+      setDocState({ busy: false, error: e instanceof Error ? e.message : String(e), drag: false });
+    } finally {
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
+
   async function start() {
     setError(null);
     try {
-      setJob(await post({ briefing, kitId, formats: formats ?? undefined }));
+      const document = doc ? { name: doc.name, text: doc.text, truncated: doc.truncated } : undefined;
+      setJob(await post({ briefing, document, kitId, formats: formats ?? undefined }));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -83,11 +107,34 @@ export function BriefingFlow({ kits, examples }: { kits: { id: string; name: str
         <div className="lv-assistant-head"><span className="lv-logo-dot" /> Open Canvas</div>
         <div className="lv-assistant-body">
           <div className="lv-section-label">Briefing</div>
-          <textarea className="lv-briefing" value={briefing} onChange={(e) => setBriefing(e.target.value)} rows={9} />
+          <div
+            className={`lv-briefing-box ${docState.drag ? "is-drag" : ""}`}
+            onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); if (!docState.drag) setDocState((s) => ({ ...s, drag: true })); } }}
+            onDragLeave={() => setDocState((s) => ({ ...s, drag: false }))}
+            onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); void attach(e.dataTransfer.files[0]); } }}
+          >
+            <textarea className="lv-briefing" value={briefing} onChange={(e) => setBriefing(e.target.value)} rows={9} placeholder="Beschreib das Event, oder häng ein Dokument an (Word, PDF, Text)." />
+            <div className="lv-briefing-tools">
+              {doc ? (
+                <span className="lv-doc-chip" title={doc.truncated ? "Sehr langes Dokument: die ersten 20.000 Zeichen werden gelesen." : undefined}>
+                  <Icon name="file" size={13} /> {doc.name}
+                  <small>{doc.chars.toLocaleString("de-DE")} Zeichen{doc.truncated ? ", gekürzt" : ""}</small>
+                  <button className="lv-flag-btn" title="Dokument entfernen" onClick={() => setDoc(null)}><Icon name="x" size={12} /></button>
+                </span>
+              ) : (
+                <button className="lv-btn lv-btn-sm" onClick={() => fileInput.current?.click()} disabled={docState.busy}>
+                  <Icon name={docState.busy ? "loader" : "file"} size={13} className={docState.busy ? "lv-spin" : undefined} /> {docState.busy ? "Wird gelesen …" : "Dokument anhängen"}
+                </button>
+              )}
+              <input ref={fileInput} type="file" accept={ACCEPT} hidden onChange={(e) => void attach(e.target.files?.[0])} />
+            </div>
+          </div>
+          {docState.error && <div className="lv-menu-error">{docState.error}</div>}
+          {!doc && !docState.error && <p className="lv-footnote">Word, PDF, Text oder Markdown, bis 4 MB. Fakten bekommen eine Quelle: Briefing oder Dokument.</p>}
           <div className="lv-section-label">Beispiele aus dem Testset</div>
           <div className="lv-chip-row">
             {examples.map((ex) => (
-              <button key={ex.id} className="lv-chip" onClick={() => { setBriefing(ex.text); setKitId(ex.kit); setFormats(ex.formats); setJob(null); localStorage.removeItem(ACTIVE_KEY); }}>
+              <button key={ex.id} className="lv-chip" onClick={() => { setBriefing(ex.text); setDoc(null); setKitId(ex.kit); setFormats(ex.formats); setJob(null); localStorage.removeItem(ACTIVE_KEY); }}>
                 {ex.id.replace("wm-", "")} · {ex.title}
               </button>
             ))}
@@ -103,7 +150,7 @@ export function BriefingFlow({ kits, examples }: { kits: { id: string; name: str
           <p className="lv-footnote">
             Mit Design System nutzt die Generierung Farben, Schriften, Assets, Regeln und Skills von {kits.find((k) => k.isDesignSystem)?.name}. Ohne Design System läuft derselbe Design Space mit neutralem Stil.
           </p>
-          <button className="lv-btn-primary lv-start" onClick={start} disabled={briefing.trim().length < 10}>
+          <button className="lv-btn-primary lv-start" onClick={start} disabled={briefing.trim().length < 10 && !doc}>
             <Icon name="sparkle" size={14} /> Entwurf erstellen
           </button>
           {error && <div className="lv-menu-error">{error}</div>}

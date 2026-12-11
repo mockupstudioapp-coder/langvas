@@ -279,3 +279,20 @@ button.lv-pill.is-action { background: var(--blue-soft); }
 .lv-field { border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
 .lv-field-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); }
 .lv-field-value { font-size: 13px; color: var(--ink); line-height: 1.35; }
+
+/* --- Briefing-Dokument (E1) --- */
+.lv-briefing-box { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: #fff; overflow: hidden; }
+.lv-briefing-box .lv-briefing { border: 0; border-radius: 0; resize: vertical; }
+.lv-briefing-box .lv-briefing:focus { outline: none; }
+.lv-briefing-box:focus-within { border-color: #b9c3f8; }
+.lv-briefing-box.is-drag { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(36, 71, 245, 0.12); }
+.lv-briefing-tools { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line); background: #fafafb; }
+.lv-btn-sm { padding: 5px 9px; font-size: 12.5px; }
+.lv-doc-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 4px 4px 4px 9px; font-size: 12.5px; color: var(--ink); }
+.lv-doc-chip small { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.lv-bubble-doc { align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 12.5px; background: #fff; }
+.lv-bubble-doc small { color: var(--muted); }
+.lv-field-source { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+.lv-field-source svg { flex: none; }
+.lv-field-source.is-missing { color: var(--warn); }
+.lv-field.is-missing { border-color: #f1d3c4; }

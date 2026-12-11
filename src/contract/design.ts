@@ -108,6 +108,8 @@ export const ContentFieldSchema = z.object({
   value: z.string(),
   /** Geschützt: KI und Auto-Fix dürfen diesen Text nie ändern. */
   protected: z.boolean().default(false),
+  /** Woher der Inhalt stammt, z. B. „Briefing“ oder der Name des Dokuments. */
+  source: z.string().optional(),
 });
 
 export const DesignSchema = z.object({

@@ -31,6 +31,8 @@ export function EditorLoader({ fallback }: { fallback: Design }) {
         rationale: plan.rationale,
         declined: plan.declinedWishes,
         facts: route.facts,
+        factSources: route.sources,
+        documentName: job.document?.name,
         // Prüfrunde = prüfen + bewerten; jede Reparaturrunde ist eine weitere
         job: {
           rounds: 1 + (repair?.rounds.length ?? 0),

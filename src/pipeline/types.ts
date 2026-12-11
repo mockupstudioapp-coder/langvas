@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Design } from "@/contract/design";
 import type { JudgeResult } from "@/design-system/judge/rubric";
 import type { LintIssue } from "@/design-system/lint/lint";
+import type { BriefingDocument, FactSources } from "@/design-space/briefing/sources";
 
 export const FormatIdSchema = z.enum(["poster-a4", "story-9x16"]);
 
@@ -18,7 +19,10 @@ export const RouteSchema = z.object({
   }),
   wishes: z.array(z.string()).describe("Gestaltungswünsche aus dem Briefing (Farben, Motive, Maskottchen ...)"),
 });
-export type Route = z.infer<typeof RouteSchema>;
+export type Route = z.infer<typeof RouteSchema> & {
+  /** Woher jeder Fakt stammt (von Langvas nachgeprüft, nicht von der KI behauptet). */
+  sources?: FactSources;
+};
 
 /** Planner: Inhalte und Entscheidungen. Fakten setzt die Pipeline selbst. */
 export const PlanSchema = z.object({
@@ -96,6 +100,8 @@ export interface Job {
   id: string;
   createdAt: number;
   briefing: string;
+  /** Angehängtes Briefing-Dokument (nur Text). */
+  document?: BriefingDocument;
   kitId: string;
   /** Erzwungene Formate (z. B. aus dem Testset), sonst entscheidet der Router. */
   formats?: z.infer<typeof FormatIdSchema>[];

@@ -7,6 +7,7 @@ import { checkFacts } from "@/design-system/lint/facts";
 import { lintDesign, type LintIssue } from "@/design-system/lint/lint";
 import { buildDesign, type SlotId } from "@/design-system/skills";
 import { editMessages, EditOutputSchema, mockEdit, toChanges } from "@/design-space/ai/edit";
+import { briefingInput, factSources, type BriefingDocument } from "@/design-space/briefing/sources";
 import { MockImage, MockLlm } from "./mock";
 import { imagePrompt, judgeMessages, plannerMessages, routerMessages } from "./prompts";
 import { FalImage, FalLlm, type ImageProvider, type LlmProvider } from "./providers";
@@ -29,12 +30,13 @@ const AUTO_FIX_RULES = new Set(["text-overflow", "safe-zone", "bleed", "min-font
 const REPAIR_BELOW = 4;
 const MAX_REPAIR_ROUNDS = 2;
 
-export function createJob(input: { briefing: string; kitId?: string | null; formats?: Job["formats"]; id?: string }): Job {
+export function createJob(input: { briefing: string; document?: BriefingDocument; kitId?: string | null; formats?: Job["formats"]; id?: string }): Job {
   const steps = Object.fromEntries(STEPS.map((s) => [s, { status: "pending", attempts: 0 }])) as Job["steps"];
   return {
     id: input.id ?? `job_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     createdAt: Date.now(),
     briefing: input.briefing,
+    ...(input.document ? { document: input.document } : {}),
     kitId: getBrandKit(input.kitId).id,
     formats: input.formats,
     status: "queued",
@@ -54,7 +56,7 @@ function providers(job: Job, kit: BrandKit, deps: Deps) {
   const key = process.env.FAL_KEY;
   const route = job.steps.route.output as Route | undefined;
   return {
-    llm: deps.llm ?? (key ? new FalLlm(key) : new MockLlm({ briefing: job.briefing, kit, route, judge: () => mockJudge(job) })),
+    llm: deps.llm ?? (key ? new FalLlm(key) : new MockLlm({ briefing: briefingInput(job), kit, route, judge: () => mockJudge(job) })),
     image: deps.image ?? (key ? new FalImage(key) : new MockImage()),
     renderer: deps.renderer ?? estimateRenderer,
   };
@@ -118,15 +120,16 @@ export async function runJob(job: Job, deps: Deps = {}, opts: { stopAfter?: Step
 type P = ReturnType<typeof providers>;
 const STEP_FNS: Record<StepName, (job: Job, kit: BrandKit, p: P) => Promise<unknown>> = {
   async route(job, _kit, p) {
-    const route = await p.llm.json({ role: "router", messages: routerMessages(job.briefing), schema: RouteSchema, schemaName: "route" });
+    const route: Route = await p.llm.json({ role: "router", messages: routerMessages(briefingInput(job)), schema: RouteSchema, schemaName: "route" });
     if (job.formats?.length) route.formats = job.formats;
-    if (!route.facts.date || !route.facts.place) throw new Error("Datum oder Ort fehlen im Briefing");
+    if (!route.facts.date || !route.facts.place) throw new Error(job.document ? "Datum oder Ort fehlen im Briefing und im Dokument" : "Datum oder Ort fehlen im Briefing");
+    route.sources = factSources(route.facts, job.briefing, job.document);
     return route;
   },
 
   async plan(job, kit, p) {
     const route = job.steps.route.output as Route;
-    return p.llm.json({ role: "planner", messages: plannerMessages(job.briefing, route, kit), schema: PlanSchema, schemaName: "plan" });
+    return p.llm.json({ role: "planner", messages: plannerMessages(briefingInput(job), route, kit), schema: PlanSchema, schemaName: "plan" });
   },
 
   async visual(job, kit, p): Promise<VisualResult> {
@@ -168,6 +171,7 @@ const STEP_FNS: Record<StepName, (job: Job, kit: BrandKit, p: P) => Promise<unkn
       kit,
       formats: route.formats,
       slots,
+      sources: slotSources(route),
       choices: { background: plan.background, visual: { kind: visual.kind, src: visual.src, assetRef: visual.assetRef } },
     });
   },
@@ -246,7 +250,7 @@ async function judgeDesign(job: Job, kit: BrandKit, p: P, check: CheckResult): P
   const images = [];
   for (const page of check.design.pages) images.push({ name: page.name, dataUrl: await p.renderer.screenshot(check.design, page.id) });
   const texts = [...textSnapshot(check.design).entries()].map(([k, v]) => `${k}: ${v.replaceAll("­", "")}`).join("\n");
-  const out = await p.llm.json({ role: "judge", messages: judgeMessages(job.briefing, route, kit, images, texts, check.issues.map((i) => `${i.ruleId} (${i.severity}): ${i.title}`)), schema: JudgeOutputSchema, schemaName: "judge" });
+  const out = await p.llm.json({ role: "judge", messages: judgeMessages(briefingInput(job), route, kit, images, texts, check.issues.map((i) => `${i.ruleId} (${i.severity}): ${i.title}`)), schema: JudgeOutputSchema, schemaName: "judge" });
   return evaluate(out.scores, out.suggestions, p.llm.name);
 }
 
@@ -295,4 +299,11 @@ function finish(job: Job) {
   job.result = { design: best.design, issues: best.issues, judge: best.judge, firstJudge: repair?.best ? first : null, repairs: repair?.rounds.length ?? 0 };
   const blocking = best.issues.some((i) => i.severity === "block");
   job.status = !blocking && best.judge.pass ? "done" : "needs_review";
+}
+
+/** Quelle der Fakten-Slots für das Design (nur was Langvas in Briefing oder Dokument gefunden hat). */
+function slotSources(route: Route): Partial<Record<SlotId, string>> {
+  const src = route.sources ?? {};
+  const label = (k: keyof typeof src) => (src[k]?.from ? src[k]!.label : undefined);
+  return { date: label("date"), place: label("place"), cta: label("deadline"), contact: label("contact") };
 }

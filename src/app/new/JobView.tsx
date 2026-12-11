@@ -3,6 +3,7 @@
 import type { Design, Page } from "@/contract/design";
 import type { JudgeResult } from "@/design-system/judge/rubric";
 import { getBrandKit } from "@/design-system/kits";
+import { FACT_LABEL, unsupportedFacts, type FactKey, type FactSource } from "@/design-space/briefing/sources";
 import { Icon } from "@/design-space/editor/icons";
 import { PageRenderer } from "@/design-space/renderer/PageRenderer";
 import type { CheckResult, Job, Plan, RepairOutput, Route, StepName, VisualResult } from "@/pipeline/types";
@@ -66,13 +67,17 @@ export function JobView({ job, onRetry, onNew }: { job: Job; onRetry: () => void
   const statuses = rowStatuses(job, rows, finished);
   const current = statuses.findIndex((s) => s === "running" || s === "failed");
   const facts = route?.facts;
+  const missing = unsupportedFacts(route?.sources);
+  const doc = job.document;
 
   return (
     <div className="lv-app">
       <aside className="lv-assistant">
         <div className="lv-assistant-head"><span className="lv-logo-dot" /> Open Canvas</div>
         <div className="lv-assistant-body">
-          <div className="lv-bubble-user">{job.briefing}</div>
+          {job.briefing.trim() && <div className="lv-bubble-user">{job.briefing}</div>}
+          {doc && <div className="lv-bubble-doc"><Icon name="file" size={13} /> {doc.name} <small>{doc.text.length.toLocaleString("de-DE")} Zeichen{doc.truncated ? ", gekürzt" : ""}</small></div>}
+          {route && doc && <span className="lv-chip"><Icon name="file" size={12} /> „{doc.name}“ gelesen</span>}
           {route && <span className="lv-chip"><Icon name="grid" size={12} /> Formate erkannt: {formats.map((f) => FORMAT_NAME[f]).join(" + ")}</span>}
           <span className="lv-chip"><Icon name="palette" size={12} /> {kit.isDesignSystem ? `${kit.examples.length} Markenbeispiele · Design System ${kit.name}` : "Neutraler Stil · ohne Design System"}</span>
           {facts && <span className="lv-chip"><Icon name="lock" size={12} /> Fakten gesichert: {factLabels(facts).join(", ")}</span>}
@@ -80,6 +85,14 @@ export function JobView({ job, onRetry, onNew }: { job: Job; onRetry: () => void
             Ich baue den Entwurf jetzt als Job: {formats.map((f) => FORMAT_NAME[f]).join(" und ")}, Inhalte geteilt. Du kannst den Tab schließen, der Stand wird nach jedem Schritt gespeichert.
             {facts ? ` ${factLabels(facts).join(", ")} sind geschützt und ändern sich nicht.` : ""}
           </p>
+          {missing.length > 0 && (
+            <div className="lv-issue">
+              <div className="lv-issue-title"><Icon name="alert" size={15} /> Bitte prüfen</div>
+              <div className="lv-issue-detail">
+                {missing.map((k) => FACT_LABEL[k]).join(", ")} {missing.length === 1 ? "steht" : "stehen"} so weder im Briefing{doc ? ` noch in „${doc.name}“` : ""}. Die KI hat {missing.length === 1 ? "den Wert" : "die Werte"} vielleicht umformuliert oder ergänzt. Rechts siehst du, was übernommen wurde.
+              </div>
+            </div>
+          )}
           {plan && (
             <>
               <div className="lv-section-label">Entscheidung und Grund</div>
@@ -176,7 +189,7 @@ export function JobView({ job, onRetry, onNew }: { job: Job; onRetry: () => void
             </div>
           </div>
 
-          <ContentPanel design={design} route={route} plan={plan} />
+          <ContentPanel design={design} route={route} plan={plan} docName={doc?.name} />
         </div>
         <div className="lv-bottombar">
           {formats.map((f, i) => (
@@ -231,20 +244,23 @@ function Skeleton({ format, accent, visualRunning }: { format: Page["format"]; a
   );
 }
 
-function ContentPanel({ design, route, plan }: { design?: Design; route?: Route; plan?: Plan }) {
-  type Field = { label: string; value: string; protected: boolean; shared: boolean };
+const SLOT_FACT: Record<string, FactKey> = { date: "date", place: "place", cta: "deadline", contact: "contact" };
+
+function ContentPanel({ design, route, plan, docName }: { design?: Design; route?: Route; plan?: Plan; docName?: string }) {
+  type Field = { label: string; value: string; protected: boolean; shared: boolean; source?: FactSource };
+  const src = (k: FactKey | undefined) => (k ? route?.sources?.[k] : undefined);
   let fields: Field[] = [];
   if (design) {
     const uses = (id: string) => design.pages.filter((p) => p.layers.some((l) => l.type === "text" && l.contentRef === id && !l.hidden)).length;
-    fields = Object.values(design.content).map((f) => ({ label: f.label, value: f.value.replaceAll("|", "").replaceAll("­", ""), protected: f.protected, shared: uses(f.id) > 1 }));
+    fields = Object.values(design.content).map((f) => ({ label: f.label, value: f.value.replaceAll("|", "").replaceAll("\u00ad", ""), protected: f.protected, shared: uses(f.id) > 1, source: src(SLOT_FACT[f.id]) }));
   } else if (route) {
     const f = route.facts;
     fields = [
       ...(plan ? [{ label: "Headline", value: plan.slots.headline.replaceAll("|", ""), protected: false, shared: true }] : []),
-      { label: "Datum", value: f.date, protected: true, shared: true },
-      { label: "Ort", value: f.place, protected: true, shared: true },
-      ...(f.deadline ? [{ label: "Anmeldung", value: `bis ${f.deadline}`, protected: true, shared: true }] : []),
-      ...(f.contact ? [{ label: "Kontakt", value: f.contact, protected: true, shared: false }] : []),
+      { label: "Datum", value: f.date, protected: true, shared: true, source: src("date") },
+      { label: "Ort", value: f.place, protected: true, shared: true, source: src("place") },
+      ...(f.deadline ? [{ label: "Anmeldung", value: `bis ${f.deadline}`, protected: true, shared: true, source: src("deadline") }] : []),
+      ...(f.contact ? [{ label: "Kontakt", value: f.contact, protected: true, shared: false, source: src("contact") }] : []),
     ];
   }
   return (
@@ -253,15 +269,24 @@ function ContentPanel({ design, route, plan }: { design?: Design; route?: Route;
       <div className="lv-panel-sub">Gilt für alle Formate</div>
       {fields.length === 0 && <div className="lv-panel-sub">Kommt, sobald das Briefing gelesen ist.</div>}
       {fields.map((f) => (
-        <div key={f.label} className="lv-field">
+        <div key={f.label} className={`lv-field ${f.source && !f.source.from ? "is-missing" : ""}`}>
           <div className="lv-field-head">
             <span>{f.label}</span>
             {f.protected ? <Icon name="lock" size={12} /> : f.shared ? <Icon name="link" size={12} /> : null}
           </div>
           <div className="lv-field-value">{f.value}</div>
+          {f.source && (
+            f.source.from ? (
+              <div className="lv-field-source" title={`${f.source.label}${f.source.quote ? `: „${f.source.quote}“` : ""}`}>
+                <Icon name="check" size={11} /> {f.source.from === "briefing" ? "Aus dem Briefing" : "Aus dem Dokument"}
+              </div>
+            ) : (
+              <div className="lv-field-source is-missing"><Icon name="alert" size={11} /> Nicht gefunden, bitte prüfen</div>
+            )
+          )}
         </div>
       ))}
-      {fields.length > 0 && <p className="lv-legend">Aus dem Briefing. Geschützte Felder ändert die KI nur mit deiner Zustimmung.</p>}
+      {fields.length > 0 && <p className="lv-legend">{docName ? `Aus dem Briefing und „${docName}“.` : "Aus dem Briefing."} Geschützte Felder ändert die KI nur mit deiner Zustimmung.</p>}
     </aside>
   );
 }

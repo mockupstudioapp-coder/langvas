@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_DOC_CHARS } from "@/design-space/briefing/extract";
 import { createJob, nextStep, runStep } from "@/pipeline/run";
 import { browserRenderer, estimateRenderer, type Renderer } from "@/pipeline/render";
 import type { Job } from "@/pipeline/types";
@@ -8,7 +9,14 @@ export const maxDuration = 300;
 
 const Body = z.union([
   z.object({ job: z.custom<Job>((v) => !!v && typeof v === "object" && "steps" in (v as object)) }),
-  z.object({ briefing: z.string().min(10), kitId: z.string().nullable().optional(), formats: z.array(z.enum(["poster-a4", "story-9x16"])).optional() }),
+  z
+    .object({
+      briefing: z.string(),
+      document: z.object({ name: z.string().min(1).max(200), text: z.string().min(1).max(MAX_DOC_CHARS), truncated: z.boolean().optional() }).optional(),
+      kitId: z.string().nullable().optional(),
+      formats: z.array(z.enum(["poster-a4", "story-9x16"])).optional(),
+    })
+    .refine((b) => b.briefing.trim().length >= 10 || !!b.document, "Briefing zu kurz und kein Dokument angehängt"),
 ]);
 
 /**

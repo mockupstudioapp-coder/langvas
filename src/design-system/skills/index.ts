@@ -163,6 +163,8 @@ export interface BuildInput {
   slots: Partial<Record<SlotId, string>>;
   /** Welche Slots geschützt werden (Standard: alle Fakten-Slots). */
   protectedSlots?: SlotId[];
+  /** Quelle je Slot („Briefing“ oder Dateiname), wird am Inhalt vermerkt. */
+  sources?: Partial<Record<SlotId, string>>;
   choices: CompositionChoices;
 }
 
@@ -174,7 +176,8 @@ export function buildDesign(input: BuildInput): Design {
     const raw = input.slots[def.id];
     if (!raw?.trim()) continue;
     const value = def.id === "headline" ? softHyphenate(raw.trim()) : raw.trim();
-    content[def.id] = { id: def.id, label: def.label, value, protected: protectedSlots.has(def.id) };
+    const source = input.sources?.[def.id];
+    content[def.id] = { id: def.id, label: def.label, value, protected: protectedSlots.has(def.id), ...(source ? { source } : {}) };
   }
   const allowed = input.formats.filter((f) => input.kit.skills.includes(f));
   const pages = allowed.map((f) => SKILLS[f].compose(content, input.choices, input.kit));
