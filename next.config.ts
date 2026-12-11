@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/export": ["./node_modules/@sparticuz/chromium/bin/**"],
     "/api/jobs/step": ["./node_modules/@sparticuz/chromium/bin/**"],
+    "/api/probe/step": ["./node_modules/@sparticuz/chromium/bin/**"],
   },
 };
 

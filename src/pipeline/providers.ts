@@ -13,7 +13,7 @@ export interface ChatMessage {
 }
 
 export interface LlmCall<T> {
-  role: "router" | "planner" | "judge" | "editor";
+  role: "router" | "planner" | "judge" | "editor" | "vision";
   messages: ChatMessage[];
   schema: z.ZodType<T>;
   schemaName: string;
@@ -35,6 +35,8 @@ export const MODELS = {
   planner: process.env.LANGVAS_PLANNER_MODEL ?? "anthropic/claude-sonnet-5.5",
   judge: process.env.LANGVAS_JUDGE_MODEL ?? "google/gemini-3.7-flash",
   editor: process.env.LANGVAS_EDITOR_MODEL ?? "anthropic/claude-sonnet-5.5",
+  /** Liest Bilder aus: Textblöcke mit Koordinaten, Reste im Hintergrund. Gemini kann Boxen. */
+  vision: process.env.LANGVAS_VISION_MODEL ?? "google/gemini-3.7-flash",
   image: process.env.LANGVAS_IMAGE_MODEL ?? "google/nano-banana-3",
 };
 
@@ -55,7 +57,7 @@ export class FalLlm implements LlmProvider {
     const body = {
       model,
       messages: call.messages,
-      temperature: call.role === "judge" ? 0 : 0.4,
+      temperature: call.role === "judge" || call.role === "vision" ? 0 : 0.4,
       response_format: {
         type: "json_schema",
         json_schema: { name: call.schemaName, strict: true, schema: z.toJSONSchema(call.schema, { target: "draft-7" }) },

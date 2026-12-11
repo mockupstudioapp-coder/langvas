@@ -31,6 +31,12 @@ export interface Store {
   putDesign(id: string, record: DesignRecord, baseVersion: number): Promise<PutResult>;
   getJob(id: string): Promise<Job | null>;
   putJob(job: Job): Promise<void>;
+  /** Abgeleitete Bilder (Ausschnitte, Hintergründe ohne Text, Vorschauen). Unveränderlich. */
+  getAsset(id: string): Promise<{ contentType: string; bytes: Buffer } | null>;
+  putAsset(id: string, contentType: string, bytes: Buffer): Promise<void>;
+  /** Läufe der Bild-Probe (frei strukturiertes JSON). */
+  getProbe<T>(id: string): Promise<T | null>;
+  putProbe(id: string, status: string, data: unknown): Promise<void>;
 }
 
 export const SCHEMA = [
@@ -44,6 +50,19 @@ export const SCHEMA = [
     updated_at timestamptz not null default now()
   )`,
   `create table if not exists langvas_jobs (
+    id text primary key,
+    status text not null,
+    data jsonb not null,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+  )`,
+  `create table if not exists langvas_assets (
+    id text primary key,
+    content_type text not null,
+    data text not null,
+    created_at timestamptz not null default now()
+  )`,
+  `create table if not exists langvas_probes (
     id text primary key,
     status text not null,
     data jsonb not null,
@@ -109,6 +128,28 @@ export function createSqlStore(sql: Sql, kind: Store["kind"] = "neon"): Store {
         [job.id, job.status, JSON.stringify(job)],
       );
     },
+    async getAsset(id) {
+      await ensure();
+      const rows = await sql.query<{ content_type: string; data: string }>("select content_type, data from langvas_assets where id = $1", [id]);
+      return rows[0] ? { contentType: rows[0].content_type, bytes: Buffer.from(rows[0].data, "base64") } : null;
+    },
+    async putAsset(id, contentType, bytes) {
+      await ensure();
+      await sql.query("insert into langvas_assets (id, content_type, data) values ($1, $2, $3) on conflict (id) do nothing", [id, contentType, bytes.toString("base64")]);
+    },
+    async getProbe<T>(id: string) {
+      await ensure();
+      const rows = await sql.query<{ data: T }>("select data from langvas_probes where id = $1", [id]);
+      return rows[0] ? parseJson<T>(rows[0].data) : null;
+    },
+    async putProbe(id, status, data) {
+      await ensure();
+      await sql.query(
+        `insert into langvas_probes (id, status, data) values ($1, $2, $3::jsonb)
+         on conflict (id) do update set status = excluded.status, data = excluded.data, updated_at = now()`,
+        [id, status, JSON.stringify(data)],
+      );
+    },
   };
 }
 
@@ -116,6 +157,8 @@ export function createSqlStore(sql: Sql, kind: Store["kind"] = "neon"): Store {
 export function createMemoryStore(): Store {
   const designs = new Map<string, StoredDesign>();
   const jobs = new Map<string, Job>();
+  const assets = new Map<string, { contentType: string; bytes: Buffer }>();
+  const probes = new Map<string, unknown>();
   return {
     kind: "memory",
     async health() {},
@@ -136,6 +179,19 @@ export function createMemoryStore(): Store {
     },
     async putJob(job) {
       jobs.set(job.id, structuredClone(job));
+    },
+    async getAsset(id) {
+      return assets.get(id) ?? null;
+    },
+    async putAsset(id, contentType, bytes) {
+      if (!assets.has(id)) assets.set(id, { contentType, bytes });
+    },
+    async getProbe<T>(id: string) {
+      const p = probes.get(id);
+      return p ? (structuredClone(p) as T) : null;
+    },
+    async putProbe(id, _status, data) {
+      probes.set(id, structuredClone(data));
     },
   };
 }

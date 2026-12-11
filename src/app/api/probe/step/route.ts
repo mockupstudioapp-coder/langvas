@@ -1,0 +1,63 @@
+import type { Browser } from "puppeteer-core";
+import { z } from "zod";
+import testset from "@/data/testset/weihnachtsmarkt.json";
+import { createProbe, nextProbeStep, probeContext, runProbeStep, type Probe } from "@/design-space/image-layout/probe";
+import { browserRenderer, estimateRenderer, type Renderer } from "@/pipeline/render";
+import { ID_RE, serverStore } from "@/storage/store";
+
+export const runtime = "nodejs";
+export const maxDuration = 300;
+
+const Body = z.union([
+  z.object({ briefingId: z.string().max(40) }),
+  z.object({ id: z.string().regex(ID_RE) }),
+  // Ohne Datenbank (lokal): der Browser hält den Lauf
+  z.object({ probe: z.custom<Probe>((v) => !!v && typeof v === "object" && "steps" in (v as object) && "routes" in (v as object)) }),
+]);
+
+const BROWSER_STEPS = new Set(["map", "compose", "verify"]);
+
+/** Ein Schritt der Bild-Probe pro Aufruf (zustandslos, fortsetzbar). */
+export async function POST(req: Request) {
+  const parsed = Body.safeParse(await req.json());
+  if (!parsed.success) return Response.json({ error: parsed.error.message }, { status: 400 });
+  const { store } = serverStore();
+  const body = parsed.data;
+
+  if ("briefingId" in body) {
+    const b = testset.briefings.find((x) => x.id === body.briefingId);
+    if (!b) return Response.json({ error: "Briefing nicht im Testset" }, { status: 404 });
+    const probe = createProbe({ briefingId: b.id, title: b.title, briefing: b.text, kitId: b.kit });
+    await store?.putProbe(probe.id, probe.status, probe);
+    return Response.json({ probe });
+  }
+
+  const probe = "id" in body ? await store?.getProbe<Probe>(body.id) : body.probe;
+  if (!probe) return Response.json({ error: "Probe nicht gefunden" }, { status: 404 });
+  const step = nextProbeStep(probe);
+  if (!step || probe.status === "failed") return Response.json({ probe });
+
+  let browser: Browser | undefined;
+  let renderer: Renderer = estimateRenderer;
+  if (BROWSER_STEPS.has(step) && process.env.LANGVAS_RENDERER !== "estimate") {
+    try {
+      const { launchBrowser } = await import("@/design-space/export/browser");
+      browser = await launchBrowser();
+      renderer = await browserRenderer(new URL(req.url).origin, browser);
+    } catch (e) {
+      probe.log.push(`Browser nicht verfügbar, Schätzung genutzt: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  try {
+    const ctx = await probeContext(probe, { renderer, browser, store });
+    const next = await runProbeStep(probe, ctx);
+    try {
+      await store?.putProbe(next.id, next.status, next);
+    } catch (e) {
+      next.log.push(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message.slice(0, 160) : e}`);
+    }
+    return Response.json({ probe: next });
+  } finally {
+    await browser?.close();
+  }
+}

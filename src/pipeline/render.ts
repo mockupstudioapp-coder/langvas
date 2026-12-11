@@ -1,3 +1,4 @@
+import type { Browser } from "puppeteer-core";
 import type { Design, Measurements, TextMeasure } from "@/contract/design";
 
 /**
@@ -54,10 +55,10 @@ export const estimateRenderer: Renderer = {
 };
 
 /** Headless Chrome gegen die eigene App (/render). Lokal Chrome, auf Vercel @sparticuz/chromium. */
-export async function browserRenderer(origin: string): Promise<Renderer> {
+export async function browserRenderer(origin: string, shared?: Browser): Promise<Renderer> {
   const { launchBrowser } = await import("@/design-space/export/browser");
   const { openRenderTab, measureTab } = await import("@/design-space/export/render-tab");
-  const browser = await launchBrowser();
+  const browser = shared ?? (await launchBrowser());
   return {
     name: "browser",
     async measure(design) {
@@ -76,7 +77,8 @@ export async function browserRenderer(origin: string): Promise<Renderer> {
       return `data:image/jpeg;base64,${b64}`;
     },
     async close() {
-      await browser.close();
+      // Einen geteilten Browser schließt, wer ihn gestartet hat
+      if (!shared) await browser.close();
     },
   };
 }

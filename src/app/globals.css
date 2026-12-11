@@ -375,3 +375,27 @@ button.lv-pill.is-action { background: var(--blue-soft); }
 .lv-abn-checks .lv-abn-verdict { width: 16px; height: 16px; }
 .lv-abn-measure { position: fixed; left: -30000px; top: 0; pointer-events: none; display: flex; gap: 20px; }
 @media (max-width: 1000px) { .lv-abn-grid { grid-template-columns: 1fr; } .lv-abn-detail-body { grid-template-columns: 1fr; } }
+
+/* Probe: Plakat aus dem Bild nachbauen */
+.lv-probe .lv-abn-grid { grid-template-columns: 300px 1fr; }
+.lv-probe-pick { display: flex; gap: 6px; flex-wrap: wrap; }
+.lv-probe-chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 12px; font-size: 12.5px; color: #3a3d46; }
+.lv-probe-chip.is-active { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+.lv-probe-chip:disabled { opacity: 0.6; }
+.lv-probe-h2 { margin-top: 16px !important; }
+.lv-probe-text { margin: 0 0 8px; line-height: 1.45; font-size: 12.5px; }
+.lv-probe-details { margin-top: 8px; font-size: 12px; }
+.lv-probe-details summary { cursor: pointer; color: var(--muted); }
+.lv-probe-details pre { white-space: pre-wrap; word-break: break-word; background: #fafbfc; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 11.5px; line-height: 1.45; max-height: 320px; overflow: auto; }
+.lv-probe-routes { display: flex; flex-direction: column; gap: 14px; }
+.lv-probe-route-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.lv-probe-thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 4px 0 10px; }
+.lv-probe-thumb { margin: 0; }
+.lv-probe-thumb figcaption { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+.lv-probe-frame { position: relative; aspect-ratio: 2 / 3; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #f5f6f8; display: grid; place-items: center; font-size: 12px; }
+.lv-probe-frame a { position: absolute; inset: 0; display: block; }
+.lv-probe-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lv-probe-box { position: absolute; border: 1.5px solid; border-radius: 2px; pointer-events: none; }
+.lv-probe-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11.5px; color: var(--muted); margin: 0; }
+.lv-probe-legend i { display: inline-block; width: 10px; height: 10px; border: 1.5px solid; border-radius: 2px; vertical-align: -1px; margin-right: 3px; }
+@media (max-width: 1000px) { .lv-probe .lv-abn-grid { grid-template-columns: 1fr; } .lv-probe-thumbs { grid-template-columns: 1fr 1fr; } }

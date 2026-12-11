@@ -161,18 +161,7 @@ const STEP_FNS: Record<StepName, (job: Job, kit: BrandKit, p: P) => Promise<unkn
     const route = job.steps.route.output as Route;
     const plan = job.steps.plan.output as Plan;
     const visual = job.steps.visual.output as VisualResult;
-    const en = route.language === "en";
-    const f = route.facts;
-    // Fakten kommen direkt aus dem Router, nie aus dem Planner.
-    const slots: Partial<Record<SlotId, string>> = {
-      eyebrow: plan.slots.eyebrow,
-      headline: plan.slots.headline,
-      program: plan.slots.program ?? undefined,
-      date: f.date,
-      place: f.place,
-      cta: f.deadline && plan.slots.ctaText ? `${plan.slots.ctaText} ${en ? "by" : "bis"} ${f.deadline} →` : undefined,
-      contact: f.contact ? `${en ? "Questions?" : "Fragen?"} ${f.contact}` : undefined,
-    };
+    const slots = slotTexts(route, plan);
     return buildDesign({
       id: job.id,
       title: plan.title,
@@ -309,8 +298,23 @@ function finish(job: Job) {
   job.status = !blocking && best.judge.pass ? "done" : "needs_review";
 }
 
+/** Texte je Slot. Fakten kommen direkt aus dem Router, nie aus dem Planner. */
+export function slotTexts(route: Route, plan: Plan): Partial<Record<SlotId, string>> {
+  const en = route.language === "en";
+  const f = route.facts;
+  return {
+    eyebrow: plan.slots.eyebrow,
+    headline: plan.slots.headline,
+    program: plan.slots.program ?? undefined,
+    date: f.date,
+    place: f.place,
+    cta: f.deadline && plan.slots.ctaText ? `${plan.slots.ctaText} ${en ? "by" : "bis"} ${f.deadline} →` : undefined,
+    contact: f.contact ? `${en ? "Questions?" : "Fragen?"} ${f.contact}` : undefined,
+  };
+}
+
 /** Quelle der Fakten-Slots für das Design (nur was Langvas in Briefing oder Dokument gefunden hat). */
-function slotSources(route: Route): Partial<Record<SlotId, string>> {
+export function slotSources(route: Route): Partial<Record<SlotId, string>> {
   const src = route.sources ?? {};
   const label = (k: keyof typeof src) => (src[k]?.from ? src[k]!.label : undefined);
   return { date: label("date"), place: label("place"), cta: label("deadline"), contact: label("contact") };
