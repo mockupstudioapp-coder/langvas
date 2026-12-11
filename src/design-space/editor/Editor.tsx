@@ -4,11 +4,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, u
 import { PageRenderer } from "@/design-space/renderer/PageRenderer";
 import { resolveColor, type BrandKit } from "@/contract/brand-kit";
 import { applyChanges, applyTextSafe, ContentGuardError, contentChange, layerChange, newId, type Change, type HistoryEntry } from "@/contract/changes";
-import { DesignSchema, isShared, textOf, type Design, type ImageLayer, type Layer, type Page, type TextLayer } from "@/contract/design";
+import { DesignSchema, isShared, textOf, type Backdrop, type Design, type ImageLayer, type Layer, type Page, type TextLayer } from "@/contract/design";
 import { brandChanges, planBrandApply, type BrandChoice } from "@/design-system/apply-brand";
 import { getBrandKit, listBrandKits } from "@/design-system/kits";
 import { checkFacts } from "@/design-system/lint/facts";
 import { lintDesign, type LintIssue, type Measurements } from "@/design-system/lint/lint";
+import { validBackdrop, withBackdrops } from "@/design-system/lint/backdrop";
+import { measureBackdrop } from "./measure-backdrop";
 import { FACT_LABEL, unsupportedFacts, type FactSources } from "@/design-space/briefing/sources";
 import { measurePage } from "@/design-space/measure";
 import { pageScale } from "./scale";
@@ -141,12 +143,25 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
     setMeasurements(m);
   }, [state.design, zoom, fontsReady, drag]);
 
+  // Kontrast am Bild hinter dem Text: Bilder ohne (gültiges) Helligkeitsraster hier vermessen
+  const [backdrops, setBackdrops] = useState<Record<string, Backdrop>>({});
+  const backdropPending = useRef(new Set<string>());
+  useEffect(() => {
+    for (const p of state.design.pages)
+      for (const l of p.layers) {
+        if (l.type !== "image" || validBackdrop(l) || backdrops[l.src] || backdropPending.current.has(l.src)) continue;
+        backdropPending.current.add(l.src);
+        void measureBackdrop(l.src).then((b) => b && setBackdrops((prev) => ({ ...prev, [b.src]: b })));
+      }
+  }, [state.design, backdrops]);
+  const checked = useMemo(() => withBackdrops(state.design, backdrops), [state.design, backdrops]);
+
   // Fakten, die die Person selbst geändert hat, gelten als ihre Entscheidung (Hinweis statt Block)
   const consent = useMemo(() => consentedFacts(seed, state.design, state.history, facts), [seed, state.design, state.history, facts]);
   // Prüfen wie in der Pipeline: Regeln des Design Systems plus Fakten aus dem Briefing
   const issues = useMemo(
-    () => [...checkFacts(state.design, consent.facts), ...consent.hints, ...lintDesign(state.design, kit, measurements)].filter((i) => !state.dismissed.includes(i.key)),
-    [state.design, kit, measurements, state.dismissed, consent],
+    () => [...checkFacts(state.design, consent.facts), ...consent.hints, ...lintDesign(checked, kit, measurements)].filter((i) => !state.dismissed.includes(i.key)),
+    [state.design, checked, kit, measurements, state.dismissed, consent],
   );
   // Der Archetyp hilft weiter: Nach einer Textänderung zieht das Layout nach (Rahmen breiter
   // oder höher, Folgendes rückt nach), im selben Verlaufsschritt. Bewusst Platziertes bleibt.
@@ -198,10 +213,10 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
     } catch {
       contentSafe = false;
     }
-    const conflicts = lintDesign(after, afterKit, {}).filter((i) => i.ruleId === "contrast").length;
+    const conflicts = lintDesign(withBackdrops(after, backdrops), afterKit, {}).filter((i) => i.ruleId === "contrast").length;
     const markers = visibleLayerDiff(state.design, kit, after, afterKit, state.activePageId).map((layerId, i) => ({ n: i + 1, layerId }));
     return { changes, after, afterKit, contentSafe, markers, counts: { auto, open, total: auto + open, conflicts } };
-  }, [brand, brandPlan, state.design, state.activePageId, kit]);
+  }, [brand, brandPlan, state.design, state.activePageId, kit, backdrops]);
   const applyBrand = () => {
     if (!brandResult?.changes.length || !brandResult.contentSafe || !brandPlan) return;
     dispatch({ type: "commit", label: `Marke angewendet: ${brandPlan.toName}`, changes: brandResult.changes });

@@ -64,6 +64,18 @@ export const LogoLayerSchema = LayerBase.extend({
   color: ColorSchema,
 });
 
+export const BackdropSchema = z.object({
+  /** Bild, aus dem das Raster stammt. */
+  src: z.string(),
+  /** Pixelmaße des Bildes (Seitenverhältnis für cover/contain). */
+  w: z.number().positive(),
+  h: z.number().positive(),
+  cols: z.number().int().positive(),
+  rows: z.number().int().positive(),
+  /** Base64, ein Byte pro Zelle (siehe design-system/lint/backdrop.ts). */
+  luma: z.string(),
+});
+
 export const ImageLayerSchema = LayerBase.extend({
   type: z.literal("image"),
   src: z.string(),
@@ -78,6 +90,8 @@ export const ImageLayerSchema = LayerBase.extend({
   crop: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), zoom: z.number().min(1).max(4) }).nullable().default(null),
   /** Bildplätze mit demselben Schlüssel zeigen in allen Formaten dasselbe Bild (wie geteilte Texte). */
   shared: z.string().nullable().default(null),
+  /** Helligkeitsraster des Bildes für die Kontrastprüfung (gilt nur, solange src gleich bleibt). */
+  backdrop: BackdropSchema.optional(),
 });
 
 export const LayerSchema = z.discriminatedUnion("type", [
@@ -138,6 +152,7 @@ export type TextLayer = z.infer<typeof TextLayerSchema>;
 export type ShapeLayer = z.infer<typeof ShapeLayerSchema>;
 export type LogoLayer = z.infer<typeof LogoLayerSchema>;
 export type ImageLayer = z.infer<typeof ImageLayerSchema>;
+export type Backdrop = z.infer<typeof BackdropSchema>;
 export type Layer = z.infer<typeof LayerSchema>;
 export type Page = z.infer<typeof PageSchema>;
 export type ContentField = z.infer<typeof ContentFieldSchema>;

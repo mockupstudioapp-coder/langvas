@@ -11,12 +11,12 @@ import type { Renderer } from "@/pipeline/render";
 import { createJob, runJob, slotSources, slotTexts } from "@/pipeline/run";
 import type { CheckResult, Job, Plan, Route } from "@/pipeline/types";
 import type { Store } from "@/storage/store";
-import { alignToTargets, composeImageDesign, useArtworkHeadline, type FitResult } from "./compose";
+import { alignToTargets, composeImageDesign, settleLayout, useArtworkHeadline, type FitResult } from "./compose";
 import { falClient, NB3, type FalClient, type FalImageFile, type FalOutcome, type FalPending } from "./fal";
 import { aspectFor, boxToFrame, boxToPixels, coverTransform, type Box } from "./geometry";
 import { mapSvgTexts, mappingMessages, MappingSchema, plateCheckMessages, PlateCheckSchema, type Mapping, type PlateCheck } from "./mapping";
 import { MOCK_ART, mockFal, mockPoster } from "./mock";
-import { buildMask, bytesToDataUrl, diffByMask, imageSize, inkShape, loadBytes, localCutout, meanColor, shapeSimilarity, toDataUrl, trimAlpha } from "./pixels";
+import { backdropOf, buildMask, bytesToDataUrl, diffByMask, imageSize, inkShape, loadBytes, localCutout, meanColor, shapeSimilarity, toDataUrl, trimAlpha } from "./pixels";
 import { artMessages, ArtSchema, DECOMPOSE_PROMPT, imageText, posterPrompt, REMOVE_TEXT_PROMPT, usedRefs, type ArtDirection } from "./prompt";
 
 /**
@@ -123,7 +123,7 @@ export function recomposeProbe(input: Probe): Probe {
     const r = p.routes[id];
     if (!r.plate || !r.mapping || !r.original) continue;
     r.status = "pending";
-    for (const k of ["error", "design", "fit", "missing", "headline", "preview", "jobId", "check"] as const) delete r[k];
+    for (const k of ["error", "design", "fit", "missing", "adjusted", "headline", "preview", "jobId", "check"] as const) delete r[k];
   }
   // Weg C liest das SVG neu (kostenlos, im Browser), damit Verbesserungen beim Lesen greifen
   const c = p.routes.C;
@@ -399,7 +399,8 @@ const STEP: Record<ProbeStep, StepFn> = {
         const logoColor = dark ? (kit.colors.white ? "brand.white" : "#FFFFFF") : kit.colors.navy ? "brand.navy" : "#111111";
         // Ohne Design System: die Headline-Schrift, die die Art Direction gewählt hat
         const free = kit.isDesignSystem ? null : (freeFont(p.art?.typeface) ?? freeFont("inter-display"));
-        const composed = composeImageDesign({ base: p.base!, kit, format: p.format, plate: r.plate, mapping: r.mapping, plateColor, logoColor, logoCorner, displayFont: free ? { family: free.family, weight: free.weight } : undefined });
+        const backdrop = await backdropOf(rasterBytes, r.plate.src);
+        const composed = composeImageDesign({ base: p.base!, kit, format: p.format, plate: r.plate, mapping: r.mapping, plateColor, backdrop, logoColor, logoCorner, displayFont: free ? { family: free.family, weight: free.weight } : undefined });
         const aligned = await alignToTargets(composed.design, composed.targets, ctx.renderer);
         r.design = aligned.design;
         r.fit = aligned.fit;
@@ -484,6 +485,11 @@ const STEP: Record<ProbeStep, StepFn> = {
           ? { clean: true, leftovers: [], artifacts: [] }
           : await ctx.llm.json({ role: "vision", messages: plateCheckMessages(await toDataUrl(plate, 1024)), schema: PlateCheckSchema, schemaName: "plate_check" });
         r.check = { ...check, diffOutside: round1(diff.outside), diffInside: diff.inside === null ? null : round1(diff.inside) };
+        // Letzter Schliff: Safe Zone und Kontrast, gemessen am Bild hinter dem Text
+        const settled = await settleLayout(r.design, getBrandKit(p.kitId), ctx.renderer);
+        r.design = settled.design;
+        r.adjusted = settled.notes;
+        if (settled.notes.length) p.log.push(`verify ${id}: ${settled.notes.join("; ")}`);
         if (ctx.renderer.screenshot) {
           const shot = await ctx.renderer.screenshot(r.design, r.design.pages[0].id);
           r.preview = await saveAsset(p, ctx, `${id.toLowerCase()}-preview`, await loadBytes(shot), "image/jpeg");

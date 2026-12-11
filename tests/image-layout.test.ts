@@ -208,6 +208,10 @@ describe("Bild nachbauen: Probe im Testbetrieb", () => {
       expect(r.design?.pages[0].layers.filter((l) => l.type === "text").length).toBeGreaterThanOrEqual(6);
       expect(r.check?.diffOutside).toBeLessThan(5);
       expect(r.jobId).toBe(`${p.id}-${id}`);
+      // Hintergrund trägt sein Helligkeitsraster (Kontrast am Bild), der letzte Schliff ist gelaufen
+      const bg = r.design!.pages[0].layers.find((l) => l.id === "p-bg");
+      expect(bg?.type === "image" && bg.backdrop?.src === bg.src).toBe(true);
+      expect(Array.isArray(r.adjusted)).toBe(true);
       expect(await store.getJob(r.jobId!)).not.toBeNull();
     }
 

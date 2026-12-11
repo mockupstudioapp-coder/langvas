@@ -512,6 +512,7 @@ function RouteCard({ id, r, probe }: { id: RouteId; r: RouteResult; probe: Probe
             />
           )}
           {!!r.missing?.length && <Check ok={false} text={`Nicht im Bild, an Standardstelle gesetzt: ${r.missing.map((s) => SLOT_NAME[s]).join(", ")}`} />}
+          {r.adjusted?.map((a) => <Check key={a} ok text={`Nachgebessert: ${a}`} />)}
         </ul>
       )}
       {r.jobId && r.status === "done" && (
@@ -591,6 +592,7 @@ export function probeReport(p: Probe): string {
     if (r.fit?.length) lines.push(`- Deckung: ${r.fit.map((f) => `${SLOT_NAME[f.slot]} ${Math.round(f.overlap * 100)} %`).join(", ")}`);
     if (r.headline) lines.push(`- Headline: ${r.headline.decision === "text" ? "echte Schrift" : "Artwork"}, Stil ${r.headline.style ?? "?"}, Ähnlichkeit ${r.headline.score ?? "–"}`);
     if (r.missing?.length) lines.push(`- Nicht im Bild: ${r.missing.map((s) => SLOT_NAME[s]).join(", ")}`);
+    for (const a of r.adjusted ?? []) lines.push(`- Nachgebessert: ${a}`);
     lines.push(`- Zeit ${Math.round(r.ms / 1000)} s, Kosten ${fmtUsd(r.costUsd)}${r.costKnown ? "" : "+"}`, "");
   }
   return lines.join("\n");

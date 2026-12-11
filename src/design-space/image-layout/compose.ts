@@ -1,6 +1,8 @@
 import type { BrandKit } from "@/contract/brand-kit";
-import { textOf, type Design, type ImageLayer, type Layer, type Measurements, type Page, type TextLayer, type TextMeasure, type TextStyle } from "@/contract/design";
+import { textOf, type Backdrop, type Design, type ImageLayer, type Layer, type Measurements, type Page, type TextLayer, type TextMeasure, type TextStyle } from "@/contract/design";
+import { applyChanges } from "@/contract/changes";
 import { parseHex } from "@/design-system/lint/color";
+import { lintDesign } from "@/design-system/lint/lint";
 import type { SlotId } from "@/design-system/skills";
 import type { Renderer } from "@/pipeline/render";
 import { boxToFrame, coverTransform, iou, type Box, type Frame } from "./geometry";
@@ -19,8 +21,10 @@ export interface ComposeInput {
   format: Page["format"];
   plate: { src: string; width: number; height: number };
   mapping: Mapping;
-  /** Durchschnittsfarbe des Hintergrunds (Seitenfarbe unter dem Bild, Kontrastprüfung). */
+  /** Durchschnittsfarbe des Hintergrunds (Seitenfarbe unter dem Bild). */
   plateColor: string;
+  /** Helligkeitsraster des Hintergrunds: Die Kontrastprüfung misst damit am Bild hinter dem Text. */
+  backdrop?: Backdrop;
   logoColor: string;
   logoCorner: "top-left" | "top-right" | "bottom-left" | "bottom-right";
   /** Ohne Design System: freie Headline-Schrift, die die Art Direction gewählt hat. */
@@ -109,7 +113,7 @@ export function composeImageDesign(input: ComposeInput): Composed {
   const bg: ImageLayer = {
     id: `${prefix}-bg`, name: "Hintergrund", type: "image", src: plate.src, assetRef: null, fit: "cover", alt: "Hintergrundbild",
     crop: null, shared: null, x: -tpl.bleed, y: -tpl.bleed, w: tpl.width + 2 * tpl.bleed, h: tpl.height + 2 * tpl.bleed,
-    rotation: 0, hidden: false, pinned: true,
+    rotation: 0, hidden: false, pinned: true, ...(input.backdrop ? { backdrop: input.backdrop } : {}),
   };
   layers.push(bg);
 
@@ -351,3 +355,95 @@ export function slotName(slot: SlotId): string {
 }
 
 export type { Box };
+
+const isFullBleed = (page: Page, l: Layer) => l.x <= 0.5 && l.y <= 0.5 && l.x + l.w >= page.width - 0.5 && l.y + l.h >= page.height - 0.5;
+
+/**
+ * Nano Banana malt im Seitenverhältnis 2:3, A4 ist etwas breiter: Oben und unten fällt beim
+ * Zuschnitt ein Streifen weg, Texte am Rand landen dann außerhalb der Safe Zone. Der
+ * Hintergrund ist textfrei, also rücken wir sie nach innen. Was darunter oder daneben steht
+ * und zu nah käme, rückt mit (Abstände bleiben). Mehr als 12 % der Seitenhöhe nie.
+ */
+export function nudgeIntoSafeZone(design: Design, m: Measurements): { design: Design; moved: string[] } {
+  const moved: string[] = [];
+  const pages = design.pages.map((page) => {
+    const s = page.safeZone;
+    if (!s) return page;
+    const zone = { l: s.left, t: s.top, r: page.width - s.right, b: page.height - s.bottom };
+    const items = page.layers.flatMap((l): { l: Layer; box: Frame }[] => {
+      if (l.hidden || l.pinned) return [];
+      if (l.type === "text") {
+        const ink = m[page.id]?.[l.id]?.ink;
+        const box = l.style.background ? { x: l.x, y: l.y, w: l.w, h: l.h } : ink && ink.w > 0 && ink.h > 0 ? ink : null;
+        return box ? [{ l, box }] : [];
+      }
+      if (l.type === "logo" || (l.type === "image" && !isFullBleed(page, l))) return [{ l, box: { x: l.x, y: l.y, w: l.w, h: l.h } }];
+      return [];
+    });
+    const hov = (a: Frame, b: Frame) => a.x < b.x + b.w && b.x < a.x + a.w;
+    const limit = page.height * 0.12;
+    const shift = new Map<string, number>();
+    const mid = page.height / 2;
+
+    // Oben: von oben nach unten, nach unten schieben
+    const top = items.filter((i) => i.box.y + i.box.h / 2 < mid).sort((a, b) => a.box.y - b.box.y);
+    for (const i of top) {
+      let want = Math.max(0, zone.t - i.box.y);
+      for (const j of top) {
+        const dj = shift.get(j.l.id) ?? 0;
+        if (j === i || dj <= 0 || !hov(i.box, j.box) || j.box.y + j.box.h > i.box.y + 0.25 * i.box.h) continue;
+        const gap = Math.max(0, i.box.y - (j.box.y + j.box.h));
+        const keep = Math.min(gap, Math.max(4, 0.5 * i.box.h));
+        want = Math.max(want, j.box.y + j.box.h + dj + keep - i.box.y);
+      }
+      if (want > 0.05 && want <= limit) shift.set(i.l.id, want);
+    }
+    // Unten: von unten nach oben, nach oben schieben
+    const bottom = items.filter((i) => i.box.y + i.box.h / 2 >= mid).sort((a, b) => b.box.y + b.box.h - (a.box.y + a.box.h));
+    for (const i of bottom) {
+      const iBottom = i.box.y + i.box.h;
+      let want = Math.max(0, iBottom - zone.b);
+      for (const j of bottom) {
+        const dj = -(shift.get(j.l.id) ?? 0);
+        if (j === i || dj <= 0 || !hov(i.box, j.box) || j.box.y < iBottom - 0.25 * i.box.h) continue;
+        const gap = Math.max(0, j.box.y - iBottom);
+        const keep = Math.min(gap, Math.max(4, 0.5 * i.box.h));
+        want = Math.max(want, iBottom - (j.box.y - dj - keep));
+      }
+      if (want > 0.05 && want <= limit) shift.set(i.l.id, -want);
+    }
+
+    if (!shift.size && !items.some((i) => i.box.x < zone.l || i.box.x + i.box.w > zone.r)) return page;
+    const layers = page.layers.map((l) => {
+      const it = items.find((i) => i.l === l);
+      if (!it) return l;
+      const dy = shift.get(l.id) ?? 0;
+      // Seitlich nur, wenn es in die Breite passt (zu breite Texte meldet die Prüfung)
+      const fits = it.box.w <= zone.r - zone.l;
+      const dx = !fits ? 0 : it.box.x < zone.l ? zone.l - it.box.x : it.box.x + it.box.w > zone.r ? zone.r - (it.box.x + it.box.w) : 0;
+      if (Math.abs(dx) < 0.05 && Math.abs(dy) < 0.05) return l;
+      moved.push(l.name);
+      return { ...l, x: Math.round((l.x + dx) * 10) / 10, y: Math.round((l.y + dy) * 10) / 10 };
+    });
+    return { ...page, layers };
+  });
+  return { design: { ...design, pages }, moved };
+}
+
+/**
+ * Letzter Schliff vor der Vorschau: in die Safe Zone rücken, dann Schriftfarben, die auf dem
+ * Bild dahinter zu wenig Kontrast haben, durch die Markenfarbe mit dem besten Kontrast
+ * ersetzen. Eine ruhige Fläche hinter den Text legt nur die Person selbst (Vorschlag im Editor).
+ */
+export async function settleLayout(design: Design, kit: BrandKit, renderer: Renderer): Promise<{ design: Design; notes: string[] }> {
+  const notes: string[] = [];
+  const nudged = nudgeIntoSafeZone(design, await renderer.measure(design));
+  let d = nudged.design;
+  if (nudged.moved.length) notes.push(`in die Safe Zone gerückt: ${nudged.moved.join(", ")}`);
+  const recolor = lintDesign(d, kit, await renderer.measure(d)).filter((i) => i.ruleId === "contrast" && i.fix?.label.startsWith("Farbe"));
+  if (recolor.length) {
+    d = applyChanges(d, recolor.flatMap((i) => i.fix!.changes));
+    notes.push(`Schriftfarbe für Kontrast: ${recolor.map((i) => `${i.title.split(":")[0]} → ${i.fix!.label.slice(8)}`).join(", ")}`);
+  }
+  return { design: d, notes };
+}

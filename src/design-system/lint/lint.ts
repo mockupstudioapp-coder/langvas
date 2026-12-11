@@ -2,7 +2,8 @@ import { findAsset, resolveColor, type BrandKit, type BrandRule } from "@/contra
 import { layerChange, type Change } from "@/contract/changes";
 import { isShared, textOf, type Design, type Layer, type Measurements, type Page, type TextLayer, type TextMeasure } from "@/contract/design";
 export type { Measurements, TextMeasure } from "@/contract/design";
-import { contrastRatio, parseHex } from "./color";
+import { contrastRatio, luminance, parseHex } from "./color";
+import { backdropLuminances, contrastOnBackdrop } from "./backdrop";
 import { proposeShorter } from "./shorten";
 import { flowGrow } from "../layout/flow";
 
@@ -186,21 +187,76 @@ function safeZone(design: Design, page: Page, layer: Layer, m: TextMeasure | und
   };
 }
 
-function contrast(design: Design, kit: BrandKit, page: Page, layer: TextLayer, rule: BrandRule): LintIssue | null {
-  const fg = parseHex(resolveColor(kit, layer.style.color)!);
-  const bgHex = resolveColor(kit, layer.style.background ?? page.background)!;
-  const bg = parseHex(bgHex);
-  // Halbtransparente Schrift auf Untergrund mischen.
-  const mixed = { r: fg.r * fg.a + bg.r * (1 - fg.a), g: fg.g * fg.a + bg.g * (1 - fg.a), b: fg.b * fg.a + bg.b * (1 - fg.a), a: 1 };
-  const ratio = contrastRatio(mixed, bg);
+/** Mindestkontrast für diese Schrift (große oder fette Schrift braucht weniger). */
+export function contrastNeed(page: Page, layer: TextLayer, rule: BrandRule): number {
   // Story-Pixel: 1080 px Breite entsprechen ca. 360 pt Bildschirmbreite.
   const sizePt = page.unit === "pt" ? layer.style.size : layer.style.size / 3;
   const largePt = Number(rule.params.largePt ?? 18);
-  const need = sizePt >= largePt || (layer.style.weight >= 700 && sizePt >= 14) ? Number(rule.params.largeRatio ?? 3) : Number(rule.params.ratio ?? 4.5);
+  return sizePt >= largePt || (layer.style.weight >= 700 && sizePt >= 14) ? Number(rule.params.largeRatio ?? 3) : Number(rule.params.ratio ?? 4.5);
+}
+
+/**
+ * Kontrast einer Schriftfarbe zu dem, was wirklich hinter dem Text liegt: eigene Fläche des
+ * Textes, sonst das Bild darunter (Helligkeitsraster), sonst die Seitenfarbe.
+ */
+export function textContrast(kit: BrandKit, page: Page, layer: TextLayer, m: TextMeasure | undefined): { of: (hex: string) => number; onImage: boolean } {
+  const own = layer.style.background ? parseHex(resolveColor(kit, layer.style.background)!) : null;
+  const index = page.layers.indexOf(layer);
+  const box = m?.ink && m.ink.w > 0 && m.ink.h > 0 ? m.ink : { x: layer.x, y: layer.y, w: layer.w, h: layer.h };
+  const lums = own ? null : backdropLuminances(kit, page, index < 0 ? page.layers.length : index, box);
+  if (lums) {
+    return {
+      onImage: true,
+      of: (hex) => {
+        const c = parseHex(hex);
+        // Halbtransparente Schrift: mit der mittleren Helligkeit dahinter mischen
+        const mid = [...lums].sort((a, b) => a - b)[Math.floor(lums.length / 2)];
+        return contrastOnBackdrop(c.a * luminance(c) + (1 - c.a) * mid, lums);
+      },
+    };
+  }
+  const bg = own ?? parseHex(resolveColor(kit, page.background)!);
+  return {
+    onImage: false,
+    of: (hex) => {
+      const fg = parseHex(hex);
+      // Halbtransparente Schrift auf Untergrund mischen.
+      const mixed = { r: fg.r * fg.a + bg.r * (1 - fg.a), g: fg.g * fg.a + bg.g * (1 - fg.a), b: fg.b * fg.a + bg.b * (1 - fg.a), a: 1 };
+      return contrastRatio(mixed, bg);
+    },
+  };
+}
+
+function contrast(design: Design, kit: BrandKit, page: Page, layer: TextLayer, m: TextMeasure | undefined, rule: BrandRule): LintIssue | null {
+  const { of, onImage } = textContrast(kit, page, layer, m);
+  const ratio = of(resolveColor(kit, layer.style.color)!);
+  const need = contrastNeed(page, layer, rule);
   if (ratio >= need) return null;
 
-  const candidates = Object.keys(kit.colors).map((k) => ({ token: `brand.${k}`, ratio: contrastRatio(parseHex(kit.colors[k]), bg) }));
+  const candidates = Object.keys(kit.colors).map((k) => ({ token: `brand.${k}`, ratio: of(kit.colors[k]) }));
   const best = candidates.sort((a, b) => b.ratio - a.ratio)[0];
+  let fix: LintFix | undefined;
+  if (best && best.ratio >= need) {
+    fix = { label: `Farbe → ${best.token.slice(6)}`, changes: [layerChange(design, page.id, layer.id, { style: { ...layer.style, color: best.token } })] };
+  } else if (onImage) {
+    // Unruhiges Bild, keine Farbe reicht: eine ruhige Fläche hinter den Text
+    const fg = parseHex(resolveColor(kit, layer.style.color)!);
+    const plate = Object.keys(kit.colors)
+      .map((k) => ({ token: `brand.${k}`, ratio: contrastRatio(fg, parseHex(kit.colors[k])) }))
+      .sort((a, b) => b.ratio - a.ratio)[0];
+    if (plate && plate.ratio >= need) {
+      const pad = Math.round(layer.style.size * 0.4 * 10) / 10;
+      fix = {
+        label: `Fläche dahinter: ${plate.token.slice(6)}`,
+        changes: [
+          layerChange(design, page.id, layer.id, {
+            x: layer.x - pad, y: layer.y - pad / 2, w: layer.w + 2 * pad, h: layer.h + pad,
+            style: { ...layer.style, background: plate.token, paddingX: layer.style.paddingX + pad, paddingY: layer.style.paddingY + pad / 2 },
+          }),
+        ],
+      };
+    }
+  }
   return {
     key: `${rule.id}:${page.id}:${layer.id}`,
     ruleId: rule.id,
@@ -208,10 +264,8 @@ function contrast(design: Design, kit: BrandKit, page: Page, layer: TextLayer, r
     pageId: page.id,
     layerId: layer.id,
     title: `${layer.name}: Kontrast ${ratio.toFixed(1)}:1 zu gering`,
-    detail: `Mindestens ${need}:1 · Regel „Kontrast“ · ${page.name}`,
-    fix: best && best.ratio >= need
-      ? { label: `Farbe → ${best.token.slice(6)}`, changes: [layerChange(design, page.id, layer.id, { style: { ...layer.style, color: best.token } })] }
-      : undefined,
+    detail: `Mindestens ${need}:1${onImage ? ", gemessen am Bild dahinter" : ""} · Regel „Kontrast“ · ${page.name}`,
+    fix,
   };
 }
 
@@ -291,7 +345,7 @@ export function lintDesign(design: Design, kit: BrandKit, measurements: Measurem
             issue = safeZone(design, page, layer, m, rule);
             break;
           case "contrast":
-            if (layer.type === "text") issue = contrast(design, kit, page, layer, rule);
+            if (layer.type === "text") issue = contrast(design, kit, page, layer, m, rule);
             break;
           case "min-font-size":
             if (layer.type === "text") issue = minFontSize(design, page, layer, rule);

@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
+import type { Backdrop } from "@/contract/design";
+import { BACKDROP_COLS, BACKDROP_SUPERSAMPLE, backdropRows, encodeGrid, lumaGrid } from "@/design-system/lint/backdrop";
 import { boxToPixels, type Box } from "./geometry";
 
 /**
@@ -91,6 +93,15 @@ export async function diffByMask(original: Buffer, plate: Buffer, mask: Buffer |
     if (m && m[i] > 127) { inSum += d; inN++; } else { outSum += d; outN++; }
   }
   return { outside: outN ? (outSum / outN / 255) * 100 : 0, inside: inN ? (inSum / inN / 255) * 100 : null };
+}
+
+/** Helligkeitsraster für die Kontrastprüfung (gleiche Kodierung wie im Editor). */
+export async function backdropOf(buf: Buffer, src: string): Promise<Backdrop> {
+  const { width, height } = await imageSize(buf);
+  const cols = BACKDROP_COLS, rows = backdropRows(width, height, cols);
+  const k = BACKDROP_SUPERSAMPLE;
+  const { data, info } = await sharp(buf).ensureAlpha().resize(cols * k, rows * k, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
+  return { src, w: width, h: height, cols, rows, luma: encodeGrid(lumaGrid(data, info.width, info.height, cols, rows)) };
 }
 
 /** Durchschnittsfarbe (ganzes Bild oder eine Box) als Hex. */

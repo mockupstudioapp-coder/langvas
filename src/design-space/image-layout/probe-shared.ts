@@ -78,6 +78,8 @@ export interface RouteResult {
   check?: PlateCheck & { diffOutside: number | null; diffInside: number | null };
   fit?: FitResult[];
   missing?: SlotId[];
+  /** Letzter Schliff vor der Vorschau (Safe Zone, Schriftfarbe für Kontrast). */
+  adjusted?: string[];
   headline?: HeadlineDecision;
   design?: Design;
   preview?: string;

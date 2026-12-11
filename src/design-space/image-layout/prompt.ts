@@ -191,7 +191,7 @@ export function posterPrompt(input: {
     `Layout: headline in the ${art.layout.headline} part, details block in the ${art.layout.details} part, text aligned ${art.layout.align}.${kit.logo.wordmark ? ` Keep a calm, empty area in the ${art.layout.logoCorner} corner, about 22% of the width, for a logo that is added later.` : ""} Do not draw any logo, emblem, monogram, signature or brand mark.`,
     story
       ? "Margins: keep all text away from the top 14% and the bottom 15% (app interface) and at least 7% from the sides."
-      : "Margins: keep all text at least 7% of the width away from every edge. The outer 2% are trimmed in print, so the background must run to the very edge.",
+      : "Margins: keep all text at least 7% of the width away from the left and right edges and at least 10% of the height away from the top and bottom edges, because the image is trimmed to A4 later and loses a strip at the top and bottom. The background and imagery must still run to the very edge.",
     ...(refs.length
       ? [
           `Reference images are attached (image 1 to ${refs.length}). Use them like this:`,
