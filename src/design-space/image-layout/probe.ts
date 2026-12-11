@@ -127,7 +127,11 @@ export async function runProbeStep(input: Probe, ctx: ProbeContext): Promise<Pro
   st.startedAt ??= Date.now();
   try {
     const done = await STEP[step](p, ctx);
-    if (done) {
+    if (done === "more") {
+      // Ein Teil (eine Route) ist fertig, der Rest kommt beim nächsten Aufruf: bleibt unter dem Zeitlimit
+      st.status = "pending";
+      st.attempts--;
+    } else if (done) {
       st.status = "done";
       st.finishedAt = Date.now();
       st.error = undefined;
@@ -151,7 +155,8 @@ export async function runProbeStep(input: Probe, ctx: ProbeContext): Promise<Pro
 
 // ---------------------------------------------------------------------------
 
-type StepFn = (p: Probe, ctx: ProbeContext) => Promise<boolean>;
+/** true = fertig, false = wartet auf FAL, "more" = ein Teil fertig, weiter beim nächsten Aufruf. */
+type StepFn = (p: Probe, ctx: ProbeContext) => Promise<boolean | "more">;
 
 async function saveAsset(p: Probe, ctx: ProbeContext, name: string, bytes: Buffer, contentType: string): Promise<string> {
   if (!ctx.store) return bytesToDataUrl(bytes, contentType);
@@ -327,9 +332,11 @@ const STEP: Record<ProbeStep, StepFn> = {
 
   async compose(p, ctx) {
     const kit = getBrandKit(p.kitId);
-    for (const id of ROUTES) {
+    const todo = ROUTES.filter((id) => { const r = p.routes[id]; return r.status !== "failed" && !r.design && !!r.plate && !!r.mapping && !!r.original; });
+    // Eine Route pro Aufruf: jede misst mehrmals im Browser, zusammen könnte das Zeitlimit reißen
+    for (const id of todo.slice(0, 1)) {
       const r = p.routes[id];
-      if (r.status === "failed" || r.design || !r.plate || !r.mapping || !r.original) continue;
+      if (!r.plate || !r.mapping || !r.original) continue;
       try {
         const t0 = Date.now();
         const rasterBytes = await bytesOf(ctx, r.plateRaster ?? r.plate.src);
@@ -345,11 +352,12 @@ const STEP: Record<ProbeStep, StepFn> = {
         r.missing = composed.missing;
         r.headline = await headlineDecision(p, ctx, r);
         r.ms += Date.now() - t0;
+        p.log.push(`compose ${id}: ${Math.round((Date.now() - t0) / 1000)} s`);
       } catch (e) {
         fail(p, id, e);
       }
     }
-    return true;
+    return todo.length > 1 ? "more" : true;
   },
 
   async cutout(p, ctx) {
@@ -408,9 +416,10 @@ const STEP: Record<ProbeStep, StepFn> = {
   },
 
   async verify(p, ctx) {
-    for (const id of ROUTES) {
+    const todo = ROUTES.filter((id) => p.routes[id].status !== "failed" && p.routes[id].status !== "done" && !!p.routes[id].design);
+    for (const id of todo.slice(0, 1)) {
       const r = p.routes[id];
-      if (r.status === "failed" || !r.design) continue;
+      if (!r.design) continue;
       try {
         const t0 = Date.now();
         const original = await bytesOf(ctx, r.original!.src);
@@ -433,7 +442,7 @@ const STEP: Record<ProbeStep, StepFn> = {
         fail(p, id, e);
       }
     }
-    return true;
+    return todo.length > 1 ? "more" : true;
   },
 };
 

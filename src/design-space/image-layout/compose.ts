@@ -215,8 +215,9 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
  * Mehrzeilige Texte bekommen die Breite aus dem Bild und so viel Luft, dass die Zeilenzahl
  * passt; die Größe folgt der Höhe. Buttons bleiben auf der Mitte ihres Buttons.
  */
-export async function alignToTargets(input: Design, targets: Target[], renderer: Renderer): Promise<{ design: Design; fit: FitResult[] }> {
+export async function alignToTargets(input: Design, targets: Target[], renderer: Renderer, budgetMs = 90_000): Promise<{ design: Design; fit: FitResult[] }> {
   let design = input;
+  const t0 = Date.now();
   const pageOf = (id: string) => design.pages.find((p) => p.id === id)!;
   const layerIn = (d: Design, t: Target) => d.pages.find((p) => p.id === t.pageId)?.layers.find((l) => l.id === t.layerId) as TextLayer | undefined;
   const key = (t: Target) => `${t.pageId}/${t.layerId}`;
@@ -234,7 +235,7 @@ export async function alignToTargets(input: Design, targets: Target[], renderer:
   const withMeasureFrames = (d: Design) => targets.reduce((acc, t) => patchLayer(acc, t.pageId, t.layerId, (l) => ({ ...l, ...measureFrame(t, l) })), d);
 
   // 1. Größe (bis zu vier Runden, bis nichts mehr springt)
-  for (let round = 0; round < 4; round++) {
+  for (let round = 0; round < 4 && (round === 0 || Date.now() - t0 < budgetMs); round++) {
     const trial = withMeasureFrames(design);
     const m = await renderer.measure(trial);
     let changed = false;
