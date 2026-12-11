@@ -1,7 +1,7 @@
 import type { Browser } from "puppeteer-core";
 import { z } from "zod";
 import testset from "@/data/testset/weihnachtsmarkt.json";
-import { createProbe, nextProbeStep, probeContext, runProbeStep, type Probe } from "@/design-space/image-layout/probe";
+import { createProbe, nextProbeStep, probeContext, recomposeProbe, runProbeStep, type Probe } from "@/design-space/image-layout/probe";
 import { browserRenderer, estimateRenderer, type Renderer } from "@/pipeline/render";
 import { ID_RE, serverStore } from "@/storage/store";
 
@@ -10,6 +10,8 @@ export const maxDuration = 300;
 
 const Body = z.union([
   z.object({ briefingId: z.string().max(40) }),
+  // Fertigen Lauf neu zusammensetzen, ohne neue Bilder zu bezahlen
+  z.object({ id: z.string().regex(ID_RE), recompose: z.literal(true) }),
   z.object({ id: z.string().regex(ID_RE) }),
   // Ohne Datenbank (lokal): der Browser hält den Lauf
   z.object({ probe: z.custom<Probe>((v) => !!v && typeof v === "object" && "steps" in (v as object) && "routes" in (v as object)) }),
@@ -32,8 +34,15 @@ export async function POST(req: Request) {
     return Response.json({ probe });
   }
 
-  const probe = "id" in body ? await store?.getProbe<Probe>(body.id) : body.probe;
-  if (!probe) return Response.json({ error: "Probe nicht gefunden" }, { status: 404 });
+  const loaded = "id" in body ? await store?.getProbe<Probe>(body.id) : body.probe;
+  if (!loaded) return Response.json({ error: "Probe nicht gefunden" }, { status: 404 });
+  if ("recompose" in body) {
+    if (loaded.status === "running") return Response.json({ error: "Lauf ist noch nicht fertig" }, { status: 409 });
+    const fresh = recomposeProbe(loaded);
+    await store?.putProbe(fresh.id, fresh.status, fresh);
+    return Response.json({ probe: fresh });
+  }
+  const probe = loaded;
   const step = nextProbeStep(probe);
   if (!step || probe.status === "failed") return Response.json({ probe });
 

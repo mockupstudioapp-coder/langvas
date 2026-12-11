@@ -83,6 +83,8 @@ export interface SvgText {
   color: string;
   weight: number;
   anchor: "start" | "middle" | "end";
+  /** Form direkt hinter dem Text (Button), aus dem Hintergrund entfernt. */
+  pill?: { box: Box; color: string } | null;
 }
 
 const norm = (s: string) => s.toLowerCase().replaceAll("­", "").replace(/[^\p{L}\p{N}]+/gu, "");
@@ -136,7 +138,7 @@ export function mapSvgTexts(texts: SvgText[], slots: Partial<Record<SlotId, stri
       weight: first.weight >= 850 ? "black" : first.weight >= 650 ? "bold" : first.weight >= 500 ? "medium" : "regular",
       uppercase: first.text === first.text.toUpperCase() && /\p{L}/u.test(first.text),
       style: "plain",
-      pill: null,
+      pill: parts.find((p) => p.pill)?.pill ?? null,
     };
   };
   return {

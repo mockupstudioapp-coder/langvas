@@ -36,7 +36,9 @@ export function ProbeView({ briefings }: { briefings: BriefingItem[] }) {
 
   useEffect(() => {
     fetch("/api/status", { cache: "no-store" }).then((r) => r.json()).then(setStatus).catch(() => setStatus(null));
-    const last = localStorage.getItem(LAST_KEY);
+    // ?id=… öffnet einen bestimmten Lauf (z. B. einen, der über die API gestartet wurde)
+    const fromUrl = new URLSearchParams(window.location.search).get("id");
+    const last = fromUrl && /^[\w-]{1,80}$/.test(fromUrl) ? fromUrl : localStorage.getItem(LAST_KEY);
     if (!last) return;
     (async () => {
       const res = await fetch(`/api/probe/${encodeURIComponent(last)}`, { cache: "no-store" }).catch(() => null);
@@ -45,6 +47,7 @@ export function ProbeView({ briefings }: { briefings: BriefingItem[] }) {
       if (p) {
         setProbe(p);
         setSelected(p.briefingId);
+        if (fromUrl) localStorage.setItem(LAST_KEY, p.id);
       }
     })();
   }, []);
@@ -100,6 +103,20 @@ export function ProbeView({ briefings }: { briefings: BriefingItem[] }) {
     }
   }
 
+  async function recompose() {
+    if (!probe) return;
+    setError(null);
+    try {
+      const withDb = status?.storage === "neon" || status?.storage === "memory";
+      if (!withDb) throw new Error("Neu zusammensetzen braucht die Datenbank");
+      const p = await step({ id: probe.id, recompose: true });
+      remember(p);
+      await run(p);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   async function copyReport() {
     if (!probe) return;
     await navigator.clipboard.writeText(probeReport(probe));
@@ -142,6 +159,7 @@ export function ProbeView({ briefings }: { briefings: BriefingItem[] }) {
         ) : (
           <>
             {probe?.status === "running" && <button className="lv-btn" onClick={() => void run(probe)}><Icon name="reset" size={14} /> Weiterlaufen lassen</button>}
+            {probe && probe.status !== "running" && !busy && <button className="lv-btn" onClick={() => void recompose()} title="Bilder bleiben, Texte und Prüfung werden neu gebaut (fast ohne Kosten)"><Icon name="reset" size={14} /> Neu zusammensetzen</button>}
             <button className="lv-btn-primary" onClick={() => void start()} disabled={!status}><Icon name="sparkle" size={14} /> Probe starten</button>
           </>
         )}

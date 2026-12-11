@@ -86,6 +86,27 @@ export async function probeContext(p: Probe, opts: { renderer: Renderer; browser
 }
 
 /** Führt den nächsten offenen Schritt aus (oder fragt eine laufende FAL-Anfrage weiter ab). */
+/**
+ * Nur neu zusammensetzen: Bilder, Hintergründe und Mapping bleiben (keine neuen Bildkosten),
+ * Texte, Headline-Entscheidung, Prüfung und Editor-Job werden neu gebaut.
+ */
+export function recomposeProbe(input: Probe): Probe {
+  const p: Probe = structuredClone(input);
+  for (const s of ["compose", "cutout", "verify"] as const) p.steps[s] = { status: "pending", attempts: 0 };
+  for (const id of ROUTES) {
+    const r = p.routes[id];
+    if (!r.plate || !r.mapping || !r.original) continue;
+    r.status = "pending";
+    for (const k of ["error", "design", "fit", "missing", "headline", "preview", "jobId", "check"] as const) delete r[k];
+  }
+  delete p.pending.cutAB;
+  delete p.pending.cutC;
+  p.status = "running";
+  p.log.push("Neu zusammensetzen: Bilder bleiben, Texte und Prüfung neu");
+  p.updatedAt = Date.now();
+  return p;
+}
+
 export async function runProbeStep(input: Probe, ctx: ProbeContext): Promise<Probe> {
   const p: Probe = structuredClone(input);
   const step = nextProbeStep(p);

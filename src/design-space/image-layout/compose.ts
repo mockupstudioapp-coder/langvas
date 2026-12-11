@@ -1,5 +1,5 @@
 import type { BrandKit } from "@/contract/brand-kit";
-import { textOf, type Design, type ImageLayer, type Layer, type Page, type TextLayer, type TextMeasure, type TextStyle } from "@/contract/design";
+import { textOf, type Design, type ImageLayer, type Layer, type Measurements, type Page, type TextLayer, type TextMeasure, type TextStyle } from "@/contract/design";
 import { parseHex } from "@/design-system/lint/color";
 import type { SlotId } from "@/design-system/skills";
 import type { Renderer } from "@/pipeline/render";
@@ -33,6 +33,8 @@ export interface Target {
   lines: number;
   align: Block["align"];
   pill: boolean;
+  /** Button aus dem Bild (Seitenkoordinaten), wenn der Text auf einem sitzt. */
+  pillFrame?: Frame;
 }
 
 export interface Composed {
@@ -127,9 +129,11 @@ export function composeImageDesign(input: ComposeInput): Composed {
     const style = textStyle(slot, b, kit, 10);
     style.size = Math.round(sizeFromInk(frame, b.lines, style.lineHeight, b.uppercase) * 2) / 2;
     let box: Frame;
+    let pillFrame: Frame | undefined;
     if (b.pill) {
       const pill = boxToFrame(b.pill.box, t, plate.width, plate.height);
       box = pill;
+      pillFrame = pill;
       style.background = snapColor(kit, b.pill.color);
       style.radius = pill.h / 2;
       style.align = "center";
@@ -153,7 +157,7 @@ export function composeImageDesign(input: ComposeInput): Composed {
     }
     const layer: TextLayer = { ...tl, x: box.x, y: box.y, w: box.w, h: box.h, pinned: false, hidden: false, style };
     layers.push(layer);
-    targets.push({ pageId: tpl.id, layerId: tl.id, slot, frame, lines: b.lines, align: b.align, pill: !!b.pill });
+    targets.push({ pageId: tpl.id, layerId: tl.id, slot, frame, lines: b.lines, align: b.align, pill: !!b.pill, pillFrame });
   }
 
   if (kit.logo.wordmark) {
@@ -196,54 +200,127 @@ export function glyphInk(ink: NonNullable<TextMeasure["ink"]>, style: TextStyle,
   return { x: ink.x, y: ink.y + top, w: ink.w, h: Math.max(1, ink.h - top - bottom) };
 }
 
+/** Zeilen aus der Höhe der Zeilenkästen (erste Zeile = Ober- bis Unterlänge, jede weitere = Zeilenabstand). */
+function lineCount(rawH: number, style: TextStyle): number {
+  return Math.max(1, 1 + Math.round((rawH - 1.21 * style.size) / (style.lineHeight * style.size)));
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
 /**
- * Nachjustieren: messen, Größe angleichen (eine Zeile über die Breite, mehrere über die
- * Höhe), dann verschieben, bis unsere Tinte auf der Tinte im Bild liegt.
+ * Nachjustieren: messen, Größe angleichen, dann verschieben, bis unsere Tinte auf der Tinte
+ * im Bild liegt. Einzeilige Texte werden ohne Umbruch gemessen (sonst bricht ein vergrößerter
+ * Text um und landet halb so breit, doppelt so hoch). Weite Laufweite im Bild (typisch für
+ * Absenderzeilen in Versalien) übernehmen wir als Laufweite statt als größere Schrift.
+ * Mehrzeilige Texte bekommen die Breite aus dem Bild und so viel Luft, dass die Zeilenzahl
+ * passt; die Größe folgt der Höhe. Buttons bleiben auf der Mitte ihres Buttons.
  */
 export async function alignToTargets(input: Design, targets: Target[], renderer: Renderer): Promise<{ design: Design; fit: FitResult[] }> {
   let design = input;
-  const get = (pageId: string, layerId: string) => design.pages.find((p) => p.id === pageId)?.layers.find((l) => l.id === layerId) as TextLayer | undefined;
-
-  // 1. Größe
-  const inkOf = (m: Awaited<ReturnType<Renderer["measure"]>>, t: Target): Frame | null => {
+  const pageOf = (id: string) => design.pages.find((p) => p.id === id)!;
+  const layerIn = (d: Design, t: Target) => d.pages.find((p) => p.id === t.pageId)?.layers.find((l) => l.id === t.layerId) as TextLayer | undefined;
+  const key = (t: Target) => `${t.pageId}/${t.layerId}`;
+  const widen = new Map<string, number>();
+  const inkOf = (d: Design, m: Measurements, t: Target) => {
     const raw = m[t.pageId]?.[t.layerId]?.ink;
-    const l = get(t.pageId, t.layerId);
-    return raw && l && raw.w > 0 && raw.h > 0 ? glyphInk(raw, l.style, textOf(design, l)) : null;
+    const l = layerIn(d, t);
+    return raw && l && raw.w > 0 && raw.h > 0 ? { raw, ink: glyphInk(raw, l.style, textOf(d, l)), layer: l } : null;
   };
-  let m = await renderer.measure(design);
-  for (const t of targets) {
-    const ink = inkOf(m, t);
-    if (!ink) continue;
-    const ratio = t.lines === 1 ? t.frame.w / ink.w : t.frame.h / ink.h;
-    const r = Math.min(1.6, Math.max(0.6, ratio));
-    design = patchLayer(design, t.pageId, t.layerId, (l) => ({ ...l, style: { ...l.style, size: Math.round(l.style.size * r * 2) / 2 } }));
+  /** Rahmen nur zum Messen: einzeilig so breit, dass nichts umbricht; mehrzeilig Bildbreite plus Luft. */
+  const measureFrame = (t: Target, l: TextLayer): Partial<TextLayer> =>
+    t.lines === 1
+      ? { w: Math.max(l.w, pageOf(t.pageId).width * 3) }
+      : { w: t.frame.w * (widen.get(key(t)) ?? 1.06) + 2 * l.style.paddingX + l.style.size * 0.2, h: Math.max(l.h, t.frame.h * 2) };
+  const withMeasureFrames = (d: Design) => targets.reduce((acc, t) => patchLayer(acc, t.pageId, t.layerId, (l) => ({ ...l, ...measureFrame(t, l) })), d);
+
+  // 1. Größe (bis zu vier Runden, bis nichts mehr springt)
+  for (let round = 0; round < 4; round++) {
+    const trial = withMeasureFrames(design);
+    const m = await renderer.measure(trial);
+    let changed = false;
+    for (const t of targets) {
+      const got = inkOf(trial, m, t);
+      if (!got) continue;
+      const { raw, ink, layer } = got;
+      let ratio: number;
+      if (t.lines === 1) {
+        const rW = t.frame.w / ink.w, rH = t.frame.h / ink.h;
+        // Breite angleichen, solange die Höhe dabei glaubwürdig bleibt; sonst Höhe, Breite über Laufweite
+        ratio = clamp(rW, rH * 0.9, rH * 1.1);
+      } else {
+        const n = lineCount(raw.h, layer.style);
+        const f = widen.get(key(t)) ?? 1.06;
+        if (n > t.lines && f < 1.45) {
+          widen.set(key(t), f * 1.1);
+          changed = true;
+          continue;
+        }
+        ratio = t.frame.h / ink.h;
+      }
+      if (Math.abs(ratio - 1) < 0.02) continue;
+      const size = clamp(Math.round(layer.style.size * clamp(ratio, 0.5, 2) * 2) / 2, 5, 600);
+      if (size !== layer.style.size) {
+        design = patchLayer(design, t.pageId, t.layerId, (l) => ({ ...l, style: { ...l.style, size } }));
+        changed = true;
+      }
+    }
+    if (!changed) break;
   }
 
-  // 2. Lage und Platz
-  m = await renderer.measure(design);
-  for (const t of targets) {
-    const mm = m[t.pageId]?.[t.layerId];
-    const ink = inkOf(m, t);
-    if (!mm || !ink) continue;
-    design = patchLayer(design, t.pageId, t.layerId, (layer) => {
+  // 2. Laufweite für einzeilige Texte, die im Bild breiter laufen als bei uns
+  {
+    const trial = withMeasureFrames(design);
+    const m = await renderer.measure(trial);
+    for (const t of targets) {
+      if (t.lines !== 1) continue;
+      const got = inkOf(trial, m, t);
+      if (!got) continue;
+      const { ink, layer } = got;
+      const chars = [...textOf(trial, layer).replaceAll("\u00AD", "")].length;
+      if (chars < 4 || Math.abs(t.frame.w / ink.w - 1) < 0.04) continue;
+      const ls = clamp(layer.style.letterSpacing + (t.frame.w - ink.w) / (layer.style.size * chars), -0.03, 0.45);
+      design = patchLayer(design, t.pageId, t.layerId, (l) => ({ ...l, style: { ...l.style, letterSpacing: Math.round(ls * 1000) / 1000 } }));
+    }
+  }
+
+  // 3. Endgültiger Rahmen und Lage
+  {
+    const trial = withMeasureFrames(design);
+    const m = await renderer.measure(trial);
+    for (const t of targets) {
+      const got = inkOf(trial, m, t);
+      const mm = m[t.pageId]?.[t.layerId];
+      if (!got || !mm) continue;
+      const { raw, ink, layer } = got;
       const s = layer.style;
-      // Text braucht mehr Platz als der Rahmen: breiter und höher, nie kleiner
-      const w = Math.max(layer.w, mm.contentW + 2 * s.paddingX + 1);
-      const h = Math.max(layer.h, mm.contentH + 2 * s.paddingY + 1);
-      if (t.pill) return { ...layer, w, h };
-      const dx = t.align === "center" ? t.frame.x + t.frame.w / 2 - (ink.x + ink.w / 2) : t.align === "right" ? t.frame.x + t.frame.w - (ink.x + ink.w) : t.frame.x - ink.x;
-      const dy = t.frame.y - ink.y;
-      const grow = w - layer.w;
-      const shiftForGrow = t.align === "center" ? grow / 2 : t.align === "right" ? grow : 0;
-      return { ...layer, x: layer.x + dx - shiftForGrow, y: layer.y + dy, w, h };
-    });
+      const contentH = mm.contentH;
+      if (t.pill && t.pillFrame) {
+        // Button: mittig auf dem Button aus dem Bild, wächst nur, wenn der Text mehr Platz braucht
+        const pf = t.pillFrame;
+        const w = Math.max(pf.w, raw.w + 2 * s.paddingX + 2);
+        const h = Math.max(pf.h, contentH + 2 * s.paddingY + 1);
+        design = patchLayer(design, t.pageId, t.layerId, (l) => ({ ...l, x: pf.x + pf.w / 2 - w / 2, y: pf.y + pf.h / 2 - h / 2, w, h }));
+        continue;
+      }
+      const w = t.lines === 1 ? raw.w + 2 * s.paddingX + s.size * 0.5 + 2 : layer.w;
+      const h = Math.max(layer.h, contentH + 2 * s.paddingY + 1, t.frame.h + s.size * 0.6);
+      const right = t.frame.x + t.frame.w;
+      const x =
+        s.align === "center"
+          ? t.frame.x + t.frame.w / 2 - (ink.x + ink.w / 2 - (layer.x + layer.w / 2)) - w / 2
+          : s.align === "right"
+            ? right + (layer.x + layer.w - (ink.x + ink.w)) - w
+            : t.frame.x - (ink.x - layer.x);
+      const y = layer.y + (t.frame.y - ink.y);
+      design = patchLayer(design, t.pageId, t.layerId, (l) => ({ ...l, x, y, w, h }));
+    }
   }
 
-  // 3. Ergebnis messen
-  m = await renderer.measure(design);
+  // 4. Ergebnis messen
+  const m = await renderer.measure(design);
   const fit = targets.map((t) => {
-    const ink = inkOf(m, t);
-    return { slot: t.slot, overlap: ink ? Math.round(iou(ink, t.frame) * 100) / 100 : 0, size: get(t.pageId, t.layerId)?.style.size ?? 0 };
+    const got = inkOf(design, m, t);
+    return { slot: t.slot, overlap: got ? Math.round(iou(got.ink, t.frame) * 100) / 100 : 0, size: layerIn(design, t)?.style.size ?? 0 };
   });
   return { design, fit };
 }

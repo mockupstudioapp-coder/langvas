@@ -4,13 +4,14 @@ import testset from "@/data/testset/weihnachtsmarkt.json";
 import { textOf, type TextLayer } from "@/contract/design";
 import { getBrandKit } from "@/design-system/kits";
 import { buildDesign } from "@/design-system/skills";
-import { composeImageDesign, glyphInk, snapColor } from "@/design-space/image-layout/compose";
-import { boxToFrame, coverTransform, frameToBox, iou } from "@/design-space/image-layout/geometry";
+import { alignToTargets, composeImageDesign, glyphInk, snapColor } from "@/design-space/image-layout/compose";
+import { boxToFrame, coverTransform, frameToBox, iou, type Box } from "@/design-space/image-layout/geometry";
 import { mapSvgTexts, textSimilarity } from "@/design-space/image-layout/mapping";
-import { inlineSvgImages } from "@/design-space/image-layout/svg-dom";
+import { existsSync } from "node:fs";
+import { inlineSvgImages, inspectSvg } from "@/design-space/image-layout/svg-dom";
 import { MOCK_ART, mockPoster } from "@/design-space/image-layout/mock";
 import { buildMask, diffByMask, inkShape, shapeSimilarity } from "@/design-space/image-layout/pixels";
-import { createProbe, probeContext, runProbeStep, type Probe } from "@/design-space/image-layout/probe";
+import { createProbe, probeContext, recomposeProbe, runProbeStep, type Probe } from "@/design-space/image-layout/probe";
 import { imageText, posterPrompt } from "@/design-space/image-layout/prompt";
 import { estimateRenderer } from "@/pipeline/render";
 import { mockRoute } from "@/pipeline/mock";
@@ -87,6 +88,22 @@ describe("Bild nachbauen: Prompt und Mapping", () => {
     expect(out).toContain("https://evil.example/b.png");
   });
 
+  const chrome = [process.env.CHROME_PATH, "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome"].find((p) => p && existsSync(p));
+  it.skipIf(!chrome)("SVG: Button hinter Text wird Texthintergrund und verschwindet aus dem Hintergrund", async () => {
+    process.env.CHROME_PATH = chrome;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1500" width="1000" height="1500">
+      <rect width="1000" height="1500" fill="#0B1B4D"/><rect id="panel" x="40" y="40" width="920" height="600" fill="#123"/>
+      <text x="80" y="200" font-size="40" fill="#D7FF3A" letter-spacing="8">NORDLICHT LÄDT EIN</text>
+      <rect x="80" y="1300" width="560" height="90" rx="45" fill="#D7FF3A"/>
+      <text x="360" y="1360" font-size="34" text-anchor="middle" fill="#0B1B4D">Jetzt anmelden bis 10. Dezember →</text></svg>`;
+    const ins = await inspectSvg(svg);
+    const m = mapSvgTexts(ins.texts, { eyebrow: "Nordlicht lädt ein", cta: "Jetzt anmelden bis 10. Dezember →" });
+    expect(m.blocks.find((b) => b.slot === "cta")?.pill?.color).toBe("#D7FF3A");
+    expect(m.blocks.find((b) => b.slot === "eyebrow")?.pill).toBeNull();
+    expect(ins.stripped).not.toContain('rx="45"');
+    expect(ins.stripped).toContain('id="panel"');
+  }, 60000);
+
   it("Farben rasten auf Markenfarben ein, fremde bleiben Hex", () => {
     expect(snapColor(kit, "#2547F0")).toBe("brand.primary");
     expect(snapColor(kit, "#FDFDFD")).toBe("brand.white");
@@ -140,6 +157,26 @@ describe("Bild nachbauen: Zusammensetzen", () => {
     expect(page.layers.some((l) => l.type === "logo")).toBe(true);
   });
 
+  it("Ausrichten: weit gesperrte Absenderzeile bekommt Laufweite statt Riesenschrift, Button bleibt mittig", async () => {
+    const base = buildDesign({ id: "t", title: "T", kit, formats: ["poster-a4"], slots, choices: { background: "primary", visual: { kind: "shape" } } });
+    const mp = mockPoster(slots, kit, MOCK_ART);
+    const grow = (b: Box, f: number): Box => { const cx = (b.xmin + b.xmax) / 2, cy = (b.ymin + b.ymax) / 2, w = (b.xmax - b.xmin) * f, h = (b.ymax - b.ymin) * f; return { xmin: cx - w / 2, xmax: cx + w / 2, ymin: cy - h / 2, ymax: cy + h / 2 }; };
+    const blocks = mp.mapping.blocks.map((b) =>
+      b.slot === "eyebrow" ? { ...b, box: { ...b.box, xmax: b.box.xmin + (b.box.xmax - b.box.xmin) * 1.7 } }
+      : b.slot === "cta" && b.pill ? { ...b, box: grow(b.box, 1.35), pill: { ...b.pill, box: grow(b.pill.box, 1.35) } } : b);
+    const c = composeImageDesign({ base, kit, format: "poster-a4", plate: { src: "data:image/png;base64,AA", width: mp.width, height: mp.height }, mapping: { ...mp.mapping, blocks }, plateColor: "#0B1B4D", logoColor: "brand.white", logoCorner: "top-left" });
+    const out = await alignToTargets(c.design, c.targets, estimateRenderer);
+    const layer = (slot: string) => out.design.pages[0].layers.find((l): l is TextLayer => l.type === "text" && l.contentRef === slot)!;
+    const tEyebrow = c.targets.find((t) => t.slot === "eyebrow")!;
+    expect(layer("eyebrow").style.letterSpacing).toBeGreaterThan(0.2);
+    expect(layer("eyebrow").style.size).toBeLessThan(tEyebrow.frame.h * 1.6);
+    expect(out.fit.find((f) => f.slot === "eyebrow")!.overlap).toBeGreaterThan(0.6);
+    const pf = c.targets.find((t) => t.slot === "cta")!.pillFrame!;
+    const cta = layer("cta");
+    expect(Math.abs(cta.x + cta.w / 2 - (pf.x + pf.w / 2))).toBeLessThan(0.5);
+    expect(Math.abs(cta.y + cta.h / 2 - (pf.y + pf.h / 2))).toBeLessThan(0.5);
+  });
+
   it("Glyphen-Tinte: Zeilenkasten minus Ober- und Unterlänge", () => {
     const style = { font: "body", size: 100, weight: 700, lineHeight: 1.2, letterSpacing: 0, color: "#fff", align: "left", uppercase: false, paddingX: 0, paddingY: 0, radius: 0, verticalAlign: "top" } as const;
     const g = glyphInk({ x: 0, y: 0, w: 500, h: 121 }, style, "Haus");
@@ -173,5 +210,20 @@ describe("Bild nachbauen: Probe im Testbetrieb", () => {
       expect(r.jobId).toBe(`${p.id}-${id}`);
       expect(await store.getJob(r.jobId!)).not.toBeNull();
     }
+
+    // Neu zusammensetzen: dieselben Bilder, neue Texte, wieder fertig
+    const image = p.image?.src, plateA = p.routes.A.plate?.src;
+    let q = recomposeProbe(p);
+    expect(q.routes.A.design).toBeUndefined();
+    delete process.env.FAL_KEY;
+    for (let i = 0; i < 10 && q.status === "running"; i++) {
+      q = await runProbeStep(q, await probeContext(q, { renderer: estimateRenderer, store }));
+    }
+    if (prev) process.env.FAL_KEY = prev;
+    expect(q.status, q.log.join("\n")).toBe("done");
+    expect(q.image?.src).toBe(image);
+    expect(q.routes.A.plate?.src).toBe(plateA);
+    expect(q.routes.A.status).toBe("done");
+    expect(q.routes.A.design).toBeDefined();
   }, 60_000);
 });

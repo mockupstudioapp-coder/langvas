@@ -111,15 +111,39 @@ export async function inspectSvg(svgRaw: string, browser?: Browser): Promise<Svg
           };
         })
         .filter((t) => t.text && t.w > 1);
-      // Hintergrund: Original ohne Texte, unverändert in Größe und viewBox
+      // Buttons: eine Form direkt hinter einem Text (enthält ihn, höchstens 8× so groß) wird
+      // zur Hintergrundfarbe der Textebene, sonst bliebe ein leerer Button im Bild stehen.
+      const SHAPES = "rect, path, ellipse, circle, polygon";
+      const shapes = Array.from(root.querySelectorAll(SHAPES)).map((el, i) => ({ i, r: el.getBoundingClientRect(), fill: getComputedStyle(el).fill }));
+      const textEls = Array.from(root.querySelectorAll("text")).filter((el) => (el.textContent ?? "").trim() && el.getBoundingClientRect().width > 1);
+      const pillOf = new Map<number, { i: number; box: { ymin: number; xmin: number; ymax: number; xmax: number }; color: string }>();
+      textEls.forEach((el, ti) => {
+        const t = el.getBoundingClientRect();
+        const area = t.width * t.height;
+        let best: (typeof shapes)[number] | null = null;
+        for (const sh of shapes) {
+          const r = sh.r;
+          const a = r.width * r.height;
+          if (!sh.fill || sh.fill === "none" || sh.fill.startsWith("url(") || /rgba\([^)]*,\s*0\)/.test(sh.fill)) continue;
+          if (r.left > t.left + 1 || r.top > t.top + 1 || r.right < t.right - 1 || r.bottom < t.bottom - 1) continue;
+          if (a < area * 1.1 || a > area * 8) continue;
+          if (!best || a < best.r.width * best.r.height) best = sh;
+        }
+        if (best) pillOf.set(ti, { i: best.i, color: hex(best.fill), box: { ymin: ((best.r.top - rr.top) / rr.height) * 1000, xmin: ((best.r.left - rr.left) / rr.width) * 1000, ymax: ((best.r.bottom - rr.top) / rr.height) * 1000, xmax: ((best.r.right - rr.left) / rr.width) * 1000 } });
+      });
+      const pillIdx = new Set([...pillOf.values()].map((p) => p.i));
+      const withPills = texts.map((t, ti) => ({ ...t, pill: pillOf.get(ti) ? { box: pillOf.get(ti)!.box, color: pillOf.get(ti)!.color } : null }));
+      // Hintergrund: Original ohne Texte (und ohne deren Buttons), unverändert in Größe und viewBox
       const doc = new DOMParser().parseFromString(source, "image/svg+xml");
+      doc.querySelectorAll(SHAPES).forEach((n, i) => pillIdx.has(i) && n.remove());
       doc.querySelectorAll("text").forEach((n) => n.remove());
       const stripped = new XMLSerializer().serializeToString(doc.documentElement);
-      return { width: rr.width, height: rr.height, texts, stripped };
+      root.querySelectorAll(SHAPES).forEach((n, i) => pillIdx.has(i) && n.setAttribute("data-lv-pill", "1"));
+      return { width: rr.width, height: rr.height, texts: withPills, stripped };
     }, svg);
     const el = await page.$("svg");
     const full = Buffer.from(await el!.screenshot({ type: "png" }));
-    await page.evaluate(() => document.querySelectorAll("svg text").forEach((n) => n.remove()));
+    await page.evaluate(() => document.querySelectorAll("svg text, svg [data-lv-pill]").forEach((n) => n.remove()));
     const raster = Buffer.from(await el!.screenshot({ type: "png" }));
     await page.close();
     // Die Box eines <text> umfasst Ober- und Unterlänge der Schrift: auf die Tinte verkleinern
@@ -128,6 +152,7 @@ export async function inspectSvg(svgRaw: string, browser?: Browser): Promise<Svg
       color: t.color,
       weight: t.weight,
       anchor: t.anchor,
+      pill: t.pill,
       box: { ...t.box, ymin: t.box.ymin + 0.2 * t.fontSize, ymax: Math.max(t.box.ymin + 0.3 * t.fontSize, t.box.ymax - 0.2 * t.fontSize) },
     }));
     return { width: Math.round(out.width), height: Math.round(out.height), texts, stripped: out.stripped, raster, full };
