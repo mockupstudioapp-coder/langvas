@@ -13,7 +13,8 @@ import { Icon } from "./icons";
 export function layerLabel(design: Design, issue: LintIssue): { layer: string; page: string } {
   const page = design.pages.find((p) => p.id === issue.pageId);
   const layer = page?.layers.find((l) => l.id === issue.layerId);
-  return { layer: layer?.name ?? "Design", page: page?.name ?? "" };
+  if (!layer) return { layer: issue.ruleId === "facts" ? "Fakten" : "Design", page: "" };
+  return { layer: layer.name, page: page?.name ?? "" };
 }
 
 export function OpenSpotCard({

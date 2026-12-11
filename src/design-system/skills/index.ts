@@ -101,7 +101,8 @@ export const posterA4: Skill = {
       text("p-cta", "Anmeldung", "cta", 48, 726, Math.min(499, 60 + (content.cta?.value.length ?? 20) * 7.6), 40, { font: "body", size: 14, weight: 700, lineHeight: 1, color: "brand.navy", background: "brand.accent", paddingX: 18, radius: 20, verticalAlign: "center" }),
     );
     if (has(content, "contact")) layers.push(text("p-contact", "Kontakt", "contact", 48, 794, 340, 16, { font: "body", size: 9, weight: 500, lineHeight: 1.3, color: "#FFFFFFCC" }));
-    if (kit.logo.wordmark) layers.push({ id: "p-logo", name: "Logo", type: "logo", x: 431, y: 790, w: 116, h: 20, color: "brand.white", rotation: 0, hidden: false, pinned: false });
+    // Der Logo-Platz existiert immer, ohne Wortmarke ausgeblendet: So kann „Marke anwenden“ ihn später zeigen.
+    layers.push({ id: "p-logo", name: "Logo", type: "logo", x: 431, y: 790, w: 116, h: 20, color: "brand.white", rotation: 0, hidden: !kit.logo.wordmark, pinned: false });
     return { id: "poster", name: "A4 Poster", format: "poster-a4", unit: "pt", width: W, height: H, bleed: mmToPt(3), background: `brand.${choices.background}`, layers };
   },
 };

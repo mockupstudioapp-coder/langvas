@@ -155,7 +155,8 @@ export function toChanges(design: Design, kit: BrandKit, out: EditOutput, req: E
       const v = op[k];
       if (v !== null && Number.isFinite(v) && (k === "x" || k === "y" || v > 0)) patch[k] = Math.round(v * 10) / 10;
     }
-    if (op.hidden !== null) patch.hidden = op.hidden;
+    if (op.hidden === false && layer.type === "logo" && !kit.logo.wordmark) declined.push("Ohne Design System gibt es kein Logo. Über „Marke anwenden“ kommt das Logo dazu.");
+    else if (op.hidden !== null) patch.hidden = op.hidden;
 
     if (op.assetId !== null) {
       const asset = findAsset(kit, op.assetId);

@@ -2,14 +2,16 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { PageRenderer } from "@/design-space/renderer/PageRenderer";
-import type { BrandKit } from "@/contract/brand-kit";
+import { resolveColor, type BrandKit } from "@/contract/brand-kit";
 import { applyChanges, applyTextSafe, ContentGuardError, contentChange, layerChange, newId, type Change, type HistoryEntry } from "@/contract/changes";
 import { DesignSchema, isShared, textOf, type Design, type Layer, type Page, type TextLayer } from "@/contract/design";
-import { getBrandKit } from "@/design-system/kits";
+import { brandChanges, planBrandApply, type BrandChoice } from "@/design-system/apply-brand";
+import { getBrandKit, listBrandKits } from "@/design-system/kits";
 import { checkFacts } from "@/design-system/lint/facts";
 import { lintDesign, type LintIssue, type Measurements } from "@/design-system/lint/lint";
 import { measurePage } from "@/design-space/measure";
 import { contentCheck, factsFromDesign } from "@/design-space/review/content-check";
+import { BrandCanvas, BrandPanel, BrandSummary, type BrandView } from "./BrandPanel";
 import { ExportPanel } from "./ExportPanel";
 import { Icon } from "./icons";
 import { HintCard, layerLabel, OpenSpotCard, SpotMarkers } from "./Review";
@@ -51,6 +53,8 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
   const [measurements, setMeasurements] = useState<Measurements>({});
   const [fontsReady, setFontsReady] = useState(false);
   const pageEls = useRef<Record<string, HTMLDivElement | null>>({});
+  // Marke anwenden (Screen I): Vorschau, bis die Person übernimmt
+  const [brand, setBrand] = useState<{ toKitId: string | null; view: BrandView; choice: BrandChoice } | null>(null);
 
   // --- Laden / Speichern (lokal, bis es eine Datenbank gibt) ---
   useEffect(() => {
@@ -140,6 +144,39 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
   const openSpots = useMemo(() => issues.filter((i) => i.severity === "block").map((issue, idx) => ({ n: idx + 1, issue })), [issues]);
   const hints = useMemo(() => issues.filter((i) => i.severity === "hint"), [issues]);
   const content = useMemo(() => contentCheck(seed, state.design, facts), [seed, state.design, facts]);
+
+  // --- Marke anwenden ---
+  const dsKits = useMemo(() => listBrandKits().filter((k) => k.isDesignSystem && k.id !== state.design.brandKit), [state.design.brandKit]);
+  const allGroups = { colors: true, logo: true };
+  const openBrand = () => {
+    dispatch({ type: "select", selection: null });
+    setBrand({ toKitId: dsKits[0]?.id ?? null, view: "side", choice: { groups: allGroups, keep: [] } });
+  };
+  const brandPlan = useMemo(() => (brand?.toKitId ? planBrandApply(state.design, getBrandKit(brand.toKitId)) : null), [brand?.toKitId, state.design]);
+  const brandResult = useMemo(() => {
+    if (!brand || !brandPlan) return null;
+    const changes = brandChanges(state.design, brandPlan, brand.choice);
+    const after = applyChanges(state.design, changes);
+    const afterKit = getBrandKit(after.brandKit);
+    const on = changes.length > 0;
+    const auto = on ? brandPlan.groups.reduce((n, g) => n + (g.available && brand.choice.groups[g.id] ? g.count : 0), 0) : 0;
+    const open = on ? brandPlan.open.filter((o) => !brand.choice.keep.includes(o.key)).length : 0;
+    let contentSafe = true;
+    try {
+      applyTextSafe(state.design, changes);
+    } catch {
+      contentSafe = false;
+    }
+    const conflicts = lintDesign(after, afterKit, {}).filter((i) => i.ruleId === "contrast").length;
+    const markers = visibleLayerDiff(state.design, kit, after, afterKit, state.activePageId).map((layerId, i) => ({ n: i + 1, layerId }));
+    return { changes, after, afterKit, contentSafe, markers, counts: { auto, open, total: auto + open, conflicts } };
+  }, [brand, brandPlan, state.design, state.activePageId, kit]);
+  const applyBrand = () => {
+    if (!brandResult?.changes.length || !brandResult.contentSafe || !brandPlan) return;
+    dispatch({ type: "commit", label: `Marke angewendet: ${brandPlan.toName}`, changes: brandResult.changes });
+    dispatch({ type: "toast", message: `${brandPlan.toName} angewendet. Ein Schritt im Verlauf, mit einem Klick rückgängig.` });
+    setBrand(null);
+  };
 
   // --- Tastatur ---
   useEffect(() => {
@@ -272,6 +309,15 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
         onFix={applyFix}
         onDismiss={(k) => dispatch({ type: "dismiss", key: k })}
         onFocus={focusIssue}
+        extra={brand && brandPlan && brandResult ? (
+          <BrandSummary
+            plan={brandPlan}
+            contentSafe={brandResult.contentSafe}
+            onAll={() => setBrand({ ...brand, choice: { groups: allGroups, keep: [] } })}
+            onColorsOnly={() => setBrand({ ...brand, choice: { groups: { colors: true, logo: false }, keep: brandPlan.open.map((o) => o.key) } })}
+            onClose={() => setBrand(null)}
+          />
+        ) : null}
       />
 
       <div className="lv-main">
@@ -283,6 +329,7 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
           measurements={measurements}
           content={content}
           activePage={state.design.pages.find((p) => p.id === state.activePageId)!}
+          onBrand={openBrand}
           canUndo={history.some((h) => !h.undone)}
           canRedo={state.redoStack.length > 0}
           onUndo={() => dispatch({ type: "undoLast" })}
@@ -293,10 +340,25 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
           }}
         />
 
-        <div className="lv-workspace">
-          <ToolRail onAddText={addText} />
+        <div className={`lv-workspace ${brand ? "is-brand" : ""}`}>
+          <ToolRail onAddText={addText} onBrand={() => (brand ? setBrand(null) : openBrand())} brandActive={!!brand} />
 
-          <div className="lv-canvas" onPointerDown={() => dispatch({ type: "select", selection: null })}>
+          {brand && brandResult && (
+            <div className="lv-canvas">
+              <BrandCanvas
+                before={state.design}
+                beforeKit={kit}
+                after={brandResult.after}
+                afterKit={brandResult.afterKit}
+                page={state.design.pages.find((p) => p.id === state.activePageId)!}
+                scale={pageScale(state.design.pages.find((p) => p.id === state.activePageId)!, zoom)}
+                view={brand.view}
+                onView={(view) => setBrand({ ...brand, view })}
+                markers={brandResult.markers}
+              />
+            </div>
+          )}
+          <div className="lv-canvas" style={brand && brandResult ? { display: "none" } : undefined} onPointerDown={() => dispatch({ type: "select", selection: null })}>
             <div className="lv-pages">
               {design.pages.map((page) => {
                 const scale = pageScale(page, zoom);
@@ -368,6 +430,19 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
             </div>
           </div>
 
+          {brand ? (
+            <BrandPanel
+              plan={brandPlan}
+              choice={brand.choice}
+              kits={dsKits}
+              toKitId={brand.toKitId}
+              counts={brandResult?.counts ?? { auto: 0, open: 0, total: 0, conflicts: 0 }}
+              onKit={(id) => setBrand({ ...brand, toKitId: id, choice: { groups: allGroups, keep: [] } })}
+              onChoice={(choice) => setBrand({ ...brand, choice })}
+              onApply={applyBrand}
+              onClose={() => setBrand(null)}
+            />
+          ) : (
           <RightPanel
             design={state.design}
             page={state.design.pages.find((p) => p.id === state.activePageId)!}
@@ -377,6 +452,7 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
             onCommit={(label, changes) => dispatch({ type: "commit", label, changes })}
             onUndoEntry={(id) => dispatch({ type: "undoEntry", id })}
           />
+          )}
         </div>
 
         <div className="lv-bottombar">
@@ -402,6 +478,22 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
 }
 
 // ---------------------------------------------------------------------------
+
+/** Ebenen einer Seite, die vorher und nachher anders aussehen (Farbe aufgelöst, ein-/ausgeblendet). */
+function visibleLayerDiff(before: Design, beforeKit: BrandKit, after: Design, afterKit: BrandKit, pageId: string): string[] {
+  const a = before.pages.find((p) => p.id === pageId);
+  const b = after.pages.find((p) => p.id === pageId);
+  if (!a || !b) return [];
+  const look = (l: Layer, kit: BrandKit) => {
+    const c = (v?: string) => (v ? resolveColor(kit, v) : "");
+    const colors = l.type === "text" ? [c(l.style.color), c(l.style.background)] : l.type === "shape" ? [c(l.fill), c(l.stroke)] : l.type === "logo" ? [c(l.color), kit.logo.wordmark] : [];
+    return JSON.stringify([l.hidden, ...colors]);
+  };
+  return a.layers.filter((l) => {
+    const m = b.layers.find((x) => x.id === l.id);
+    return m && !(l.hidden && m.hidden) && look(l, beforeKit) !== look(m, afterKit);
+  }).map((l) => l.id);
+}
 
 function pageScale(page: Page, zoom: number) {
   return (zoom * BASE_HEIGHT[page.format]) / page.height;
@@ -485,10 +577,11 @@ interface AiTurn {
 }
 
 function AssistantPanel({
-  context, kit, openSpots, hints, design, selection, onAiEdit, onAccept, onFix, onDismiss, onFocus,
+  context, kit, openSpots, hints, design, selection, onAiEdit, onAccept, onFix, onDismiss, onFocus, extra,
 }: {
   context?: EditorContext; kit: BrandKit; openSpots: { n: number; issue: LintIssue }[]; hints: LintIssue[]; design: Design; selection: Selection | null;
   onAiEdit: (label: string, changes: Change[]) => void; onAccept: (i: LintIssue) => void; onFix: (i: LintIssue) => void; onDismiss: (k: string) => void; onFocus: (i: LintIssue) => void;
+  extra?: React.ReactNode;
 }) {
   const protectedFields = Object.values(design.content).filter((f) => f.protected);
   const [draft, setDraft] = useState("");
@@ -528,6 +621,7 @@ function AssistantPanel({
           <div className="lv-issue"><div className="lv-issue-title"><Icon name="info" size={15} /> Nicht übernommen</div>{context.declined.map((d) => <div key={d} className="lv-issue-detail">{d}</div>)}</div>
         )}
         <a className="lv-btn" href="/new" style={{ alignSelf: "flex-start" }}><Icon name="sparkle" size={14} /> Neues Briefing</a>
+        {extra}
         {protectedFields.length > 0 && (
           <div className="lv-chip-row">
             {protectedFields.map((f) => (
@@ -596,10 +690,10 @@ function AssistantPanel({
 }
 
 function TopBar({
-  design, kit, openSpots, hints, measurements, content, activePage, canUndo, canRedo, onUndo, onRedo, onReset,
+  design, kit, openSpots, hints, measurements, content, activePage, canUndo, canRedo, onUndo, onRedo, onReset, onBrand,
 }: {
   design: Design; kit: BrandKit; openSpots: number[]; hints: number; measurements: Measurements; content: ReturnType<typeof contentCheck>;
-  activePage: Page; canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void; onReset: () => void;
+  activePage: Page; canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void; onReset: () => void; onBrand: () => void;
 }) {
   const status = [
     openSpots.length ? `${openSpots.length} offene ${openSpots.length === 1 ? "Stelle" : "Stellen"}` : "keine offenen Stellen",
@@ -616,27 +710,27 @@ function TopBar({
       <button className="lv-icon-btn" onClick={onUndo} disabled={!canUndo} title="Rückgängig (⌘Z)"><Icon name="undo" size={17} /></button>
       <button className="lv-icon-btn" onClick={onRedo} disabled={!canRedo} title="Wiederholen (⇧⌘Z)"><Icon name="redo" size={17} /></button>
       <div className="lv-spacer" />
-      <span className="lv-pill"><Icon name="palette" size={14} /> {kit.isDesignSystem ? `Design System: ${kit.name}` : "Ohne Design System"}</span>
+      <button className={`lv-pill ${kit.isDesignSystem ? "" : "is-action"}`} onClick={onBrand} title="Marke anwenden"><Icon name="palette" size={14} /> {kit.isDesignSystem ? `Design System: ${kit.name}` : "Ohne Design System · Marke anwenden"}</button>
       <button className="lv-btn" onClick={onReset} title="Auf das Ausgangsdesign zurücksetzen"><Icon name="reset" size={14} /> Zurücksetzen</button>
       <ExportPanel design={design} openSpots={openSpots} measurements={measurements} content={content} />
     </header>
   );
 }
 
-function ToolRail({ onAddText }: { onAddText: () => void }) {
+function ToolRail({ onAddText, onBrand, brandActive }: { onAddText: () => void; onBrand: () => void; brandActive: boolean }) {
   const items: { icon: string; label: string; onClick?: () => void }[] = [
     { icon: "sparkle", label: "KI" },
     { icon: "grid", label: "Vorlagen" },
     { icon: "shape", label: "Elemente" },
     { icon: "text", label: "Text", onClick: onAddText },
-    { icon: "bookmark", label: "Brand" },
+    { icon: "bookmark", label: "Brand", onClick: onBrand },
     { icon: "download", label: "Uploads" },
     { icon: "image", label: "Bilder" },
   ];
   return (
     <nav className="lv-rail">
       {items.map((it) => (
-        <button key={it.label} className={`lv-rail-item ${it.label === "KI" ? "is-active" : ""}`} onClick={it.onClick} disabled={!it.onClick && it.label !== "KI"} title={it.onClick ? it.label : `${it.label} (später)`}>
+        <button key={it.label} className={`lv-rail-item ${(brandActive ? it.label === "Brand" : it.label === "KI") ? "is-active" : ""}`} onClick={it.onClick} disabled={!it.onClick && it.label !== "KI"} title={it.onClick ? it.label : `${it.label} (später)`}>
           <Icon name={it.icon} size={18} />
           <span>{it.label}</span>
         </button>

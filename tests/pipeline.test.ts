@@ -33,7 +33,7 @@ describe("Pipeline mit Test-Provider: Weihnachtsmarkt-Testset", () => {
       if (b.id === "wm-07") expect(plan.visual.assetId).toBe("becher-blau");
       if (b.id === "wm-10") expect(plan.declinedWishes.length).toBeGreaterThan(0);
       if (b.id === "wm-06") expect((job.steps.route.output as Route).language).toBe("en");
-      if (b.kit === "neutral") expect(design.pages[0].layers.some((l) => l.type === "logo")).toBe(false);
+      if (b.kit === "neutral") expect(design.pages[0].layers.some((l) => l.type === "logo" && !l.hidden)).toBe(false);
     });
   }
 

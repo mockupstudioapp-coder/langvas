@@ -72,7 +72,7 @@ export function checkFacts(design: Design, facts: Record<string, string | null>)
         ruleId: "facts",
         severity: "block",
         pageId: firstPage.id,
-        layerId: firstPage.layers[0]?.id ?? "",
+        layerId: "",
         title: `Fakt fehlt: ${key}`,
         detail: `„${value}“ steht nicht im Design`,
       });
