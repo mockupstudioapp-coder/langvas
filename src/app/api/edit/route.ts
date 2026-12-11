@@ -3,6 +3,8 @@ import { DesignSchema } from "@/contract/design";
 import { editMessages, EditOutputSchema, mockEdit, toChanges } from "@/design-space/ai/edit";
 import { getBrandKit } from "@/design-system/kits";
 import { FalLlm } from "@/pipeline/providers";
+import { ensureDsKit } from "@/design-system/extract/kit-store";
+import { serverStore } from "@/storage/store";
 
 export const maxDuration = 120;
 
@@ -18,6 +20,7 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json());
   if (!parsed.success) return Response.json({ error: parsed.error.message }, { status: 400 });
   const { design, ...edit } = parsed.data;
+  await ensureDsKit(design.brandKit, serverStore().store);
   const kit = getBrandKit(design.brandKit);
   const key = process.env.FAL_KEY;
   try {

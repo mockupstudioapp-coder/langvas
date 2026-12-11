@@ -218,6 +218,13 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
     localStorage.setItem(`langvas:ds:skip:${run.id}`, JSON.stringify([...next]));
   };
 
+  const [published, setPublished] = useState<"idle" | "busy" | "done">("idle");
+  const publish = async () => {
+    if (!run) return;
+    setPublished("busy");
+    const res = await fetch(`/api/ds/runs/${run.id}/publish`, { method: "POST" }).catch(() => null);
+    setPublished(res?.ok ? "done" : "idle");
+  };
   const copyModel = async () => {
     if (!run?.essence) return;
     await navigator.clipboard.writeText(JSON.stringify(run.essence, null, 2));
@@ -487,8 +494,11 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
                 </button>
               )}
               <div className={s.actions}>
-                <button className={s.btnPrimary} disabled title="Kommt als Nächstes">
+                <Link className={s.btnPrimary} href={`/design-system/skills?id=${run.id}`}>
                   Weiter: Skills & Regeln
+                </Link>
+                <button className={s.btn} onClick={() => void publish()} disabled={!run.essence || published === "busy"} title="Erscheint dann in der Design-System-Auswahl beim Generieren">
+                  {published === "done" ? "In Open Canvas ✓" : published === "busy" ? "Speichert …" : "In Open Canvas nutzen"}
                 </button>
                 <button className={s.btn} onClick={() => void copyModel()} disabled={!run.essence}>
                   {copied ? "Kopiert" : "Modell kopieren"}
@@ -497,7 +507,7 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
                   Neue Quelle
                 </button>
               </div>
-              <p className={s.next}>Skills & Regeln und die Probefahrt mit Pflicht-Entwürfen folgen. Bis dahin kannst du das Modell als JSON kopieren.</p>
+              <p className={s.next}>{published === "done" ? <>Steht jetzt in der Auswahl auf <Link href="/new">Neues Design</Link>. Die Probefahrt mit Pflicht-Entwürfen folgt.</> : "Mit „In Open Canvas nutzen“ kannst du direkt damit generieren. Die Probefahrt mit Pflicht-Entwürfen folgt."}</p>
               <p className={s.meta}>
                 Kosten {run.costUsd.toFixed(2).replace(".", ",")} $ · {run.models === "fal" ? "echte Modelle" : "Testmodus ohne Modelle"} · Lauf {run.id}
               </p>

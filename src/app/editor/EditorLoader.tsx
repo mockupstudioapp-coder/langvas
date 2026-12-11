@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ensureKitClient } from "@/design-system/kits/client";
 import type { Design } from "@/contract/design";
 import { Editor, type EditorContext, type VariantNav } from "@/design-space/editor/Editor";
 import { PROBE_STEPS, recommendedVariant, STEP_LABEL, type Probe } from "@/design-space/image-layout/probe-shared";
@@ -38,6 +39,8 @@ export function EditorLoader({ fallback }: { fallback: Design }) {
       const source = sourceId ? (probes.find((p) => p.id === sourceId) ?? (await loadProbes([sourceId]))[0]) : undefined;
       if (cancelled) return;
       if (!job?.result) return setState({ design: fallback });
+      await ensureKitClient(job.result.design.brandKit).catch(() => undefined);
+      if (cancelled) return;
       const context = contextFromJob(job);
       const variants = probes.length ? variantNav(probes, job.id, vKey) : undefined;
       if (variants) Object.assign(context, variantContext(probes, job.id));

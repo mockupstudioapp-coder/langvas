@@ -21,3 +21,15 @@ export function getBrandKit(id: string | null | undefined): BrandKit {
 export function listBrandKits(): { id: string; name: string; isDesignSystem: boolean }[] {
   return Object.values(kits).map((k) => ({ id: k.id, name: k.name, isDesignSystem: k.isDesignSystem }));
 }
+
+/**
+ * Design Systems aus dem Einlesen (ids „ds-…“) liegen in der Datenbank. Wer eins braucht,
+ * lädt es vorher (Server: ensureDsKit, Browser: ensureKitClient) und meldet es hier an.
+ */
+export function registerBrandKit(kit: BrandKit): void {
+  kits[kit.id] = BrandKitSchema.parse(kit);
+}
+
+export function hasBrandKit(id: string): boolean {
+  return id in kits;
+}

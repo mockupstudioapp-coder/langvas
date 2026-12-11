@@ -99,6 +99,7 @@ export function artKitSummary(kit: BrandKit): string {
     kit.imageStyle.trim()
       ? `Bildsprache (vom Design System festgelegt, bitte einhalten): ${kit.imageStyle.trim()}`
       : "Bildsprache: legt das Design System nicht fest. Motiv, Technik und Stil sind frei.",
+    kit.essence.trim() ? `So ist die Marke (Gewichte statt Regeln, „selten“ heißt: nur wenn es passt):\n${kit.essence.trim()}` : "",
   ]
     .filter(Boolean)
     .join("\n");

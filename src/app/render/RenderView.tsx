@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { PageRenderer } from "@/design-space/renderer/PageRenderer";
 import { getBrandKit } from "@/design-system/kits";
+import { ensureKitClient } from "@/design-system/kits/client";
 import { resolveColor } from "@/contract/brand-kit";
 import { measurePage } from "@/design-space/measure";
 import { cssPxPerUnit, DesignSchema, type Design } from "@/contract/design";
@@ -23,7 +24,11 @@ export function RenderView() {
     try {
       const input = window.__LANGVAS__;
       if (!input) throw new Error("Kein Design übergeben");
-      setJob({ design: DesignSchema.parse(input.design), pageId: input.pageId });
+      const design = DesignSchema.parse(input.design);
+      // Design System aus dem Einlesen erst laden, dann rendern
+      ensureKitClient(design.brandKit)
+        .catch(() => undefined)
+        .then(() => setJob({ design, pageId: input.pageId }));
     } catch (e) {
       window.__LANGVAS_ERROR__ = e instanceof Error ? e.message : String(e);
     }

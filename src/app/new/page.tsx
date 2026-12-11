@@ -3,6 +3,8 @@ import { getBrandKit, listBrandKits } from "@/design-system/kits";
 import testset from "@/data/testset/weihnachtsmarkt.json";
 import { BriefingFlow } from "./BriefingFlow";
 import { CreateFlow, type KitInfo } from "./CreateFlow";
+import { listDsIndex } from "@/design-system/extract/kit-store";
+import { serverStore } from "@/storage/store";
 
 export const metadata = { title: "Neues Design · Open Canvas" };
 
@@ -26,6 +28,10 @@ export default async function NewPage({ searchParams }: { searchParams: Promise<
       imageStyle: !!kit.imageStyle.trim(),
     };
   });
+  // Design Systems aus dem Einlesen („In Open Canvas nutzen“), vor dem Fallback „Ohne Design System“
+  const ds = await listDsIndex(serverStore().store).catch(() => []);
+  const dsInfos: KitInfo[] = ds.map((d) => ({ id: d.id, name: d.name, isDesignSystem: true, detail: "Aus dem Einlesen", colors: d.colors, templates: 0, imageStyle: true }));
+  kits.splice(Math.max(0, kits.findIndex((k) => !k.isDesignSystem)), 0, ...dsInfos);
   const batch = typeof sp.batch === "string" ? sp.batch.split(",").filter((x) => /^[\w-]{1,80}$/.test(x)) : [];
   return <CreateFlow kits={kits} initialBatch={batch} more={sp.mehr !== undefined} />;
 }

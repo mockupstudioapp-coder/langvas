@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createProbe, deriveProbe, FREE_BRIEFING, PROBE_CLIENT, MAX_REFS, MAX_VARIANTS, nextProbeStep, probeContext, recomposeProbe, REF_SRC_RE, runProbeStep, type Probe } from "@/design-space/image-layout/probe";
 import { MAX_DOC_CHARS } from "@/design-space/briefing/extract-config";
 import { listBrandKits } from "@/design-system/kits";
+import { ensureDsKit, isDsKitId } from "@/design-system/extract/kit-store";
 import { browserRenderer, estimateRenderer, type Renderer } from "@/pipeline/render";
 import { ID_RE, serverStore } from "@/storage/store";
 
@@ -53,7 +54,8 @@ export async function POST(req: Request) {
 
   if ("text" in body) {
     if (body.client !== PROBE_CLIENT) return Response.json({ error: STALE }, { status: 409 });
-    if (!listBrandKits().some((k) => k.id === body.kitId)) return Response.json({ error: "Design System unbekannt" }, { status: 400 });
+    const known = isDsKitId(body.kitId) ? await ensureDsKit(body.kitId, store) : listBrandKits().some((k) => k.id === body.kitId);
+    if (!known) return Response.json({ error: "Design System unbekannt" }, { status: 400 });
     const probe = createProbe({ briefingId: FREE_BRIEFING, title: "Eigener Text", briefing: body.text, document: body.document, kitId: body.kitId, wish: body.wish, refs: body.refs, variant: body.variant, batchId: body.batchId });
     await store?.putProbe(probe.id, probe.status, probe);
     return Response.json({ probe });
@@ -63,6 +65,7 @@ export async function POST(req: Request) {
     if (body.client !== PROBE_CLIENT) return Response.json({ error: STALE }, { status: 409 });
     const parent = body.derive.from ? await store?.getProbe<Probe>(body.derive.from) : body.derive.parent;
     if (!parent) return Response.json({ error: "Plakat nicht gefunden" }, { status: 404 });
+    await ensureDsKit(parent.kitId, store ?? null);
     try {
       const probe = deriveProbe(parent, body.derive.format);
       await store?.putProbe(probe.id, probe.status, probe);
@@ -76,6 +79,8 @@ export async function POST(req: Request) {
 
   const loaded = "id" in body ? await store?.getProbe<Probe>(body.id) : body.probe;
   if (!loaded) return Response.json({ error: "Probe nicht gefunden" }, { status: 404 });
+  // Design System aus dem Einlesen frisch laden (Korrekturen gelten sofort)
+  await ensureDsKit(loaded.kitId, store ?? null);
   if ("recompose" in body) {
     if (loaded.status === "running") return Response.json({ error: "Lauf ist noch nicht fertig" }, { status: 409 });
     const fresh = recomposeProbe(loaded);

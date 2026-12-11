@@ -10,6 +10,9 @@ import { answer, explain, newRun, runStep, undoCorrection, type DsRun } from "@/
 import type { LlmProvider } from "@/pipeline/providers";
 import type { SiteMeasure } from "@/design-system/extract/types";
 import { createMemoryStore } from "@/storage/store";
+import { essenceToKit, substituteFont } from "@/design-system/extract/to-kit";
+import { ensureDsKit, publishDs } from "@/design-system/extract/kit-store";
+import { getBrandKit } from "@/design-system/kits";
 
 /**
  * Misst eine erfundene Marke („Kiosk am Eck“, tests/fixtures/ds-site) im echten
@@ -226,6 +229,30 @@ describe.skipIf(!chrome)("Einlese-Lauf (Schritte, Karten, Modell)", () => {
     expect(run.essenceErrors).toEqual([]);
     expect(run.essence?.fixed.colors.length).toBeGreaterThanOrEqual(3);
   });
+
+  it("Brücke: Modell wird Brand Kit, landet in der Liste und gilt im Generator", async () => {
+    const store = createMemoryStore();
+    let run: DsRun = newRun("ds-kiosk-kit", base, []);
+    run = { ...run, measure, steps: { ...run.steps, measure: { status: "done" } }, brand: aggregate(measure) };
+    for (const step of ["look", "texts", "decide"] as const) run = await runStep(run, step, store, { llm: fakeLlm });
+    const kit = essenceToKit(run.essence!, run.id);
+    expect(kit.id).toBe("ds-kiosk-kit");
+    expect(Object.values(kit.colors)).toContain("#F5C400");
+    expect(kit.isDesignSystem).toBe(true);
+    // weiß auf gelb „nie“ darf nicht als erlaubtes Paar ankommen
+    const yellowKey = Object.entries(kit.colors).find(([, v]) => v === "#F5C400")![0];
+    const whiteKey = Object.entries(kit.colors).find(([, v]) => v === "#FFFFFF")?.[0];
+    if (whiteKey) expect(kit.pairings.find((p) => p.background === whiteKey)?.foreground ?? []).not.toContain(yellowKey);
+    expect(kit.essence).toMatch(/Farben/);
+    await store.putProbe(run.id, "ds", run);
+    expect(await ensureDsKit(run.id, store)).toBe(true);
+    expect(getBrandKit(run.id).name).toBe(kit.name);
+    const entries = await publishDs(run, store);
+    expect(entries[0]).toMatchObject({ id: run.id, name: kit.name });
+    const again = await publishDs({ ...run, id: "ds-kiosk-kit2" }, store);
+    expect(again.map((e) => e.id)).toEqual(["ds-kiosk-kit2"]);
+    expect(await ensureDsKit("ds-gibtsnicht", store)).toBe(false);
+  });
 });
 
 describe("Schriftnamen säubern", () => {
@@ -247,5 +274,14 @@ describe("Anrede kurz halten", () => {
     expect(shortAddress("Wir duzen alle Kundinnen und Kunden")).toBe("du");
     expect(shortAddress("Förmlich, mit Sie und Nachnamen")).toBe("Sie");
     expect(shortAddress("Mal so, mal so je nach Kanal")).toBe("gemischt");
+  });
+});
+
+describe("Ersatzschrift", () => {
+  it("nimmt geladene Schriften direkt und ersetzt fehlende passend", () => {
+    expect(substituteFont("Inter", "body")).toMatchObject({ family: "Inter", substitute: false });
+    expect(substituteFont("Recoleta", "display")).toMatchObject({ family: "Fraunces", substitute: true });
+    expect(substituteFont("Avenir Next", "display")).toMatchObject({ family: "Inter Display", substitute: true });
+    expect(substituteFont("Avenir Next", "body")).toMatchObject({ family: "Inter", substitute: true });
   });
 });

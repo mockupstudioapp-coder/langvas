@@ -131,6 +131,8 @@ export const BrandKitSchema = z.object({
   templates: z.array(BrandTemplateSchema).default([]),
   /** Bildsprache in zwei, drei Sätzen: Technik, Licht, Formen, was nie vorkommt. */
   imageStyle: z.string().default(""),
+  /** Aus dem Einlesen: Haltung, Prinzipien, Gewichte und Notizen als kurzer Text für die Art Direction. */
+  essence: z.string().default(""),
   /** Welche Skills (Formate) dieses Design System freigibt. */
   skills: z.array(z.string()).default(["poster-a4", "story-9x16"]),
   rules: z.array(BrandRuleSchema),
