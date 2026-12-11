@@ -33,8 +33,11 @@ export function buildEssence(input: EssenceInput): { essence: BrandEssence | nul
   const host = new URL(measure.finalUrl || measure.url).hostname.replace(/^www\./, "");
   const measured = (note?: string, verifiableFrom: Provenance["verifiableFrom"] = ["website"]): Provenance => ({ source: `${host}, gemessen`, method: "measured", confidence: "high", verifiableFrom, ...(note ? { note } : {}) });
   const seen = (confidence: Provenance["confidence"] = "medium"): Provenance => ({ source: `${host}, Bilder und Bildschirmfoto`, method: "inferred", confidence, verifiableFrom: ["website", "images"] });
-  const read = (quote: string, ok: boolean, source: string, confidence: Provenance["confidence"]): Provenance =>
-    ok ? { source, method: "read", confidence, quote, verifiableFrom: ["website"] } : { source, method: "inferred", confidence: "low", ...(quote ? { quote } : {}), verifiableFrom: ["website"], note: "Zitat nicht wörtlich im Text gefunden" };
+  const read = (quote: string, ok: boolean, rawSource: string, confidence: Provenance["confidence"]): Provenance => {
+    // Das Modell zitiert die Quellen so, wie sie im Prompt stehen („Quelle 2: About us …“)
+    const source = rawSource.replace(/^\s*Quelle\s*\d+\s*[:·–-]\s*/i, "").trim() || rawSource;
+    return ok ? { source, method: "read", confidence, quote, verifiableFrom: ["website"] } : { source, method: "inferred", confidence: "low", ...(quote ? { quote } : {}), verifiableFrom: ["website"], note: "Zitat nicht wörtlich im Text gefunden" };
+  };
 
   // Farben: Antworten auf Farb-Fragen anwenden
   let colors = brand.colors;
