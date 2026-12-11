@@ -1,0 +1,143 @@
+import { createServer, type Server } from "node:http";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import sharp from "sharp";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { aggregate } from "@/design-system/extract/aggregate";
+import { measureSite } from "@/design-system/extract/measure";
+import { answer, newRun, runStep, type DsRun } from "@/design-system/extract/run";
+import type { LlmProvider } from "@/pipeline/providers";
+import type { SiteMeasure } from "@/design-system/extract/types";
+import { createMemoryStore } from "@/storage/store";
+
+/**
+ * Misst eine erfundene Marke („Kiosk am Eck“, tests/fixtures/ds-site) im echten
+ * Headless Chrome. Läuft nur, wenn ein Chrome da ist (CHROME_PATH oder Standardpfad).
+ */
+
+const chrome = process.env.CHROME_PATH ?? ["/opt/pw-browsers/chromium-1243/chrome-linux64/chrome", "/usr/bin/chromium", "/usr/bin/google-chrome"].find((p) => require("node:fs").existsSync(p));
+const dir = path.join(import.meta.dirname, "fixtures/ds-site");
+let server: Server;
+let base = "";
+let measure: SiteMeasure;
+
+beforeAll(async () => {
+  if (!chrome) return;
+  process.env.CHROME_PATH = chrome;
+  process.env.LANGVAS_ALLOW_LOCAL = "1";
+  const photo = (r: number, g: number, b: number) =>
+    sharp({ create: { width: 800, height: 600, channels: 3, background: { r, g, b } } }).composite([{ input: Buffer.from(`<svg width="800" height="600"><circle cx="400" cy="300" r="180" fill="rgb(${255 - r},${255 - g},${255 - b})"/></svg>`) }]).jpeg().toBuffer();
+  const files: Record<string, Buffer> = { "/foto1.jpg": await photo(180, 120, 60), "/foto2.jpg": await photo(60, 90, 120) };
+  server = createServer(async (req, res) => {
+    const p = (req.url ?? "/").split("?")[0];
+    if (files[p]) return res.writeHead(200, { "content-type": "image/jpeg" }).end(files[p]);
+    try {
+      const html = await readFile(path.join(dir, p === "/" ? "index.html" : p.slice(1)));
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(html);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  const addr = server.address();
+  base = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}/`;
+  measure = await measureSite(base, createMemoryStore(), "ds-test");
+}, 90_000);
+
+afterAll(() => server?.close());
+
+describe.skipIf(!chrome)("Website messen (Kiosk am Eck)", () => {
+  it("findet Bilder, Logo, Bildschirmfoto und die Über-uns-Seite", () => {
+    expect(measure.screenshot).toBe("/api/assets/ds-test-shot.jpg");
+    expect(measure.images.length).toBe(2);
+    expect(measure.logos.length).toBeGreaterThanOrEqual(1);
+    expect(measure.logos[0].kind).toBe("svg");
+    expect(measure.aboutPages[0]?.text).toContain("Wohnzimmer des Viertels");
+  });
+
+  it("misst Palette mit Rollen, Schriften und Titelbau", () => {
+    const b = aggregate(measure);
+    if (process.env.DS_PRINT) console.log(JSON.stringify(b, null, 1));
+    expect(b.name).toBe("Kiosk am Eck");
+    const yellow = b.colors.find((c) => c.hex === "#F5C400");
+    const ink = b.colors.find((c) => c.hex === "#1A1A1A");
+    expect(yellow?.surface).toBeGreaterThan(0.1);
+    expect(ink?.roles).toContain("Buttons");
+    expect(ink?.text).toBeGreaterThan(0.3);
+    expect(b.colors.find((c) => c.hex === "#FFFFFF")?.roles).toContain("Seitenhintergrund");
+    expect(b.fonts.find((f) => f.role === "Überschriften")?.family).toBe("Georgia");
+    expect(b.fonts.find((f) => f.role === "Fließtext")?.family).toBe("Arial");
+    expect(b.title?.case).toBe("upper");
+    expect(b.title?.leading).toBe("tight");
+    expect(b.title?.accentSample?.text).toBe("UM DIE ECKE.");
+    expect(b.button?.radius).toBe("999px");
+    // Text auf Gelb ist eine echte Kombination
+    expect(b.pairings.some((p) => p.bg === yellow?.id && p.fg === ink?.id)).toBe(true);
+  });
+});
+
+/** Vorgegebene Modellantworten: prüft Zitat-Prüfung, Karten und Antworten ohne echte Modelle. */
+const fakeLlm: LlmProvider = {
+  name: "fake",
+  async json(call) {
+    if (call.schemaName === "brand_look")
+      return call.schema.parse({
+        logo: { index: 0, description: "Gelbes Quadrat mit KIOSK" },
+        colorNames: [{ hex: "#F5C400", name: "Kioskgelb" }, { hex: "#1A1A1A", name: "Tinte" }],
+        imageWorlds: [{ name: "Tresen-Alltag", kind: "photo", weight: "mostly", look: "nah, warm, ungestellt", when: ["Social", "Website"], never: ["Stockfotos"], prompt: "candid photo at a small kiosk counter, warm light", images: [0, 1] }],
+        elements: [{ name: "Pille", kind: "shape", description: "runde Buttons", weight: "mostly" }],
+        title: { size: "riesig, füllt die halbe Fläche", decoration: "never", accentHow: "Schlusswort auf schwarzem Balken", accentWeight: "sometimes", wording: "kurz, drei Wörter" },
+      });
+    return call.schema.parse({
+      stance: { statement: "Der Kiosk ist das Wohnzimmer des Viertels.", meaning: "a kiosk as the living room of the neighbourhood", quote: "Er ist das Wohnzimmer des Viertels.", source: "Über uns", feels: ["nah"], neverFeels: ["schick"], confidence: "high" },
+      principles: [
+        { name: "Ehrlich statt schick", visibleAs: ["Kioskgelb als große Fläche", "Systemschriften ohne Schnickschnack"], why: "Ehrliche Preise, gute Ware.", quote: "ehrliche Preise, gute Ware, kein Schnickschnack", weight: "mostly", confidence: "high" },
+        { name: "Laute Titel", visibleAs: ["Versalien, 72px"], why: "Man soll es von der Straße sehen.", quote: "erfundenes Zitat, das nirgends steht", weight: "mostly", confidence: "medium" },
+      ],
+      voice: { address: "du", tone: ["herzlich", "direkt"], toneNot: ["steif"], houseMove: "kurze Sätze", signoff: "", sample: "Wir duzen alle, die das mögen" },
+      pairingsNever: [{ background: "#FFFFFF", foreground: "#F5C400", why: "Gelb auf Weiß ist unlesbar" }],
+      questions: [],
+      notCovered: [],
+      funFact: "Kioskgelb deckt ein Drittel der Fläche.",
+    });
+  },
+};
+
+describe.skipIf(!chrome)("Einlese-Lauf (Schritte, Karten, Modell)", () => {
+  it("läuft durch, prüft Zitate und baut ein gültiges Marken-Modell", async () => {
+    const store = createMemoryStore();
+    let run: DsRun = newRun("ds-kiosk", base, []);
+    run = { ...run, measure, steps: { ...run.steps, measure: { status: "done" } }, brand: aggregate(measure) };
+    for (const step of ["look", "texts", "decide"] as const) {
+      run = await runStep(run, step, store, { llm: fakeLlm });
+      expect(run.steps[step].status, run.steps[step].error).toBe("done");
+    }
+    expect(run.checks).toEqual({ stance: true, principles: [true, false] });
+    expect(run.questions[0].kind).toBe("stance");
+    expect(run.questions[0].recommended).toBe("yes");
+    expect(run.essenceErrors).toEqual([]);
+    const e = run.essence!;
+    expect(e.stance?.origin.method).toBe("read");
+    expect(e.principles[1].origin.method).toBe("inferred");
+    expect(e.fixed.colors.find((c) => c.hex === "#F5C400")?.name).toBe("Kioskgelb");
+    expect(e.title.setting.case).toBe("upper");
+    expect(e.color.pairings.some((p) => p.weight === "never" && p.foreground === "cf5c400" && p.background === "cffffff")).toBe(true);
+    // Antwort „ohne Haltung“ nimmt die Haltung raus
+    const without = answer(run, "stance", "none");
+    expect(without.essence?.stance).toBeNull();
+    const confirmed = answer(run, "stance", "yes");
+    expect(confirmed.essence?.stance?.origin.method).toBe("confirmed");
+  });
+
+  it("Testbetrieb ohne Modelle liefert trotzdem ein gültiges Modell", async () => {
+    const store = createMemoryStore();
+    let run: DsRun = newRun("ds-mock", base, []);
+    run = { ...run, measure, steps: { ...run.steps, measure: { status: "done" } }, brand: aggregate(measure) };
+    const key = process.env.FAL_KEY;
+    delete process.env.FAL_KEY;
+    for (const step of ["look", "texts", "decide"] as const) run = await runStep(run, step, store);
+    if (key) process.env.FAL_KEY = key;
+    expect(run.essenceErrors).toEqual([]);
+    expect(run.essence?.fixed.colors.length).toBeGreaterThanOrEqual(3);
+  });
+});

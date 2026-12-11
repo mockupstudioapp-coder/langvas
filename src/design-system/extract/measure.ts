@@ -1,0 +1,163 @@
+import sharp from "sharp";
+import { launchBrowser } from "@/design-space/export/browser";
+import type { Store } from "@/storage/store";
+import { COLLECT_JS, DISMISS_JS, TEXT_JS } from "./collect";
+import type { DsImage, DsLogo, RawPage, SiteMeasure } from "./types";
+
+/**
+ * Schritt „measure“: Website im Headless Chrome öffnen (1440 × 900), Cookie-Banner
+ * wegklicken, messen (collect.ts), Bildschirmfoto, bis zu zwei „Über uns“-Seiten lesen,
+ * große Bilder und Logo-Kandidaten herunterladen und als Assets speichern.
+ */
+
+const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 LangvasBrandReader/1.0";
+
+export function normalizeUrl(input: string): string {
+  const t = input.trim();
+  const withScheme = /^https?:\/\//i.test(t) ? t : `https://${t}`;
+  const u = new URL(withScheme);
+  if (!/^https?:$/.test(u.protocol)) throw new Error("Nur http- und https-Links");
+  if (/^(localhost|127\.|10\.|192\.168\.|169\.254\.)/.test(u.hostname) && !process.env.LANGVAS_ALLOW_LOCAL) throw new Error("Interne Adressen gehen nicht");
+  return u.href;
+}
+
+export async function measureSite(input: string, store: Store, runId: string): Promise<SiteMeasure> {
+  const url = normalizeUrl(input);
+  const started = Date.now();
+  const notes: string[] = [];
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.newPage();
+    await page.setUserAgent(UA);
+    await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+    const open = async (target: string) => {
+      try {
+        const res = await page.goto(target, { waitUntil: "networkidle2", timeout: 25_000 });
+        if (res && res.status() >= 400) throw new Error(res.status() === 403 || res.status() === 429 ? `Die Website blockt automatische Besucher (Status ${res.status()})` : `Die Website antwortet mit Fehler ${res.status()}`);
+        return true;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (/timeout/i.test(msg)) {
+          notes.push("Seite hat nicht ganz fertig geladen, gemessen wurde der Stand nach 25 s.");
+          return true;
+        }
+        if (/^Die Website/.test(msg)) throw e;
+        return false;
+      }
+    };
+    if (!(await open(url))) {
+      // https zuerst; manche Seiten können nur http
+      const http = url.replace(/^https:/, "http:");
+      if (http !== url && (await open(http))) notes.push("Nur über http erreichbar.");
+      else throw new Error("Die Website ist nicht erreichbar. Stimmt die Adresse?");
+    }
+    const dismissed = await page.evaluate(`(${DISMISS_JS})()`).catch(() => null);
+    if (dismissed) await new Promise((r) => setTimeout(r, 600));
+    const raw = (await page.evaluate(`(${COLLECT_JS})(${JSON.stringify({ maxScreens: 8 })})`)) as RawPage;
+    if (raw.mainText.trim().length < 60 && raw.heads.length === 0) throw new Error("Auf der Seite war kaum etwas zu lesen. Vielleicht blockt sie automatische Besucher.");
+    const shot = await page.screenshot({ type: "jpeg", quality: 72 });
+    const screenshotId = `${runId}-shot.jpg`;
+    await store.putAsset(screenshotId, "image/jpeg", Buffer.from(shot));
+
+    const aboutPages: SiteMeasure["aboutPages"] = [];
+    for (const a of raw.about.slice(0, 2)) {
+      try {
+        await page.goto(a.href, { waitUntil: "domcontentloaded", timeout: 12_000 });
+        await new Promise((r) => setTimeout(r, 800));
+        const t = (await page.evaluate(`(${TEXT_JS})()`)) as { url: string; title: string; text: string };
+        if (t.text.trim().length > 200) aboutPages.push(t);
+      } catch {
+        notes.push(`„${a.text || a.href}“ ließ sich nicht öffnen.`);
+      }
+    }
+
+    const images = await storeImages(raw.images.slice(0, 10), store, runId, raw.url);
+    const logos = await storeLogos(raw.logos, store, runId);
+    const { logos: _l, images: _i, mainText, ...rest } = raw;
+    void _l;
+    void _i;
+    return {
+      url,
+      finalUrl: raw.url,
+      title: raw.title,
+      lang: raw.lang,
+      screenshot: `/api/assets/${screenshotId}`,
+      raw: rest,
+      mainText,
+      aboutPages,
+      images,
+      logos,
+      ms: Date.now() - started,
+      notes,
+    };
+  } finally {
+    await browser.close().catch(() => {});
+  }
+}
+
+async function fetchBytes(src: string, referer: string): Promise<Buffer | null> {
+  try {
+    if (src.startsWith("data:")) return Buffer.from(src.slice(src.indexOf(",") + 1), src.includes(";base64,") ? "base64" : "utf8");
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    const res = await fetch(src, { headers: { "user-agent": UA, referer }, signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    return buf.length > 12_000_000 ? null : buf;
+  } catch {
+    return null;
+  }
+}
+
+async function storeImages(list: RawPage["images"], store: Store, runId: string, referer: string): Promise<DsImage[]> {
+  const out: DsImage[] = [];
+  await Promise.all(
+    list.map(async (img, i) => {
+      const bytes = await fetchBytes(img.src, referer);
+      if (!bytes) return;
+      try {
+        const { data, info } = await sharp(bytes, { animated: false }).rotate().resize(900, 900, { fit: "inside", withoutEnlargement: true }).flatten({ background: "#ffffff" }).jpeg({ quality: 80 }).toBuffer({ resolveWithObject: true });
+        if (info.width < 200 || info.height < 120) return;
+        const id = `${runId}-img${i}.jpg`;
+        await store.putAsset(id, "image/jpeg", data);
+        out.push({ id, src: `/api/assets/${id}`, origin: img.src, from: "website", width: info.width, height: info.height, alt: img.alt });
+      } catch {
+        /* kein lesbares Bild */
+      }
+    }),
+  );
+  // Reihenfolge wie auf der Seite (größte zuerst)
+  return out.sort((a, b) => list.findIndex((x) => x.src === a.origin) - list.findIndex((x) => x.src === b.origin));
+}
+
+async function storeLogos(list: RawPage["logos"], store: Store, runId: string): Promise<DsLogo[]> {
+  const out: DsLogo[] = [];
+  for (const [i, l] of list.slice(0, 4).entries()) {
+    try {
+      const bytes = l.kind === "svg" ? Buffer.from(l.svg ?? "", "utf8") : await fetchBytes(l.src ?? "", "");
+      if (!bytes || !bytes.length) continue;
+      const isSvg = l.kind === "svg" || /<svg[\s>]/i.test(bytes.subarray(0, 400).toString("utf8"));
+      // Als PNG mit Transparenz speichern (für Vorschau und Modell). SVG zusätzlich im Original.
+      const png = await sharp(bytes, { density: 300 }).resize(800, 400, { fit: "inside", withoutEnlargement: !isSvg }).png().toBuffer({ resolveWithObject: true });
+      const id = `${runId}-logo${i}.png`;
+      await store.putAsset(id, "image/png", png.data);
+      if (isSvg) await store.putAsset(`${runId}-logo${i}.svg`, "image/svg+xml", bytes);
+      out.push({
+        id,
+        src: `/api/assets/${id}`,
+        origin: l.kind === "svg" ? "Inline-SVG im Seitenkopf" : (l.src ?? ""),
+        from: "website",
+        width: png.info.width,
+        height: png.info.height,
+        alt: l.alt,
+        kind: isSvg ? "svg" : "img",
+        onColor: l.bg.kind === "color" ? l.bg.hex.toUpperCase() : null,
+        score: l.score,
+      });
+    } catch {
+      /* Logo nicht lesbar */
+    }
+  }
+  return out;
+}
