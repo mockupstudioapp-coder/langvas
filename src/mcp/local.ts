@@ -11,7 +11,9 @@ import { CreativeDirection } from "@/headless/creative";
 import { localJournal } from "@/headless/local-journal";
 import { BrandMemory } from "@/headless/memory";
 
-export async function localCore(home = process.env.LANGVAS_HOME || join(homedir(), ".langvas")) {
+export const localHome = () => resolve(process.env.LANGVAS_HOME || join(homedir(), ".langvas"));
+
+export async function localCore(home = localHome()) {
   const root = resolve(home);
   const files = await readdir(join(root, "kits"), { withFileTypes: true }).catch(e => {
     if (e.code === "ENOENT") return [];

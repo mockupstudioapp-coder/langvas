@@ -21,14 +21,16 @@ async function session(home: string, review: boolean, work: (call: (name: string
   try {
     await client.connect(new StdioClientTransport({
       command: process.execPath, args: ["--import", "tsx", "src/mcp/stdio.ts", ...(review ? ["--review"] : [])],
-      env: { LANGVAS_HOME: home },
+      env: { LANGVAS_HOME: home, LANGVAS_MCP_VISUALS: "mock", FAL_KEY: "" },
     }));
     const tools = await client.listTools();
     assert.equal(tools.tools.some(t => t.name === "confirm_learning"), review);
+    assert.ok(tools.tools.some(t => t.name === "generate_visual"));
     await work(async (name, args) => {
       const out = await client.callTool({ name, arguments: args });
       assert.ok(!out.isError, JSON.stringify(out.content));
       if (args.includeImages) assert.equal((out.content as { type: string }[]).filter(p => p.type === "image").length, 2);
+      if (name === "get_visual") assert.ok((out.content as { type: string }[]).some(p => p.type === "image"));
       return out.structuredContent;
     });
   } finally { await client.close(); }
@@ -38,6 +40,7 @@ async function demo() {
   const home = await mkdtemp(join(tmpdir(), "langvas-demo-"));
   const approval = z.object({ entry: z.object({ id: z.string(), status: z.string() }) });
   let id = "";
+  let jobId = "";
   try {
     await session(home, false, async call => {
       const start = direction.parse(await call("get_art_direction", { ...input, includeImages: true }));
@@ -80,6 +83,23 @@ async function demo() {
       const event = direction.parse(await call("get_art_direction", { ...input, brief: "Sommerfest im Hinterhof", application: "Event" }));
       assert.equal(event.artDirection.learnings.length, 0);
       console.log("6 · Veranstaltung bleibt unabhängig", event.artDirection.references.map(e => e.title).join(" + "));
+      const request = {
+        assignment: { ...input, brief: "Neue Sorte Pfirsich" }, layer: "background",
+        scene: "Harter Nachmittagsschatten auf einer hellen Theke. Pfirsichspalten am Rand, freie Mitte für die echte Dose.",
+        referenceIds: ["limonade"],
+      };
+      const plan = z.object({ jobId: z.string(), mode: z.literal("mock"), endpoint: z.string(),
+        settings: z.object({ prompt: z.string() }) }).parse(await call("prepare_visual", request));
+      assert.ok(plan.settings.prompt.includes(next.artDirection.learnings[0].proposal));
+      jobId = plan.jobId;
+      const submitted = await call("generate_visual", { request, jobId });
+      z.object({ status: z.literal("pending"), simulated: z.literal(true) }).parse(submitted);
+      console.log("7 · Bildauftrag mit freigegebenem Hinweis und einem Vorbild vorbereitet und lokal simuliert.", plan.endpoint);
+    });
+    await session(home, false, async call => {
+      const output = await call("get_visual", { brandId: input.brandId, jobId });
+      z.object({ status: z.literal("ready"), simulated: z.literal(true), costUsd: z.literal(0) }).parse(output);
+      console.log("8 · Neuer Client hat das Test-PNG abgeholt. Kein fal-Aufruf.");
     });
   } finally { await rm(home, { recursive: true, force: true }); }
 }

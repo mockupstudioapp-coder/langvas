@@ -1,9 +1,11 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createMcp } from "./server";
-import { localCore } from "./local";
+import { localCore, localHome } from "./local";
+import { localVisualStore } from "@/headless/local-journal";
+import { visualQueue } from "@/headless/visual-queue";
 
 async function start() {
-  const server = createMcp(await localCore(), process.argv.includes("--review"));
+  const server = createMcp(await localCore(), process.argv.includes("--review"), visualQueue(localVisualStore(localHome())));
   await server.connect(new StdioServerTransport());
 }
 

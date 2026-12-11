@@ -2,8 +2,43 @@ import { randomUUID } from "node:crypto";
 import { link, mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { brandId, type Event, type Journal } from "./memory";
+import { stage, visualKey, visualRecord, type VisualKey, type VisualStore } from "./visual-store";
 
 /** Publish a complete file exclusively, including when two stdio clients share a home. */
+async function publishOnce(root: string, name: string, value: unknown) {
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  const tmp = join(root, randomUUID() + ".tmp");
+  await writeFile(tmp, JSON.stringify(value), { flag: "wx", mode: 0o600 });
+  try {
+    await link(tmp, join(root, name));
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw e;
+  } finally { await unlink(tmp); }
+}
+
+export function localVisualStore(home: string): VisualStore {
+  const dir = (input: VisualKey) => {
+    const key = visualKey.parse(input);
+    return join(home, "visuals", key.brandId, key.mode, key.jobId);
+  };
+  return {
+    async latest(key) {
+      const root = dir(key);
+      for (const n of [2, 1, 0]) {
+        try {
+          return visualRecord.parse(JSON.parse(await readFile(join(root, n + ".json"), "utf8")));
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+        }
+      }
+      return null;
+    },
+    putOnce: (key, entry) => publishOnce(dir(key), stage(entry) + ".json", entry),
+  };
+}
+
 export function localJournal(home: string): Journal {
   const dir = (brand: string) => join(home, "memory", brandId.parse(brand));
   return {
@@ -21,18 +56,6 @@ export function localJournal(home: string): Journal {
       }
       return events;
     },
-    async append(brand, revision, event) {
-      const root = dir(brand);
-      await mkdir(root, { recursive: true, mode: 0o700 });
-      const tmp = join(root, randomUUID() + ".tmp");
-      await writeFile(tmp, JSON.stringify(event), { flag: "wx", mode: 0o600 });
-      try {
-        await link(tmp, join(root, String(revision).padStart(10, "0") + ".json"));
-        return true;
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
-        throw e;
-      } finally { await unlink(tmp); }
-    },
+    append: (brand, revision, event) => publishOnce(dir(brand), String(revision).padStart(10, "0") + ".json", event),
   };
 }

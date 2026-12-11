@@ -1,17 +1,17 @@
 # Langvas als Creative Direction Layer
 
-Langvas gibt einem Agenten die Markenentscheidungen, die für ein bestimmtes Briefing zählen. Der Agent entwickelt daraus Entwürfe. Für die Gestaltung kann er ein separat verbundenes Figma nutzen. Zum Ausprobieren reichen Node und der lokale MCP-Server. Es gibt keinen Modellaufruf in Langvas, keinen neuen Editor und keine Abhängigkeit von fal.
+Langvas gibt einem Agenten die Markenentscheidungen, die für ein bestimmtes Briefing zählen. Der Agent entwickelt daraus Entwürfe. Für die Gestaltung kann er ein separat verbundenes Figma nutzen. Zum Ausprobieren reichen Node und der lokale MCP-Server. Die Markenarbeit und die Vorbereitung von Bildern laufen ohne fal. Für die Bildproduktion kann das Team Nano Banana 3 separat aktivieren.
 
 ## In zwei Minuten ausprobieren
 
-Im ausgecheckten Branch `feat/headless-mcp` mit Node 24 getestet.
+Im ausgecheckten Branch `feat/mcp-visuals` mit Node 24 getestet.
 
 ```sh
 npm ci
 npm run mcp:demo
 ```
 
-Die Demo startet drei MCP-Sitzungen in einem temporären Verzeichnis. Sie holt zwei Vorbilder für ein A4-Plakat, erkennt eine abweichende Schrift und vergleicht zwei vorbereitete Ebenenstände. Die Dose wächst von 40 auf 60 Prozent der Frame-Breite. Erst nach einer simulierten Freigabe bekommt der nächste Retail-Auftrag die Empfehlung, die Dose im Regal auf Entfernung erkennbar zu machen. Die konkrete Größe bleibt offen. Beim Sommerfest greift die Empfehlung nicht. Die Demo löscht ihre Testdaten beim Beenden.
+Die Demo startet vier MCP-Sitzungen in einem temporären Verzeichnis. Sie holt zwei Vorbilder für ein A4-Plakat, erkennt eine abweichende Schrift und vergleicht zwei vorbereitete Ebenenstände. Die Dose wächst von 40 auf 60 Prozent der Frame-Breite. Erst nach einer simulierten Freigabe bekommt der nächste Retail-Auftrag die Empfehlung, die Dose im Regal auf Entfernung erkennbar zu machen. Die konkrete Größe bleibt offen. Beim Sommerfest greift die Empfehlung nicht. Zum Schluss simuliert die Demo einen Bildauftrag, holt das Test-PNG in einem neuen Prozess ab und löscht die Testdaten. Die Demo erzwingt die Simulation auch bei vorhandenem API-Schlüssel.
 
 ## Einen lokalen Agenten verbinden
 
@@ -53,6 +53,8 @@ Der MCP-Prompt `direct_poster` bereitet diesen Ablauf für ein eigenes Briefing 
 | --- | --- | --- |
 | Marke wählen | `list_brands` | Verfügbare Namen und IDs |
 | Auftrag vorbereiten | `get_art_direction` | Markenwerte, freigegebene Assets als Metadaten, bis zu drei Vorbilder mit Begründung, bestätigte Hinweise, vorgeschlagene Blickfolge und Ebenen für A4 hoch |
+| Bildebene vorbereiten | `prepare_visual` | Prompt, Bildauswahl und Einstellungen für ein einzelnes Motiv |
+| Bild starten und abholen | `generate_visual`, `get_visual` | Optionaler Bildauftrag mit gespeichertem Status |
 | Entwurf prüfen | `evaluate_design` | Abweichungen bei Format, Textabstand, Schrift, Textfarbe, Kontrast bei angegebenem Hintergrund und Asset-Freigabe. Dazu Hinweise für die Sichtprüfung |
 | Überarbeitung verstehen | `compare_designs` | Änderungen an Position, Größe, Typografie und Farbe, neue und entfernte Ebenen |
 | Erkenntnis vorschlagen | `record_feedback` | Offener Vorschlag mit Entwurf, Version, Beobachtung, Begründung und Geltungsbereich |
@@ -60,6 +62,45 @@ Der MCP-Prompt `direct_poster` bereitet diesen Ablauf für ein eigenes Briefing 
 | Im Review entscheiden | `confirm_learning` | Freigabe, Ablehnung oder Widerruf mit Grund |
 
 Die Auswahl nutzt Einsatzort, Begriffe aus dem Briefing und bestätigte Merkmale der Vorbilder. Das Modell im Client übernimmt die kreative Interpretation. `includeImages` liefert auf Wunsch verkleinerte JPEG-Vorschauen. Fehlende Bilder stehen in `missingImages`. Originaldateien und Schriften müssen im Zielprogramm verfügbar sein.
+
+### Bilder für die gewählte Richtung vorbereiten
+
+> Bereite für kiosk die Hintergrundebene des Retail-Plakats vor. Auf der hellen Theke liegen Pfirsichspalten am Rand. Die Mitte bleibt für die echte Dose frei. Nutze das Vorbild limonade. Zeige mir erst den Bildauftrag.
+
+`prepare_visual` steht auch ohne Schlüssel zur Verfügung. Der Agent kann so schon bei leerem Guthaben den Prompt prüfen und bei Bedarf in einem anderen Bildwerkzeug verwenden.
+
+```json
+{
+  "assignment": {
+    "brandId": "kiosk",
+    "application": "Retail",
+    "brief": "Pfirsichlimonade am Regal. Aus drei Metern erkennbar."
+  },
+  "layer": "background",
+  "scene": "Harter Nachmittagsschatten auf einer hellen Theke. Pfirsichspalten am Rand, freie Mitte für die echte Dose.",
+  "referenceIds": ["limonade"]
+}
+```
+
+Der Server zeigt den vollständigen Bildprompt, die Einstellungen, die ausgewählten Referenzen und die Auftrags-ID. Für `background` plant er ein deckendes PNG im Verhältnis 2:3 für den A4-Beschnitt, für `cutout` ein einzelnes freigestelltes Dekorelement im Quadrat. Beide Ausgaben sind auf ein PNG mit 2K eingestellt. Markenprodukte, Logo und Texte sollen später als eigene Ebenen hinzukommen. Am echten Ergebnis müssen Ausschnitt, Transparenz und Markenwirkung noch geprüft werden.
+
+| Modus | Konfiguration im Serverprozess | Verhalten |
+| --- | --- | --- |
+| Vorschau | Standard, auch bei vorhandenem `FAL_KEY` | Nur der Bildauftrag wird vorbereitet |
+| Simulation | `LANGVAS_MCP_VISUALS=mock` | Zusätzlich stehen Start und Abholung mit einem geometrischen Testbild zur Verfügung |
+| Produktion | `LANGVAS_MCP_VISUALS=fal` und `FAL_KEY` | Ein bestätigter Auftrag überträgt Daten an fal und kann Kosten verursachen |
+
+Für die lokale Simulation unter `mcpServers.langvas` neben `command` und `args` den Eintrag `"env": { "LANGVAS_MCP_VISUALS": "mock" }` ergänzen und den Client neu starten. Der stdio-Prozess liest seine Umgebung direkt. Für den privaten HTTP-Server gelten die serverseitigen Variablen. Beide HTTP-Zugänge erlauben im Produktionsmodus den Bildstart. Nur in einem vertrauenswürdigen Team aktivieren. Der Parameter `allowPaid` dokumentiert die Zustimmung im Aufruf. Er authentifiziert keine Person und erzwingt kein Budget.
+
+**Was verlässt Langvas?** Erst beim Start im Produktionsmodus übermittelt der Server den Inhalt von `settings` sowie die ausdrücklich ausgewählten JPEG-Vorschauen. Die Szene, aktive Farbwerte, Bildsprache und relevante bestätigte Hinweise stehen im Prompt. Deshalb auch den Text auf vertrauliche Informationen prüfen. Das vollständige interne Briefing, der Entscheidungsverlauf und lokale Dateipfade werden nicht automatisch mitgeschickt. Ohne Bildauswahl nutzt Langvas die [Textgenerierung](https://fal.ai/models/google/nano-banana-3/api). Bei ausgewählten Vorbildern nutzt es [Edit](https://fal.ai/models/google/nano-banana-3/edit/api). Reine Typografie- oder Tonalitätsbeispiele bleiben beim Agenten.
+
+**Start und Abholung**
+
+1. `generate_visual` bekommt `request` und `jobId` aus der Vorschau. Im Produktionsmodus erst nach ausdrücklicher Freigabe zusätzlich `allowPaid: true` setzen. Wenn sich der Bildauftrag oder die ausgewählten Bilddaten geändert haben, erstellt der Agent eine neue Vorschau.
+2. Bei `pending` oder `submitting` nach einigen Sekunden mit `get_visual` und denselben `brandId` und `jobId` nachfragen. Der Agent kann wechseln. Bei `ready` kommt in der Simulation ein markiertes Test-PNG, im Produktionsmodus ein `imageUrl`-Link mit den von fal gemeldeten Maßen und Kosten, soweit vorhanden. Das Original zeitnah sichern.
+3. Doppelte Starts für denselben Auftrag teilen sich den gespeicherten Zustand. Bei `uncertain` zuerst die fal-Historie prüfen. Bei `failed` den Grund beim Anbieter klären. Nur für einen bewusst neuen Versuch `variant` ändern und die neue Vorschau prüfen.
+
+Lokal liegen die Zustände unter `visuals/<brandId>/<Modus>/<jobId>/`, auf dem HTTP-Server in der separaten Tabelle `langvas_visual_jobs`. Das Journal enthält gegebenenfalls private Abruflinks. Bildaufträge werden keine Markenentscheidungen. Die Übernahme als Vorbild oder als neuer Hinweis bleibt eine eigene Entscheidung.
 
 ### Mit Figma arbeiten
 

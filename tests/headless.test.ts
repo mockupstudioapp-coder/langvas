@@ -154,7 +154,7 @@ describe("MCP über HTTP", () => {
         authorization: "Bearer " + token, ...(origin ? { origin } : {}) },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     });
-    return serveMcp(req, { agent, reviewer }, () => core);
+    return serveMcp(req, { agent, reviewer }, () => ({ core }));
   };
 
   it("bleibt ohne Konfiguration aus und lehnt falsche Tokens und fremde Origins ab", async () => {

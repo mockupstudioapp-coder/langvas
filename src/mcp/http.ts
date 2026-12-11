@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { CreativeDirection } from "@/headless/creative";
+import type { VisualQueue } from "@/headless/visual-queue";
 import { createMcp } from "./server";
 
 type Access = { agent?: string; reviewer?: string; origin?: string };
@@ -12,7 +13,7 @@ function matches(header: string, token?: string) {
 }
 
 /** One private workspace. No long-lived sessions or listeners in the serverless worker. */
-export async function serveMcp(req: Request, access: Access, resolve: () => CreativeDirection) {
+export async function serveMcp(req: Request, access: Access, resolve: () => { core: CreativeDirection; visuals?: VisualQueue }) {
   const headers = { "cache-control": "no-store" };
   if (!access.agent || access.agent.length < 32 || access.agent === access.reviewer) return new Response(null, { status: 404, headers });
   const origin = req.headers.get("origin");
@@ -26,7 +27,8 @@ export async function serveMcp(req: Request, access: Access, resolve: () => Crea
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined, enableJsonResponse: true, maxRequestBodySize: 256 * 1024,
   });
-  const server = createMcp(resolve(), review);
+  const { core, visuals } = resolve();
+  const server = createMcp(core, review, visuals);
   try {
     await server.connect(transport);
     const res = await transport.handleRequest(req);

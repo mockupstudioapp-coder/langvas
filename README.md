@@ -1,6 +1,6 @@
 # Langvas · Open Canvas (MVP)
 
-**[Headless Creative Direction über MCP](docs/headless.md)** läuft ohne Canvas und ohne fal. Nach `npm ci` zeigt `npm run mcp:demo` die Auswahl der Vorbilder, den Vergleich zweier Entwürfe und die Übernahme einer bestätigten Entscheidung.
+**[Headless Creative Direction über MCP](docs/headless.md)** läuft ohne Canvas und ohne fal. Nach `npm ci` zeigt `npm run mcp:demo` die Auswahl der Vorbilder, den Vergleich zweier Entwürfe, die Übernahme einer bestätigten Entscheidung und einen simulierten Bildauftrag. Die [optionale Nano-Anbindung](docs/headless.md#bilder-für-die-gewählte-richtung-vorbereiten) startet standardmäßig im Vorschaumodus.
 
 Prompt-first Design-Editor. v1-Schnitt: ein Sommerfest-Briefing → A4-Poster (Druck-PDF mit 3 mm Beschnitt) + Instagram Story, Brand Kit „Nordlicht“.
 
