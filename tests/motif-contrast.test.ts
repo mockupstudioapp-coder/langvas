@@ -40,7 +40,7 @@ describe("Kontrast im Motiv: prüfen und einmal nachbessern", () => {
     try {
       const store = createMemoryStore();
       const b = testset.briefings.find((x) => x.id === "wm-01")!;
-      let p: Probe = createProbe({ briefingId: b.id, title: b.title, briefing: b.text, kitId: "nordlicht", routes: ["A"] });
+      let p: Probe = createProbe({ briefingId: b.id, title: b.title, briefing: b.text, kitId: "nordlicht" });
       for (let i = 0; i < 20 && nextProbeStep(p) !== "motif"; i++) p = await runProbeStep(p, await probeContext(p, { renderer: estimateRenderer, store }));
       expect(nextProbeStep(p)).toBe("motif");
       const before = p.routes.A.plate!.src;
@@ -80,7 +80,7 @@ describe("Kontrast im Motiv: prüfen und einmal nachbessern", () => {
 
   it("ältere Läufe ohne diesen Schritt: er gilt als offen und läuft beim Neu zusammensetzen mit", () => {
     const b = testset.briefings.find((x) => x.id === "wm-01")!;
-    const p = createProbe({ briefingId: b.id, title: b.title, briefing: b.text, kitId: "nordlicht", routes: ["A"] });
+    const p = createProbe({ briefingId: b.id, title: b.title, briefing: b.text, kitId: "nordlicht" });
     for (const s of ["brief", "art", "generate", "map", "plates"] as const) p.steps[s].status = "done";
     delete (p.steps as Partial<Probe["steps"]>).motif;
     expect(nextProbeStep(p)).toBe("motif");

@@ -105,7 +105,7 @@ describe("Design System: Grundvorlagen und Bildsprache", () => {
       const store = createMemoryStore();
       await store.putAsset("ref-test.jpg", "image/png", await png(400, 600));
       const b = testset.briefings.find((x) => x.id === "wm-01")!;
-      let p: Probe = createProbe({ briefingId: b.id, title: b.title, briefing: b.text, kitId: "nordlicht", refs: [{ src: "/api/assets/ref-test.jpg", width: 400, height: 600 }], routes: ["A"] });
+      let p: Probe = createProbe({ briefingId: b.id, title: b.title, briefing: b.text, kitId: "nordlicht", refs: [{ src: "/api/assets/ref-test.jpg", width: 400, height: 600 }] });
       // Nordlicht hat noch keine Vorlage mit Datei: die Test-Vorlage wird wie beim Start eingetragen
       expect(p.templates).toBeUndefined();
       p.templates = [{ src: TEMPLATE_SRC, width: 300, height: 424, source: "Vorlage: Event-Poster", template: { name: "Event-Poster", why: "Headline oben", use: "both" } }];
@@ -202,7 +202,7 @@ describe("Ohne Design System: freie Farben und Schrift", () => {
 
   it("Lauf ohne Design System: Kit neutral, Testbetrieb setzt Inter Display als freie Schrift", async () => {
     const b = testset.briefings.find((x) => x.id === "wm-01")!;
-    const p = createProbe({ briefingId: b.id, title: b.title, briefing: b.text, kitId: "neutral", routes: ["A"] });
+    const p = createProbe({ briefingId: b.id, title: b.title, briefing: b.text, kitId: "neutral" });
     expect(p.kitId).toBe("neutral");
     expect(p.templates).toBeUndefined();
   });

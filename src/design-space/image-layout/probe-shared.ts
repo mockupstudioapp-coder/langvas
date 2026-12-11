@@ -9,20 +9,21 @@ import type { ArtDirection } from "./prompt";
 
 /** Typen und Konstanten der Bild-Probe, ohne Server-Abhängigkeiten (auch für die Seite). */
 
-export type RouteId = "A" | "B" | "C";
-export const ROUTES: RouteId[] = ["A", "B", "C"];
-export const ROUTE_LABEL: Record<RouteId, string> = {
-  A: "Text wegmalen (Maske)",
-  B: "Ebenen zerlegen",
-  C: "SVG mit echtem Text",
-};
+/**
+ * Ein Weg: Bild mit Text → Texte vermessen → Text mit Maske wegmalen → echte Texte setzen.
+ * (Die Wege B „Ebenen zerlegen“ und C „SVG“ sind nach der Probe gestrichen; ältere Läufe
+ * tragen sie noch in ihren Daten, sie werden nicht mehr gelesen.)
+ */
+export type RouteId = "A";
+export const ROUTES: RouteId[] = ["A"];
+export const ROUTE_LABEL: Record<RouteId, string> = { A: "Text wegmalen (Maske)" };
 
 export const PROBE_STEPS = ["brief", "art", "generate", "map", "plates", "motif", "compose", "cutout", "verify"] as const;
 export type ProbeStep = (typeof PROBE_STEPS)[number];
 export const STEP_LABEL: Record<ProbeStep, string> = {
-  brief: "Briefing lesen und planen",
+  brief: "Briefing lesen",
   art: "Art Direction",
-  generate: "Bild und SVG erzeugen",
+  generate: "Bild erzeugen",
   map: "Texte vermessen",
   plates: "Hintergrund ohne Text",
   motif: "Kontrast im Motiv",
@@ -71,7 +72,7 @@ export interface HeadlineDecision {
   score: number | null;
   decision: "text" | "artwork";
   cutout?: string;
-  /** Lage des Ausschnitts im Bild (0–1000), damit A und B denselben Ausschnitt teilen. */
+  /** Lage des Ausschnitts im Bild (0–1000). */
   cutoutBox?: Box;
   note?: string;
 }
@@ -83,7 +84,7 @@ export interface RouteResult {
   mapping?: Mapping;
   mask?: string;
   plate?: ImageRef;
-  /** Hintergrund als Rasterbild (bei C: das SVG ohne Text gerastert). */
+  /** Hintergrund als Rasterbild (Adresse, mit der gemessen wird). */
   plateRaster?: string;
   check?: PlateCheck & { diffOutside: number | null; diffInside: number | null };
   fit?: FitResult[];
@@ -132,21 +133,17 @@ export interface Probe {
   variant?: { index: number; of: number };
   /** Läufe, die zusammen gestartet wurden (Varianten). */
   batchId?: string;
-  /** Welche Wege laufen; ohne Angabe alle drei (ältere Läufe). */
-  routesWanted?: RouteId[];
   job?: Job;
   base?: Design;
   slots?: Partial<Record<SlotId, string>>;
   art?: ArtDirection;
   prompt?: string;
-  svgPrompt?: string;
   image?: ImageRef;
-  svg?: { url: string; preview?: ImageRef };
   mapping?: Mapping;
   pending: Record<string, FalPending>;
   routes: Record<RouteId, RouteResult>;
   costUsd: number;
-  /** false, solange ein Baustein seinen Preis nicht meldet (Zerlegen, SVG). */
+  /** false, solange ein Baustein seinen Preis nicht meldet. */
   costComplete: boolean;
   log: string[];
 }

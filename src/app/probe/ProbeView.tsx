@@ -152,7 +152,7 @@ export function ProbeView({ kits }: { kits: KitItem[] }) {
     try {
       const created: Probe[] = [];
       for (let i = 1; i <= variants; i++) {
-        created.push(await step({ client: PROBE_CLIENT, text: text.trim(), kitId, refs: refs.length ? refs : undefined, variant: { index: i, of: variants }, batchId, routes: ["A"] }));
+        created.push(await step({ client: PROBE_CLIENT, text: text.trim(), kitId, refs: refs.length ? refs : undefined, variant: { index: i, of: variants }, batchId }));
       }
       setProbes(created);
       setFocusId(null);
@@ -352,8 +352,9 @@ export function ProbeView({ kits }: { kits: KitItem[] }) {
   );
 }
 
-function wantedRoutes(p: Probe): RouteId[] {
-  return p.routesWanted ?? ROUTES;
+/** Nur Weg A; ältere Läufe tragen B und C noch in den Daten, die zeigen wir nicht mehr. */
+function wantedRoutes(_p: Probe): RouteId[] {
+  return ROUTES;
 }
 
 function currentStep(p: Probe): string {
@@ -475,7 +476,7 @@ function ProbeDetail({ probe, busy }: { probe: Probe; busy: boolean }) {
 const REF_ROLE: Record<string, string> = { layout: "Aufbau", style: "Bildsprache", motif: "Motiv", ignore: "nicht genutzt" };
 
 function RouteCard({ id, r, probe }: { id: RouteId; r: RouteResult; probe: Probe }) {
-  const original = r.original ?? (id === "C" ? probe.svg?.preview : probe.image);
+  const original = r.original ?? probe.image;
   const avgFit = r.fit?.length ? r.fit.reduce((n, f) => n + f.overlap, 0) / r.fit.length : null;
   return (
     <article className="lv-abn-card lv-probe-route">
@@ -577,7 +578,7 @@ export function probeReport(p: Probe): string {
   if (p.refs?.length) lines.push(`Referenzen: ${p.refs.length}${p.art?.references?.length ? ` (${p.art.references.map((u) => `Bild ${u.image} ${REF_ROLE[u.role]}`).join(", ")})` : ""}`, "");
   if (p.art) lines.push(`Art Direction: ${p.art.concept}`, "");
   if (p.art?.vibe?.trim()) lines.push(`Look aus der Referenz: ${p.art.vibe}`, "");
-  for (const id of p.routesWanted ?? ROUTES) {
+  for (const id of ROUTES) {
     const r = p.routes[id];
     lines.push(`## ${id} · ${ROUTE_LABEL[id]}`);
     if (r.status === "failed") lines.push(`Fehlgeschlagen: ${r.error ?? "?"}`);

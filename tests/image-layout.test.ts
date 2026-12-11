@@ -6,9 +6,6 @@ import { getBrandKit } from "@/design-system/kits";
 import { buildDesign } from "@/design-system/skills";
 import { alignToTargets, composeImageDesign, glyphInk, snapColor } from "@/design-space/image-layout/compose";
 import { boxToFrame, coverTransform, frameToBox, iou, type Box } from "@/design-space/image-layout/geometry";
-import { mapSvgTexts, textSimilarity } from "@/design-space/image-layout/mapping";
-import { existsSync } from "node:fs";
-import { inlineSvgImages, inspectSvg } from "@/design-space/image-layout/svg-dom";
 import { MOCK_ART, mockPoster } from "@/design-space/image-layout/mock";
 import { buildMask, diffByMask, inkShape, shapeSimilarity } from "@/design-space/image-layout/pixels";
 import { createProbe, probeContext, recomposeProbe, runProbeStep, type Probe } from "@/design-space/image-layout/probe";
@@ -58,51 +55,6 @@ describe("Bild nachbauen: Prompt und Mapping", () => {
     expect(p).toContain("Do not draw any logo");
     expect(p).toContain('"Inter Display"');
   });
-
-  it("SVG-Texte landen im richtigen Slot, mehrzeilige Headline wird ein Block", () => {
-    const box = (y: number) => ({ ymin: y, xmin: 100, ymax: y + 40, xmax: 800 });
-    const m = mapSvgTexts(
-      [
-        { text: "Weihnachts", box: box(300), color: "#FFFFFF", weight: 900, anchor: "start" },
-        { text: "markt", box: box(360), color: "#FFFFFF", weight: 900, anchor: "start" },
-        { text: "Do, 17. Dezember · ab 16 Uhr", box: box(700), color: "#FFFFFF", weight: 700, anchor: "start" },
-        { text: "2026", box: box(900), color: "#FFFFFF", weight: 400, anchor: "middle" },
-      ],
-      slots,
-    );
-    const headline = m.blocks.find((b) => b.slot === "headline")!;
-    expect(headline.lines).toBe(2);
-    expect(headline.box.ymin).toBe(300);
-    expect(headline.box.ymax).toBe(400);
-    expect(m.blocks.find((b) => b.slot === "date")?.weight).toBe("bold");
-    expect(m.blocks.find((b) => b.text === "2026")?.slot).toBe("other");
-    expect(textSimilarity("Innenhof Haus B", "Innenhof, Haus B")).toBeGreaterThan(0.9);
-  });
-
-  it("SVG: Bilder von FAL werden eingebettet, fremde Hosts nicht", async () => {
-    const svg = `<svg><image href="https://v3b.fal.media/files/a.png"/><image xlink:href='https://evil.example/b.png'/></svg>`;
-    const seen: string[] = [];
-    const out = await inlineSvgImages(svg, async (u) => (seen.push(u), { bytes: Buffer.from("png"), type: "image/png" }));
-    expect(seen).toEqual(["https://v3b.fal.media/files/a.png"]);
-    expect(out).toContain(`href="data:image/png;base64,${Buffer.from("png").toString("base64")}"`);
-    expect(out).toContain("https://evil.example/b.png");
-  });
-
-  const chrome = [process.env.CHROME_PATH, "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome"].find((p) => p && existsSync(p));
-  it.skipIf(!chrome)("SVG: Button hinter Text wird Texthintergrund und verschwindet aus dem Hintergrund", async () => {
-    process.env.CHROME_PATH = chrome;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1500" width="1000" height="1500">
-      <rect width="1000" height="1500" fill="#0B1B4D"/><rect id="panel" x="40" y="40" width="920" height="600" fill="#123"/>
-      <text x="80" y="200" font-size="40" fill="#D7FF3A" letter-spacing="8">NORDLICHT LÄDT EIN</text>
-      <rect x="80" y="1300" width="560" height="90" rx="45" fill="#D7FF3A"/>
-      <text x="360" y="1360" font-size="34" text-anchor="middle" fill="#0B1B4D">Jetzt anmelden bis 10. Dezember →</text></svg>`;
-    const ins = await inspectSvg(svg);
-    const m = mapSvgTexts(ins.texts, { eyebrow: "Nordlicht lädt ein", cta: "Jetzt anmelden bis 10. Dezember →" });
-    expect(m.blocks.find((b) => b.slot === "cta")?.pill?.color).toBe("#D7FF3A");
-    expect(m.blocks.find((b) => b.slot === "eyebrow")?.pill).toBeNull();
-    expect(ins.stripped).not.toContain('rx="45"');
-    expect(ins.stripped).toContain('id="panel"');
-  }, 60000);
 
   it("Farben rasten auf Markenfarben ein, fremde bleiben Hex", () => {
     expect(snapColor(kit, "#2547F0")).toBe("brand.primary");
@@ -191,7 +143,7 @@ describe("Bild nachbauen: Zusammensetzen", () => {
 });
 
 describe("Bild nachbauen: Probe im Testbetrieb", () => {
-  it("läuft für wm-01 durch, Wege A und B liefern ein Design mit echten Texten", async () => {
+  it("läuft für wm-01 durch und liefert ein Design mit echten Texten", async () => {
     const prev = process.env.FAL_KEY;
     delete process.env.FAL_KEY;
     const store = createMemoryStore();
@@ -202,7 +154,7 @@ describe("Bild nachbauen: Probe im Testbetrieb", () => {
     }
     if (prev) process.env.FAL_KEY = prev;
     expect(p.status, p.log.join("\n")).toBe("done");
-    for (const id of ["A", "B"] as const) {
+    for (const id of ["A"] as const) {
       const r = p.routes[id];
       expect(r.status, `${id}: ${r.error}`).toBe("done");
       expect(r.design?.pages[0].layers.filter((l) => l.type === "text").length).toBeGreaterThanOrEqual(6);

@@ -83,9 +83,8 @@ describe("Referenzen: Lauf", () => {
     const ref = await png(400, 600);
     await store.putAsset("ref-test.jpg", "image/png", ref);
     const b = testset.briefings.find((x) => x.id === "wm-01")!;
-    let p: Probe = createProbe({ briefingId: b.id, title: b.title, briefing: b.text, kitId: b.kit, wish: "wie Bild 1", refs: [{ src: "/api/assets/ref-test.jpg", width: 400, height: 600 }], routes: ["A"] });
-    expect(p.routes.B.status).toBe("failed");
-    expect(p.routes.C.status).toBe("failed");
+    let p: Probe = createProbe({ briefingId: b.id, title: b.title, briefing: b.text, kitId: b.kit, wish: "wie Bild 1", refs: [{ src: "/api/assets/ref-test.jpg", width: 400, height: 600 }] });
+    expect(Object.keys(p.routes)).toEqual(["A"]);
     // Briefing im Testbetrieb lesen
     p = await runProbeStep(p, await probeContext(p, { renderer: estimateRenderer, store }));
     const base = await probeContext(p, { renderer: estimateRenderer, store });

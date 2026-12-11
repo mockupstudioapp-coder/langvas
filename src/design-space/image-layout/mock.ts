@@ -83,6 +83,8 @@ export function mockPoster(slots: Partial<Record<SlotId, string>>, kit: BrandKit
 }
 
 export const MOCK_ART: ArtDirection = {
+  title: "Testplakat",
+  texts: { eyebrow: "Einladung", headline: "Test", program: null, ctaText: null },
   concept: "Testbild: Lichterkreis über dunkler Fläche",
   scene: "a big glowing circle and a star over a dark plane",
   style: "flat vector shapes",
@@ -100,13 +102,10 @@ const png = async (svg: string) => `data:image/png;base64,${(await sharp(Buffer.
 export async function mockFal(poster: MockPoster): Promise<FalClient> {
   const withText = await png(poster.withText);
   const withoutText = await png(poster.withoutText);
-  const svgUrl = `data:image/svg+xml;base64,${Buffer.from(poster.withText).toString("base64")}`;
   const img = (url: string) => ({ url, width: poster.width, height: poster.height, content_type: "image/png" });
   const results: Record<string, unknown> = {
     "google/nano-banana-3": { images: [img(withText)], usage: { cost: 0 } },
     "google/nano-banana-3/edit": { images: [img(withoutText)], usage: { cost: 0 } },
-    "google/nano-banana-3/layer-decomposition": { layers: [img(withoutText)] },
-    "google/nano-banana-3/svg-layering": { svg: { url: svgUrl, content_type: "image/svg+xml" }, preview_image: img(withText) },
   };
   return {
     name: "mock",

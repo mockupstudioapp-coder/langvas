@@ -15,7 +15,6 @@ const Start = {
   refs: z.array(Ref).max(MAX_REFS).optional(),
   variant: z.object({ index: z.number().int().min(1).max(MAX_VARIANTS), of: z.number().int().min(1).max(MAX_VARIANTS) }).optional(),
   batchId: z.string().regex(/^[\w-]{1,60}$/).optional(),
-  routes: z.array(z.enum(["A", "B", "C"])).min(1).max(3).optional(),
 };
 
 const Body = z.union([
@@ -44,7 +43,7 @@ export async function POST(req: Request) {
   if ("text" in body) {
     if (body.client !== PROBE_CLIENT) return Response.json({ error: STALE }, { status: 409 });
     if (!listBrandKits().some((k) => k.id === body.kitId)) return Response.json({ error: "Design System unbekannt" }, { status: 400 });
-    const probe = createProbe({ briefingId: FREE_BRIEFING, title: "Eigener Text", briefing: body.text, kitId: body.kitId, wish: body.wish, refs: body.refs, variant: body.variant, batchId: body.batchId, routes: body.routes });
+    const probe = createProbe({ briefingId: FREE_BRIEFING, title: "Eigener Text", briefing: body.text, kitId: body.kitId, wish: body.wish, refs: body.refs, variant: body.variant, batchId: body.batchId });
     await store?.putProbe(probe.id, probe.status, probe);
     return Response.json({ probe });
   }

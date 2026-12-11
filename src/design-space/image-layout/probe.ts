@@ -8,25 +8,24 @@ import { buildDesign, type SlotId } from "@/design-system/skills";
 import { briefingInput } from "@/design-space/briefing/sources";
 import { FalLlm, MODELS, type LlmProvider, type LlmUsage } from "@/pipeline/providers";
 import type { Renderer } from "@/pipeline/render";
+import { mockPlan } from "@/pipeline/mock";
 import { createJob, runJob, slotSources, slotTexts } from "@/pipeline/run";
 import type { CheckResult, Job, Plan, Route } from "@/pipeline/types";
 import type { Store } from "@/storage/store";
 import { alignToTargets, composeImageDesign, settleLayout, useArtworkHeadline, type FitResult } from "./compose";
 import { falClient, NB3, type FalClient, type FalImageFile, type FalOutcome, type FalPending } from "./fal";
 import { aspectFor, boxToFrame, boxToPixels, coverTransform, type Box } from "./geometry";
-import { mapSvgTexts, mappingMessages, MappingSchema, motifCheckMessages, MotifCheckSchema, plateCheckMessages, PlateCheckSchema, type Mapping, type PlateCheck } from "./mapping";
+import { mappingMessages, MappingSchema, motifCheckMessages, MotifCheckSchema, plateCheckMessages, PlateCheckSchema, type Mapping, type PlateCheck } from "./mapping";
 import { MOCK_ART, mockFal, mockPoster } from "./mock";
 import { backdropOf, buildMask, bytesToDataUrl, diffByMask, imageSize, inkShape, loadBytes, localCutout, meanColor, shapeSimilarity, toDataUrl, trimAlpha } from "./pixels";
-import { artMessages, contrastRepairPrompt, pairingRules, ArtSchema, DECOMPOSE_PROMPT, imageText, posterPrompt, REMOVE_TEXT_PROMPT, usedRefs, type ArtDirection } from "./prompt";
+import { artMessages, contrastRepairPrompt, pairingRules, ArtSchema, imageText, posterPrompt, REMOVE_TEXT_PROMPT, usedRefs, type ArtDirection } from "./prompt";
 
 /**
- * Probe „Plakat aus dem Bild nachbauen“: ein Briefing, drei Wege nebeneinander.
- *   A  Bild mit Text → Vision-Boxen → Text mit Maske wegmalen (Nano Banana 3 edit)
- *   B  Bild mit Text → Vision-Boxen → Ebenen zerlegen, Ebene 0 als Hintergrund
- *   C  SVG mit echtem Text (svg-layering) → Positionen aus dem SVG, Hintergrund = SVG ohne Text
- * Danach je Weg: echte Texte setzen, nachjustieren, Headline tauschen oder als Artwork
- * ausschneiden, Hintergrund prüfen. Jeder Schritt ist ein Serveraufruf (≤ 300 s) und
- * fortsetzbar; lange FAL-Anfragen werden beim nächsten Aufruf weiter abgefragt.
+ * Plakat aus dem Bild: Fakten lesen → Art Direction (Look und Texte) → Nano Banana 3 malt
+ * das Plakat mit Text → Vision vermisst die Texte → Text mit Maske wegmalen → Kontrast im
+ * Motiv → echte Texte setzen, nachjustieren, Headline tauschen oder als Artwork
+ * ausschneiden → prüfen. Jeder Schritt ist ein Serveraufruf (≤ 300 s) und fortsetzbar;
+ * lange FAL-Anfragen werden beim nächsten Aufruf weiter abgefragt.
  */
 
 export * from "./probe-shared";
@@ -53,24 +52,18 @@ export function createProbe(input: {
   refs?: RefImage[];
   variant?: { index: number; of: number };
   batchId?: string;
-  routes?: RouteId[];
 }): Probe {
   const steps = Object.fromEntries(PROBE_STEPS.map((s) => [s, { status: "pending", attempts: 0 }])) as Probe["steps"];
   const kit = getBrandKit(input.kitId);
   const templates: RefImage[] = templatesFor(kit, "poster-a4")
     .slice(0, MAX_TEMPLATES)
     .map((t) => ({ src: t.src!, width: t.width ?? 0, height: t.height ?? 0, source: `Vorlage: ${t.name}`, template: { name: t.name, why: t.why, use: t.use } }));
-  const wanted = input.routes?.length ? input.routes : ROUTES;
-  // Nicht gewählte Wege gelten als erledigt-fehlgeschlagen: jeder Schritt überspringt sie
-  const route = (id: RouteId): RouteResult =>
-    wanted.includes(id) ? { status: "pending", costUsd: 0, costKnown: true, ms: 0 } : { status: "failed", error: "nicht gewählt", costUsd: 0, costKnown: true, ms: 0 };
   return {
     wish: input.wish?.trim() || undefined,
     refs: input.refs?.length ? input.refs.slice(0, MAX_REFS) : undefined,
     templates: templates.length ? templates : undefined,
     variant: input.variant,
     batchId: input.batchId,
-    routesWanted: wanted,
     id: input.id ?? `probe_${Date.now().toString(36)}${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}`,
     createdAt: Date.now(),
     updatedAt: Date.now(),
@@ -83,7 +76,7 @@ export function createProbe(input: {
     status: "running",
     steps,
     pending: {},
-    routes: { A: route("A"), B: route("B"), C: route("C") },
+    routes: { A: { status: "pending", costUsd: 0, costKnown: true, ms: 0 } },
     costUsd: 0,
     costComplete: true,
     log: [],
@@ -127,14 +120,8 @@ export function recomposeProbe(input: Probe): Probe {
     r.status = "pending";
     for (const k of ["error", "design", "fit", "missing", "adjusted", "headline", "preview", "jobId", "check"] as const) delete r[k];
   }
-  // Weg C liest das SVG neu (kostenlos, im Browser), damit Verbesserungen beim Lesen greifen
-  const c = p.routes.C;
-  if (p.svg && c.plate) {
-    for (const k of ["plate", "plateRaster", "mapping", "original"] as const) delete c[k];
-    p.steps.map = { status: "pending", attempts: 0 };
-  }
+  delete p.pending.cut;
   delete p.pending.cutAB;
-  delete p.pending.cutC;
   p.status = "running";
   p.log.push("Neu zusammensetzen: Bilder bleiben, Texte und Prüfung neu");
   p.updatedAt = Date.now();
@@ -246,15 +233,11 @@ async function refOf(ctx: ProbeContext, f: FalImageFile): Promise<ImageRef> {
 
 const STEP: Record<ProbeStep, StepFn> = {
   async brief(p, ctx) {
-    const job = await runJob(createJob({ id: `${p.id}-job`, briefing: p.briefing, kitId: p.kitId, formats: ["poster-a4"] }), ctx.llm.name === "mock" ? {} : { llm: ctx.llm }, { stopAfter: "plan" });
+    // Nur die Fakten (Datum, Ort, Frist, Kontakt) wörtlich lesen; Langvas prüft ihre Quelle nach
+    const job = await runJob(createJob({ id: `${p.id}-job`, briefing: p.briefing, kitId: p.kitId, formats: ["poster-a4"] }), ctx.llm.name === "mock" ? {} : { llm: ctx.llm }, { stopAfter: "route" });
     const route = job.steps.route.output as Route | undefined;
-    const plan = job.steps.plan.output as Plan | undefined;
-    if (!route || !plan) throw new Error(job.steps.route.error ?? job.steps.plan.error ?? "Briefing nicht lesbar");
-    const kit = getBrandKit(p.kitId);
+    if (!route) throw new Error(job.steps.route.error ?? "Briefing nicht lesbar");
     p.job = job;
-    if (p.briefingId === FREE_BRIEFING) p.title = plan.title;
-    p.slots = slotTexts(route, plan);
-    p.base = buildDesign({ id: p.id, title: plan.title, kit, formats: ["poster-a4"], slots: p.slots, sources: slotSources(route), choices: { background: plan.background, visual: { kind: "shape" } } });
     return true;
   },
 
@@ -265,50 +248,43 @@ const STEP: Record<ProbeStep, StepFn> = {
     const templates = (p.templates ?? []).map((t) => t.template!).filter(Boolean);
     // Die Art Direction sieht die Referenzen selbst (verkleinert), damit sie pro Bild entscheiden kann
     const refUrls = ctx.llm.name === "mock" ? [] : await Promise.all(refs.map(async (r) => toDataUrl(await bytesOf(ctx, r.src), 1024)));
-    p.art = ctx.llm.name === "mock"
-      ? MOCK_ART
-      : await ctx.llm.json({ role: "planner", messages: artMessages(briefingInput(p.job!), route, kit, p.format, { wish: p.wish, refs: refUrls, variant: p.variant, templates }), schema: ArtSchema, schemaName: "art" });
-    p.prompt = posterPrompt({ art: p.art, kit, route, format: p.format, slots: p.slots!, refCount: refs.length, templateFrom: p.templates?.length ? (p.refs?.length ?? 0) + 1 : undefined });
-    p.svgPrompt = posterPrompt({ art: p.art, kit, route, format: p.format, slots: p.slots!, svg: true });
+    if (ctx.llm.name === "mock") {
+      const mp = mockPlan(briefingInput(p.job!), route, kit);
+      p.art = { ...MOCK_ART, title: mp.title, texts: mp.slots };
+    } else {
+      p.art = await ctx.llm.json({ role: "planner", messages: artMessages(briefingInput(p.job!), route, kit, p.format, { wish: p.wish, refs: refUrls, variant: p.variant, templates }), schema: ArtSchema, schemaName: "art" });
+    }
+    // Die Art Direction ist auch der Plan: Texte, Titel und Begründung für Editor und Bericht
+    const plan = planFromArt(p.art);
+    p.job!.steps.plan = { status: "done", attempts: 1, output: plan };
+    if (p.briefingId === FREE_BRIEFING) p.title = plan.title;
+    p.slots = slotTexts(route, plan);
+    p.base = buildDesign({ id: p.id, title: plan.title, kit, formats: ["poster-a4"], slots: p.slots, sources: slotSources(route), choices: { background: plan.background, visual: { kind: "shape" } } });
+    p.prompt = posterPrompt({ art: p.art, kit, route, format: p.format, slots: p.slots, refCount: refs.length, templateFrom: p.templates?.length ? (p.refs?.length ?? 0) + 1 : undefined });
     return true;
   },
 
   async generate(p, ctx) {
+    if (p.image) return true;
     const aspect = aspectFor(p.format);
-    const [img, svg] = await Promise.all([
-      p.image
-        ? Promise.resolve("ok" as const)
-        : refsFor(p).length
-          ? // Mit Referenzen: Nano Banana 3 Edit bekommt die genutzten Bilder in der Reihenfolge des Prompts
-            falStep<{ images: FalImageFile[] }>(p, ctx, "image", NB3.edit, async () => ({
-              prompt: p.prompt!,
-              image_urls: await Promise.all(refsFor(p).map((r) => falSrc(ctx, r.src))),
-              aspect_ratio: aspect,
-              resolution: "2K",
-              output_format: "png",
-              num_images: 1,
-            }))
-          : falStep<{ images: FalImageFile[] }>(p, ctx, "image", NB3.generate, { prompt: p.prompt!, aspect_ratio: aspect, resolution: "2K", output_format: "png", num_images: 1 }),
-      p.svg || p.routes.C.status === "failed"
-        ? Promise.resolve("ok" as const)
-        : falStep<{ svg: { url: string }; preview_image?: FalImageFile | null }>(p, ctx, "svg", NB3.svg, { prompt: p.svgPrompt!, aspect_ratio: aspect, resolution: "2K" }).catch((e: unknown) => {
-            fail(p, "C", e);
-            return "ok" as const;
-          }),
-    ]);
-    if (img && img !== "ok") {
-      const file = img.data.images?.[0];
-      if (!file) throw new Error("Nano Banana 3 hat kein Bild geliefert");
-      p.image = await refOf(ctx, file);
-      addCost(p, null, img);
-      // Das Bild gehört zu Weg A und B: Kosten und Zeit teilen sie sich
-      for (const r of ["A", "B"] as const) p.routes[r].ms += img.ms;
-    }
-    if (svg && svg !== "ok") {
-      p.svg = { url: svg.data.svg.url, preview: svg.data.preview_image ? await refOf(ctx, svg.data.preview_image) : undefined };
-      addCost(p, p.routes.C, svg);
-    }
-    return !!p.image && (!!p.svg || p.routes.C.status === "failed");
+    const img = refsFor(p).length
+      ? // Mit Referenzen: Nano Banana 3 Edit bekommt die genutzten Bilder in der Reihenfolge des Prompts
+        await falStep<{ images: FalImageFile[] }>(p, ctx, "image", NB3.edit, async () => ({
+          prompt: p.prompt!,
+          image_urls: await Promise.all(refsFor(p).map((r) => falSrc(ctx, r.src))),
+          aspect_ratio: aspect,
+          resolution: "2K",
+          output_format: "png",
+          num_images: 1,
+        }))
+      : await falStep<{ images: FalImageFile[] }>(p, ctx, "image", NB3.generate, { prompt: p.prompt!, aspect_ratio: aspect, resolution: "2K", output_format: "png", num_images: 1 });
+    if (!img) return false;
+    const file = img.data.images?.[0];
+    if (!file) throw new Error("Nano Banana 3 hat kein Bild geliefert");
+    p.image = await refOf(ctx, file);
+    addCost(p, null, img);
+    p.routes.A.ms += img.ms;
+    return true;
   },
 
   async map(p, ctx) {
@@ -320,69 +296,37 @@ const STEP: Record<ProbeStep, StepFn> = {
         const t0 = Date.now();
         const url = await toDataUrl(await bytesOf(ctx, image.src), 1280);
         p.mapping = await ctx.llm.json({ role: "vision", messages: mappingMessages(url, image.width, image.height, p.slots!), schema: MappingSchema, schemaName: "mapping" });
-        for (const r of ["A", "B"] as const) p.routes[r].ms += Date.now() - t0;
-      }
-      for (const r of ["A", "B"] as const) {
-        p.routes[r].mapping = p.mapping;
-        p.routes[r].original = image;
+        p.routes.A.ms += Date.now() - t0;
       }
     }
-    const c = p.routes.C;
-    if (p.svg && c.status !== "failed" && !c.plate) {
-      try {
-        const t0 = Date.now();
-        const { inspectSvg, inlineSvgImages } = await import("./svg-dom");
-        const svgText = await inlineSvgImages((await bytesOf(ctx, p.svg.url)).toString("utf8"));
-        const ins = await inspectSvg(svgText, ctx.browser);
-        c.mapping = mapSvgTexts(ins.texts, p.slots!);
-        const scale = (p.svg.preview?.width ?? ins.width) / ins.width;
-        c.plate = { src: await saveAsset(p, ctx, "c-plate", Buffer.from(ins.stripped), "image/svg+xml"), width: ins.width, height: ins.height };
-        c.plateRaster = await saveAsset(p, ctx, "c-plate-raster", ins.raster, "image/png");
-        c.original = p.svg.preview && scale > 0 ? p.svg.preview : { src: await saveAsset(p, ctx, "c-full", ins.full, "image/png"), width: ins.width, height: ins.height };
-        c.ms += Date.now() - t0;
-        if (!c.mapping.blocks.some((b) => b.slot === "headline")) p.log.push("C: Headline im SVG nicht als Text gefunden");
-      } catch (e) {
-        fail(p, "C", e);
-      }
-    }
+    p.routes.A.mapping = p.mapping;
+    p.routes.A.original = image;
     return true;
   },
 
   async plates(p, ctx) {
     const image = p.image!;
-    const a = p.routes.A, b = p.routes.B;
+    const a = p.routes.A;
+    if (a.plate || a.status === "failed") return true;
     const boxes = maskBoxes(p.mapping!);
     if (!a.mask) a.mask = await saveAsset(p, ctx, "a-mask", await buildMask(boxes, image.width, image.height), "image/png");
-    const [ra, rb] = await Promise.all([
-      a.plate || a.status === "failed"
-        ? Promise.resolve("ok" as const)
-        : falStep<{ images: FalImageFile[] }>(p, ctx, "plateA", NB3.edit, async () => ({
-            prompt: REMOVE_TEXT_PROMPT,
-            image_urls: [image.src],
-            mask_url: bytesToDataUrl(await buildMask(boxes, image.width, image.height), "image/png"),
-            resolution: "2K",
-            output_format: "png",
-            num_images: 1,
-          })).catch((e: unknown) => (fail(p, "A", e), "ok" as const)),
-      b.plate || b.status === "failed"
-        ? Promise.resolve("ok" as const)
-        : falStep<{ layers: FalImageFile[] }>(p, ctx, "plateB", NB3.decompose, { image_url: image.src, prompt: DECOMPOSE_PROMPT, num_layers: 4, resolution: "2K", aspect_ratio: aspectFor(p.format) })
-            .catch((e: unknown) => (fail(p, "B", e), "ok" as const)),
-    ]);
-    if (ra && ra !== "ok") {
-      const f = ra.data.images?.[0];
-      if (f) a.plate = await refOf(ctx, f);
-      else fail(p, "A", "Kein Bild vom Wegmalen");
-      addCost(p, a, ra);
-    }
-    if (rb && rb !== "ok") {
-      const f = rb.data.layers?.[0];
-      if (f) b.plate = await refOf(ctx, f);
-      else fail(p, "B", "Keine Ebenen vom Zerlegen");
-      addCost(p, b, { ...rb, costUsd: rb.costUsd });
-    }
-    for (const r of [a, b]) if (r.plate) r.plateRaster = r.plate.src;
-    return (!!a.plate || a.status === "failed") && (!!b.plate || b.status === "failed");
+    const out = await falStep<{ images: FalImageFile[] }>(p, ctx, "plateA", NB3.edit, async () => ({
+      prompt: REMOVE_TEXT_PROMPT,
+      image_urls: [image.src],
+      mask_url: bytesToDataUrl(await buildMask(boxes, image.width, image.height), "image/png"),
+      resolution: "2K",
+      output_format: "png",
+      num_images: 1,
+    })).catch((e: unknown) => (fail(p, "A", e), "failed" as const));
+    if (out === "failed") return true;
+    if (!out) return false;
+    const f = out.data.images?.[0];
+    if (f) {
+      a.plate = await refOf(ctx, f);
+      a.plateRaster = a.plate.src;
+    } else fail(p, "A", "Kein Bild vom Wegmalen");
+    addCost(p, a, out);
+    return true;
   },
 
   async motif(p, ctx) {
@@ -402,11 +346,6 @@ const STEP: Record<ProbeStep, StepFn> = {
           const check = await ctx.llm.json({ role: "vision", messages: motifCheckMessages(await toDataUrl(plate, 1024), colors, kit.isDesignSystem ? pairingRules(kit) : ""), schema: MotifCheckSchema, schemaName: "motif_check" });
           r.motif = { weak: check.weak, done: !check.weak.length };
           if (!check.weak.length) continue;
-        }
-        // Weg C hat ein SVG als Hintergrund: dort nur melden
-        if (id === "C") {
-          r.motif = { ...r.motif, done: true, note: "nur gemeldet (SVG)" };
-          continue;
         }
         const plateRef = r.plate;
         const weak = r.motif.weak;
@@ -484,15 +423,7 @@ const STEP: Record<ProbeStep, StepFn> = {
           png = cut.png;
           region = cut.region;
         } else {
-          // A und B teilen sich das Bild: ein Ausschnitt reicht für beide
-          const key = id === "C" ? "cutC" : "cutAB";
-          const shared = id === "B" && p.routes.A.headline?.cutout ? p.routes.A : id === "A" && p.routes.B.headline?.cutout ? p.routes.B : null;
-          if (shared?.headline?.cutout) {
-            r.design = useArtworkHeadline(r.design, r.design.pages[0].id, shared.headline.cutout, artFrame(p, r, sharedRegion(shared)), p.base!.content.headline?.value ?? "");
-            r.headline = { ...r.headline, cutout: shared.headline.cutout, cutoutBox: shared.headline.cutoutBox };
-            continue;
-          }
-          const out = await falStep<{ images: FalImageFile[] }>(p, ctx, key, NB3.segment, async () => ({
+          const out = await falStep<{ images: FalImageFile[] }>(p, ctx, "cut", NB3.segment, async () => ({
             image_url: await falSrc(ctx, original.src),
             objects: [`the headline lettering "${imageText("headline", p.slots!.headline ?? "")}"`],
             placement: "original",
@@ -560,6 +491,18 @@ const STEP: Record<ProbeStep, StepFn> = {
   },
 };
 
+/** Die Art Direction in der Form, die Editor und Bericht vom Plan kennen. */
+export function planFromArt(art: ArtDirection): Plan {
+  return {
+    title: art.title,
+    slots: { eyebrow: art.texts.eyebrow, headline: art.texts.headline, program: art.texts.program, ctaText: art.texts.ctaText },
+    background: "navy",
+    visual: { kind: "shape", assetId: null, prompt: null },
+    rationale: [art.concept, art.why].filter(Boolean).join(" "),
+    declinedWishes: [],
+  };
+}
+
 function fail(p: Probe, id: RouteId, e: unknown) {
   const r = p.routes[id];
   r.status = "failed";
@@ -577,10 +520,6 @@ function maskBoxes(m: Mapping): Box[] {
 function cornerBox(c: string): Box {
   const top = c.startsWith("top"), left = c.endsWith("left");
   return { ymin: top ? 40 : 900, ymax: top ? 100 : 960, xmin: left ? 60 : 720, xmax: left ? 280 : 940 };
-}
-
-function sharedRegion(r: RouteResult): Box {
-  return r.headline?.cutoutBox ?? r.mapping!.blocks.find((b) => b.slot === "headline")!.box;
 }
 
 function artFrame(p: Probe, r: RouteResult, box: Box) {

@@ -16,6 +16,13 @@ import type { Route } from "@/pipeline/types";
  */
 
 export const ArtSchema = z.object({
+  title: z.string().describe("Arbeitstitel, deutsch, z. B. 'Plakat Oster-Brunch'"),
+  texts: z.object({
+    eyebrow: z.string().describe("Absender oder Einladungszeile, kurz, wird in Versalien gesetzt. Leer, wenn das Plakat ohne besser ist"),
+    headline: z.string().describe("Die Headline, kurz und stark, Trennstellen langer Wörter mit | markieren"),
+    program: z.string().nullable().describe("2–4 Programmpunkte mit · getrennt, nur aus dem Text des Nutzers; sonst null"),
+    ctaText: z.string().nullable().describe("Handlungsaufforderung OHNE Frist, z. B. 'Jetzt anmelden'; null, wenn es keine Anmeldefrist gibt"),
+  }).describe("Die Texte auf dem Plakat. Datum, Ort, Frist und Kontakt setzt Langvas selbst aus den Fakten, nicht hier hineinschreiben"),
   concept: z.string().describe("Die Idee in einem Satz, deutsch"),
   scene: z.string().describe("Bildmotiv konkret beschrieben, englisch, 2–3 Sätze"),
   style: z.string().describe("Bildstil, englisch, z. B. 'layered paper-cut illustration with soft shadows'"),
@@ -87,6 +94,7 @@ export function artKitSummary(kit: BrandKit): string {
     `Markenfarben: ${Object.entries(kit.colors).map(([k, v]) => `${k} ${v}`).join(", ")}`,
     `Schriften: ${kit.fonts.display.family} (Headline), ${kit.fonts.body.family} (Text). Langvas setzt die Texte am Ende selbst in diesen Schriften.`,
     kit.logo.wordmark ? "Logo: kommt als echte Datei dazu, nicht malen." : "",
+    kit.voice.length ? `Tonalität der Texte: ${kit.voice.join("; ")}` : "",
     kit.imageStyle.trim()
       ? `Bildsprache (vom Design System festgelegt, bitte einhalten): ${kit.imageStyle.trim()}`
       : "Bildsprache: legt das Design System nicht fest. Motiv, Technik und Stil sind frei.",
@@ -143,7 +151,9 @@ export function artMessages(briefing: string, route: Route, kit: BrandKit, forma
       ...(userCount > 0 ? ["Mit Referenz behalten alle Varianten denselben Look der Referenz; sie unterscheiden sich in Motiv und Komposition, nicht in Technik oder Stil."] : []),
     );
   }
-  const userText = `Format: ${format === "story-9x16" ? "Instagram Story 9:16" : "Plakat A4 hoch, Druck"}\nAnlass: ${route.occasion}\nWünsche: ${route.wishes.join("; ") || "keine"}${opts.wish?.trim() ? `\nWunsch zum Look: ${opts.wish.trim()}` : ""}\n\nText des Nutzers (das Wichtigste, auch jeder Hinweis zum Look darin):\n${briefing}`;
+  const f = route.facts;
+  const facts = [`Datum: ${f.date}`, `Ort: ${f.place}`, f.deadline ? `Anmeldefrist: ${f.deadline}` : "keine Anmeldefrist", f.contact ? `Kontakt: ${f.contact}` : ""].filter(Boolean).join(" · ");
+  const userText = `Format: ${format === "story-9x16" ? "Instagram Story 9:16" : "Plakat A4 hoch, Druck"}\nAnlass: ${route.occasion}\nFakten (setzt Langvas selbst wörtlich): ${facts}\nWünsche: ${route.wishes.join("; ") || "keine"}${opts.wish?.trim() ? `\nWunsch zum Look: ${opts.wish.trim()}` : ""}\n\nText des Nutzers (das Wichtigste, auch jeder Hinweis zum Look darin):\n${briefing}`;
   return [
     {
       role: "system",
@@ -152,6 +162,7 @@ export function artMessages(briefing: string, route: Route, kit: BrandKit, forma
         "Ein Bildmodell malt danach das komplette Plakat. Deine Idee muss konkret und malbar sein: Motiv, Technik, Licht, Komposition.",
         "Der Text des Nutzers bestimmt Anlass, Inhalt und Stimmung. Erfinde keinen anderen Anlass. Sei eigenständig und mutig: Das Bildmodell ist am besten, wenn es Freiheit hat.",
         "Kein Clipart, kein Stockfoto-Look, keine generische Vorlage. Keine echten, erkennbaren Personen, keine fremden Marken oder Logos.",
+        `Du schreibst auch die Texte (texts) in der Sprache ${route.language === "en" ? "Englisch" : "Deutsch"}: so wenige wie möglich, so viele wie nötig. Erfinde keine Programmpunkte, Personen oder Fristen, die nicht im Text des Nutzers stehen. Datum, Ort, Frist und Kontakt setzt Langvas selbst.`,
         kit.isDesignSystem
           ? `Das Design System ist eine Leitplanke, kein Layout: Schriften und Logo sind fest, die Markenfarben tragen Schrift und Akzente. Der Hintergrund muss keine Markenfarbe sein (z. B. Papier, Creme, Foto oder eine passende Begleitfarbe).${kit.imageStyle.trim() ? " Seine Bildsprache gilt." : " Eine Bildsprache legt es nicht fest."}`
           : "",
@@ -210,7 +221,6 @@ export function posterPrompt(input: {
   route: Route;
   format: Page["format"];
   slots: Partial<Record<SlotId, string>>;
-  svg?: boolean;
   refCount?: number;
   /** Ab dieser Bildnummer (1-basiert) kommen Grundvorlagen aus dem Design System. */
   templateFrom?: number;
@@ -260,9 +270,6 @@ export function posterPrompt(input: {
     "Render exactly these text blocks, each exactly once, spelled exactly as given (keep umlauts, dots and dashes):",
     ...blocks,
     "No other text of any kind: no extra words, numbers, years, hashtags, URLs, QR codes, captions or labels.",
-    ...(input.svg
-      ? ["Build it as a layered SVG: every text block is a real <text> element (not outlined paths) in its own group named after its role; background and imagery are separate groups."]
-      : []),
     route.language === "en" ? "" : "The text is German.",
   ]
     .filter(Boolean)
@@ -275,9 +282,6 @@ export const REMOVE_TEXT_PROMPT = [
   "Rebuild the background there so it continues seamlessly: same colors, textures, illustration, light and grain.",
   "Do not add any new text, objects or shapes. Keep everything outside the mask exactly as it is.",
 ].join(" ");
-
-export const DECOMPOSE_PROMPT =
-  "Layer 0 is the complete background and imagery with every text, letter, number and button removed and cleanly filled. Put all text and buttons on the foreground layers.";
 
 /**
  * Farbkombinationen aus dem Design System als Satz: erlaubte (Vordergrund auf Hintergrund)

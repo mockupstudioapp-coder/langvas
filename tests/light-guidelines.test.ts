@@ -22,6 +22,7 @@ describe("Leichte Leitplanken statt schwerer Vorgaben", () => {
     expect(sys).not.toContain("Lass Platz für die Texte");
     expect(sys).toContain("Der Hintergrund muss keine Markenfarbe sein");
     expect(sys).toContain("Der Text des Nutzers bestimmt Anlass, Inhalt und Stimmung");
+    expect(sys).toContain("Du schreibst auch die Texte (texts)");
     const user = artMessages("Oster-Brunch im Loft", route, nordlicht, "poster-a4")[1].content;
     expect(String(user)).toContain("Text des Nutzers (das Wichtigste");
   });
@@ -46,15 +47,24 @@ describe("Leichte Leitplanken statt schwerer Vorgaben", () => {
     expect(sys).toContain("auch die Farbe des Hintergrunds");
   });
 
-  it("Eigener Text ist das Briefing: Titel kommt aus dem Plan", async () => {
+  it("Eigener Text ist das Briefing: nur Fakten lesen, Texte und Titel aus der Art Direction", async () => {
     const store = createMemoryStore();
-    let p: Probe = createProbe({ briefingId: FREE_BRIEFING, title: "Eigener Text", briefing: "Oster-Brunch am 16.03. ab 10 Uhr im Innenhof, mit Musik", kitId: "nordlicht", routes: ["A"] });
+    let p: Probe = createProbe({ briefingId: FREE_BRIEFING, title: "Eigener Text", briefing: "Oster-Brunch am 16.03. ab 10 Uhr im Innenhof, mit Musik", kitId: "nordlicht" });
     expect(nextProbeStep(p)).toBe("brief");
     p = await runProbeStep(p, await probeContext(p, { renderer: estimateRenderer, store }));
     expect(p.steps.brief.status).toBe("done");
-    expect(p.title).not.toBe("Eigener Text");
-    expect(p.briefing).toContain("Oster-Brunch");
+    // Der alte Planer läuft nicht mehr: nach dem Lesen gibt es nur die Fakten
+    expect(p.job?.steps.plan.status).toBe("pending");
+    expect(p.slots).toBeUndefined();
+    p = await runProbeStep(p, await probeContext(p, { renderer: estimateRenderer, store }));
+    expect(p.steps.art.status).toBe("done");
+    expect(p.title).toBe(p.art?.title);
     expect(p.slots?.date).toContain("16.03.");
+    expect(p.slots?.headline).toBe(p.art?.texts.headline);
+    // Editor und Bericht lesen die Art Direction als Plan
+    expect(p.job?.steps.plan.status).toBe("done");
+    expect((p.job?.steps.plan.output as { rationale: string }).rationale).toContain(p.art!.concept);
+    expect(p.prompt).toContain(`«${p.art!.texts.headline.replaceAll("|", "")}»`);
   });
 
   it("Look der Referenz: alle Rollen eines Bilds und der vibe gehen an Nano Banana", () => {
