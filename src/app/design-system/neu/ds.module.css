@@ -39,7 +39,7 @@
 .file img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; background: #f2f1ee; }
 .fileX { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; }
 .tip { font-size: 12px; color: var(--muted); line-height: 1.45; margin-top: 28px; }
-.error { margin-top: 16px; border: 1px solid #f3c7c2; background: #fff5f4; color: #9b2c1f; border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.4; display: flex; gap: 10px; align-items: center; }
+.error { margin-top: 16px; border: 1px solid #f3c7c2; background: #fff5f4; color: #9b2c1f; border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.4; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; overflow-wrap: anywhere; max-width: 456px; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 11px; font-size: 12px; font-weight: 500; }

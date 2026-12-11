@@ -467,9 +467,9 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
 
           {error && (
             <div className={s.error}>
-              <span style={{ flex: 1 }}>{error}</span>
+              <span>{error}</span>
               {halted && (
-                <span style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <span style={{ display: "flex", gap: 8 }}>
                   <button className={s.btn} onClick={retry}>
                     Nochmal versuchen
                   </button>
