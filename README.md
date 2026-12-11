@@ -66,3 +66,17 @@ Testset: `src/data/testset/weihnachtsmarkt.json`, Rubrik: `src/design-system/jud
 5. Persistenz (DB) statt localStorage
 
 Schriften: Inter / Inter Display v4 (SIL OFL, `public/fonts/Inter-LICENSE.txt`).
+
+### Ebenen und Art Direction testen
+
+- Unter `/probe/layers` lässt sich ein vorbereitetes Testmotiv ohne Schlüssel bedienen. Für eigene Bilder lokal `FAL_KEY` und `LANGVAS_LAYER_LAB=1` setzen und Next neu starten. Nur in einer geschützten Umgebung aktivieren, der Endpunkt löst kostenpflichtige Aufträge aus. Das Bild (max. 4 MB) wird wie eine Referenz auf bis zu 1600 px normalisiert und als JPEG an FAL geschickt. Links und Bearbeitungsstand sind temporär. Bei Verbindungsabbruch nach Erhalt des Auftrags im selben Tab weiter abfragen.
+- Separater Blindtest der Art Direction mit Nordlicht und einem gemeinsamen Briefing. In einer Shell mit gesetztem `FAL_KEY` explizit `LANGVAS_LIVE_COMPARE=1 npm test -- tests/art-comparison.test.ts` ausführen. Optional `LANGVAS_BRIEFING` setzen. Der Test bezahlt einen gemeinsamen Routing-Schritt sowie bis zu drei Planungen und drei Bildgenerierungen. LLM-Wiederholungen können zusätzliche Kosten verursachen.
+- Unter `out/blind-…` zuerst A/B/C nach Markentreue, Hierarchie und Umsetzbarkeit bewerten. Erst danach `aufloesung.json` öffnen. Kosten und Zeiten je Variante schließen das gemeinsame Routing aus. Fehlende Kosten bleiben null. Bei nicht verfügbaren Modellen steht der Fehler im Bericht. Die Stichprobe enthält auch die Zufallsstreuung des Bildmodells.
+
+### Ohne Modellkosten vergleichen
+
+In der Werkstatt unter `/probe/layers` drei bis sechs deckungsgleiche PNG-Dateien gemeinsam wählen. Die Dateinamen bestimmen die Reihenfolge von hinten nach vorne. Das erste Bild ist der Hintergrund. Der Ausgangsstapel ist die Kombination der PNGs, kein unabhängiges Referenzbild. Rollen im Seitenpanel festlegen und pro Motiv einmal „Als Beispiel aufnehmen“ wählen. Positionen und Rollen werden je Aufnahme berücksichtigt, Beispiele bleiben beim Wechsel des Stapels im Tab erhalten.
+
+Die Messung verwendet ein Alpha-Raster mit maximal 256 px Kantenlänge. Die Objektfläche ist die Summe der Deckkraft, die Überlappung das Produkt beider Deckkräfte, jeweils relativ zur Seite. Die Statistik zählt nur Motive mit Produkt und Schrift. Sie ist eine Beobachtung zur Prüfung und ändert kein Brand Kit. Der Ebenenexport enthält ImageLayer-Objekte und Messwerte, kein vollständiges Editor-Dokument. FAL-Links können ablaufen.
+
+Unter `/probe/compare` die vier Ergebnisdateien eines erfolgreichen Blindtests gemeinsam öffnen. Das passiert lokal. Die Demo zeigt synthetische Motive ohne Aussage zur Modellqualität. Der kostenpflichtige Lauf bleibt ein separater CLI-Test.

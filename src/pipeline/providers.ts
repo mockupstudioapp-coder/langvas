@@ -50,10 +50,10 @@ export interface LlmUsage {
 
 export class FalLlm implements LlmProvider {
   name = "fal-openrouter";
-  constructor(private key: string, private onUsage?: (u: LlmUsage) => void) {}
+  constructor(private key: string, private onUsage?: (u: LlmUsage) => void, private plannerModel?: string) {}
 
   async json<T>(call: LlmCall<T>): Promise<T> {
-    const model = MODELS[call.role];
+    const model = call.role === "planner" && this.plannerModel ? this.plannerModel : MODELS[call.role];
     const body = {
       model,
       messages: call.messages,

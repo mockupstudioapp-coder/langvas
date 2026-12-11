@@ -9,6 +9,7 @@ export const NB3 = {
   generate: "google/nano-banana-3",
   edit: "google/nano-banana-3/edit",
   segment: "google/nano-banana-3/segment",
+  decompose: "google/nano-banana-3/layer-decomposition",
   upsample: "google/nano-banana-3/upsample",
 } as const;
 

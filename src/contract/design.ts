@@ -1,3 +1,4 @@
+import { objectInfo } from "./object-info";
 import { z } from "zod";
 
 /**
@@ -77,6 +78,7 @@ export const BackdropSchema = z.object({
 });
 
 export const ImageLayerSchema = LayerBase.extend({
+  objectInfo: objectInfo.optional(),
   type: z.literal("image"),
   src: z.string(),
   /** Verweis auf ein Asset im Design System (Freigabe wird geprüft). */

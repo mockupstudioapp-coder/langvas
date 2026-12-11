@@ -239,6 +239,8 @@ export function ProbeView({ kits }: { kits: KitItem[] }) {
           </p>
         </div>
         <div className="lv-abn-status">
+          <Link className="lv-btn" href="/probe/layers">Ebenen testen ↗</Link>
+          <Link className="lv-btn" href="/probe/compare">Art Direction vergleichen ↗</Link>
           <span className={`lv-abn-badge ${live ? "is-live" : ""}`}>{status ? (live ? "Echte Modelle (FAL)" : "Testbetrieb, ohne FAL-Schlüssel") : "Prüft …"}</span>
           <span className="lv-abn-badge">{status ? (status.storage === "neon" ? "Speichert in Neon" : status.storage === "memory" ? "Speichert im Server-Speicher" : "Speichert nur im Browser") : "…"}</span>
         </div>
