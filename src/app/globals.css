@@ -321,3 +321,57 @@ button.lv-pill.is-action { background: var(--blue-soft); }
 .lv-imgthumb { aspect-ratio: 1; border: 1px solid var(--line); border-radius: 8px; padding: 0; overflow: hidden; background: #f5f6f8; }
 .lv-imgthumb:hover { border-color: var(--blue); }
 .lv-imgthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* --- Abnahme Etappe 1 --- */
+.lv-abn { max-width: 1240px; margin: 0 auto; padding: 28px 32px 48px; }
+.lv-abn-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
+.lv-abn-brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+.lv-abn h1 { margin: 14px 0 4px; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.lv-abn h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; }
+.lv-abn-sub { margin: 0; max-width: 640px; color: var(--muted); line-height: 1.45; }
+.lv-abn-status { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding-top: 30px; }
+.lv-abn-badge { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 12px; color: var(--muted); background: #fff; }
+.lv-abn-badge.is-live { color: var(--blue); border-color: #c7d0ff; background: var(--blue-soft); }
+.lv-abn-controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 22px 0 6px; }
+.lv-abn-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #3a3d46; }
+.lv-abn-check input { accent-color: var(--blue); }
+.lv-abn-spacer { flex: 1; }
+.lv-abn-note { margin: 0 0 4px; }
+.lv-abn-grid { display: grid; grid-template-columns: 340px 1fr; gap: 16px; margin-top: 14px; align-items: start; }
+.lv-abn-card { border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 14px 16px; }
+.lv-abn-crit { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; }
+.lv-abn-crit li { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-top: 1px solid #f0f1f4; }
+.lv-abn-crit li:first-child { border-top: 0; }
+.lv-abn-crit-text { flex: 1; display: flex; flex-direction: column; gap: 2px; line-height: 1.35; }
+.lv-abn-crit-text small { color: var(--muted); font-size: 11.5px; }
+.lv-abn-crit b { font-weight: 600; font-size: 12.5px; max-width: 130px; text-align: right; }
+.lv-abn-verdict { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; margin-top: 1px; }
+.lv-abn-verdict.is-ok { background: #e7f6ec; color: #16803c; }
+.lv-abn-verdict.is-fail { background: #fdecea; color: var(--block); }
+.lv-abn-verdict.is-open { background: #f2f3f6; color: #9aa0ad; }
+.lv-abn-runs table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.lv-abn-runs th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 0 8px 8px; border-bottom: 1px solid var(--line); }
+.lv-abn-runs td { padding: 9px 8px; border-bottom: 1px solid #f0f1f4; vertical-align: middle; }
+.lv-abn-runs tbody > tr:not(.lv-abn-detail) { cursor: pointer; }
+.lv-abn-runs tbody > tr:not(.lv-abn-detail):hover, .lv-abn-runs tr.is-open { background: #fafbfc; }
+.lv-abn-runs td small { color: var(--muted); }
+.lv-abn-actions { text-align: right; white-space: nowrap; }
+.lv-abn-actions .lv-btn + .lv-btn { margin-left: 6px; }
+.lv-abn-muted { color: var(--muted); }
+.lv-abn-bad { color: var(--block); }
+.lv-abn-running { display: inline-flex; align-items: center; gap: 6px; color: var(--blue); }
+.lv-abn-facts { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.lv-abn-fact { font-size: 11px; border-radius: 6px; padding: 2px 6px; border: 1px solid transparent; }
+.lv-abn-fact.is-ok { background: #e7f6ec; color: #16803c; }
+.lv-abn-fact.is-ok.is-absent { background: #fff; color: #9aa0ad; border-color: var(--line); text-decoration: line-through; }
+.lv-abn-fact.is-bad { background: #fdecea; color: var(--block); }
+.lv-abn-detail > td { background: #fafbfc; padding: 4px 8px 16px; cursor: default; }
+.lv-abn-detail-body { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 20px; }
+.lv-abn-brief { margin: 6px 0; line-height: 1.45; }
+.lv-abn-mini { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.lv-abn-mini td { padding: 4px 6px 4px 0 !important; border: 0 !important; font-size: 12px; vertical-align: top; }
+.lv-abn-checks { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.lv-abn-checks li { display: flex; align-items: flex-start; gap: 6px; line-height: 1.4; }
+.lv-abn-checks .lv-abn-verdict { width: 16px; height: 16px; }
+.lv-abn-measure { position: fixed; left: -30000px; top: 0; pointer-events: none; display: flex; gap: 20px; }
+@media (max-width: 1000px) { .lv-abn-grid { grid-template-columns: 1fr; } .lv-abn-detail-body { grid-template-columns: 1fr; } }

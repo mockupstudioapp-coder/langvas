@@ -39,8 +39,44 @@ export function compareLayout(design: Design, editor: Measurements, exported: Me
 export interface PreflightResult {
   layout: { match: boolean; mismatches: LayoutMismatch[] };
   fonts: Record<string, PdfFontReport>;
+  /** Druckseiten: Blattgröße im PDF und daraus der Beschnitt je Seite. */
+  print?: Record<string, PrintSize>;
+  /** Bildschirmformate: Pixelmaße des PNG-Exports. */
+  screen?: Record<string, { width: number; height: number }>;
   ms: number;
 }
+
+export interface PrintSize {
+  widthMm: number;
+  heightMm: number;
+  bleedMm: number;
+}
+
+const PT_TO_MM = 25.4 / 72;
+
+/** Blattgröße der ersten Seite aus der MediaBox (in mm). */
+export function pdfPageSizeMm(pdf: Uint8Array): { widthMm: number; heightMm: number } | null {
+  const s = Buffer.from(pdf).toString("latin1");
+  const m = s.match(/\/MediaBox\s*\[\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\]/);
+  if (!m) return null;
+  const [x0, y0, x1, y1] = m.slice(1).map(Number);
+  return { widthMm: round1((x1 - x0) * PT_TO_MM), heightMm: round1((y1 - y0) * PT_TO_MM) };
+}
+
+/** Beschnitt = (Blatt − Endformat) / 2, Endformat in pt. Kleinere Seite zählt. */
+export function bleedFrom(sheet: { widthMm: number; heightMm: number }, trim: { width: number; height: number }): number {
+  const bx = (sheet.widthMm - trim.width * PT_TO_MM) / 2;
+  const by = (sheet.heightMm - trim.height * PT_TO_MM) / 2;
+  return round1(Math.min(bx, by));
+}
+
+/** Pixelmaße aus dem PNG-Kopf. */
+export function pngSize(png: Uint8Array): { width: number; height: number } {
+  const b = Buffer.from(png);
+  return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
 
 export interface PdfFontReport {
   embedded: boolean;

@@ -11,6 +11,7 @@ import { checkFacts } from "@/design-system/lint/facts";
 import { lintDesign, type LintIssue, type Measurements } from "@/design-system/lint/lint";
 import { FACT_LABEL, unsupportedFacts, type FactSources } from "@/design-space/briefing/sources";
 import { measurePage } from "@/design-space/measure";
+import { pageScale } from "./scale";
 import { contentCheck, factsFromDesign } from "@/design-space/review/content-check";
 import { BrandCanvas, BrandPanel, BrandSummary, type BrandView } from "./BrandPanel";
 import { ExportPanel } from "./ExportPanel";
@@ -21,7 +22,6 @@ import { SYNC_LABEL, useDesignSync, type Snapshot, type SyncStatus } from "./syn
 import { HintCard, layerLabel, OpenSpotCard, SpotMarkers } from "./Review";
 import { initialState, reducer, type Selection } from "./store";
 
-const BASE_HEIGHT: Record<Page["format"], number> = { "poster-a4": 520, "story-9x16": 460 };
 
 type Handle = "move" | "nw" | "ne" | "sw" | "se";
 interface DragState {
@@ -567,10 +567,6 @@ function visibleLayerDiff(before: Design, beforeKit: BrandKit, after: Design, af
     const m = b.layers.find((x) => x.id === l.id);
     return m && !(l.hidden && m.hidden) && look(l, beforeKit) !== look(m, afterKit);
   }).map((l) => l.id);
-}
-
-function pageScale(page: Page, zoom: number) {
-  return (zoom * BASE_HEIGHT[page.format]) / page.height;
 }
 
 function findLayer(design: Design, pageId: string, layerId: string): Layer {

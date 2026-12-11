@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { DesignSchema, type Measurements } from "@/contract/design";
+import { cssPxPerUnit, DesignSchema, type Measurements } from "@/contract/design";
 import { launchBrowser } from "@/design-space/export/browser";
-import { compareLayout, pdfFonts, type PdfFontReport, type PreflightResult } from "@/design-space/export/preflight";
+import { bleedFrom, compareLayout, pdfFonts, pdfPageSizeMm, pngSize, type PdfFontReport, type PreflightResult, type PrintSize } from "@/design-space/export/preflight";
 import { measureTab, openRenderTab, printPdf } from "@/design-space/export/render-tab";
 
 export const runtime = "nodejs";
@@ -29,14 +29,26 @@ export async function POST(req: Request) {
   try {
     const exported: Measurements = {};
     const fonts: Record<string, PdfFontReport> = {};
+    const print: Record<string, PrintSize> = {};
+    const screen: Record<string, { width: number; height: number }> = {};
     for (const page of design.pages) {
       const tab = await openRenderTab(browser, origin, design, page.id);
       exported[page.id] = await measureTab(tab);
-      if (page.format === "poster-a4") fonts[page.id] = pdfFonts(await printPdf(tab));
+      if (page.format === "poster-a4") {
+        const pdf = await printPdf(tab);
+        fonts[page.id] = pdfFonts(pdf);
+        const sheet = pdfPageSizeMm(pdf);
+        if (sheet) print[page.id] = { ...sheet, bleedMm: bleedFrom(sheet, page) };
+      } else {
+        // Wie der PNG-Export: gleicher Ausschnitt, gleiche Pixel
+        const scale = cssPxPerUnit(page);
+        const png = await tab.screenshot({ type: "png", clip: { x: 0, y: 0, width: (page.width + 2 * page.bleed) * scale, height: (page.height + 2 * page.bleed) * scale } });
+        screen[page.id] = pngSize(png);
+      }
       await tab.close();
     }
     const mismatches = compareLayout(design, editor, exported);
-    const result: PreflightResult = { layout: { match: mismatches.length === 0, mismatches }, fonts, ms: Date.now() - started };
+    const result: PreflightResult = { layout: { match: mismatches.length === 0, mismatches }, fonts, print, screen, ms: Date.now() - started };
     return Response.json(result);
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });

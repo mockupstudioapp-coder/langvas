@@ -40,9 +40,15 @@ export const MODELS = {
 
 const FAL_LLM_URL = "https://fal.run/openrouter/router/openai/v1/chat/completions";
 
+export interface LlmUsage {
+  promptTokens: number;
+  completionTokens: number;
+  costUsd: number | null;
+}
+
 export class FalLlm implements LlmProvider {
   name = "fal-openrouter";
-  constructor(private key: string) {}
+  constructor(private key: string, private onUsage?: (u: LlmUsage) => void) {}
 
   async json<T>(call: LlmCall<T>): Promise<T> {
     const model = MODELS[call.role];
@@ -67,7 +73,9 @@ export class FalLlm implements LlmProvider {
         if (res.status >= 500 || res.status === 429) continue;
         throw lastError;
       }
-      const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+      const data = (await res.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } };
+      // OpenRouter meldet Tokens und meist auch Kosten; auch eine unbrauchbare Antwort hat gekostet
+      this.onUsage?.({ promptTokens: data.usage?.prompt_tokens ?? 0, completionTokens: data.usage?.completion_tokens ?? 0, costUsd: typeof data.usage?.cost === "number" ? data.usage.cost : null });
       const text = data.choices?.[0]?.message?.content ?? "";
       try {
         return call.schema.parse(JSON.parse(stripFences(text)));
@@ -86,7 +94,7 @@ function stripFences(s: string) {
 /** Nano Banana 3 über die FAL-Queue (Bilder dauern ~60 s). */
 export class FalImage implements ImageProvider {
   name = "fal-nano-banana-3";
-  constructor(private key: string) {}
+  constructor(private key: string, private onImage?: () => void) {}
 
   async generate(input: { prompt: string; aspectRatio: "1:1" | "9:16" | "3:4"; transparent: boolean }): Promise<string | null> {
     const headers = { "content-type": "application/json", authorization: `Key ${this.key}` };
@@ -103,6 +111,7 @@ export class FalImage implements ImageProvider {
       }),
     });
     if (!submit.ok) throw new Error(`Bild: HTTP ${submit.status} ${(await submit.text()).slice(0, 300)}`);
+    this.onImage?.();
     const { status_url, response_url } = (await submit.json()) as { status_url: string; response_url: string };
     const deadline = Date.now() + 150_000;
     while (Date.now() < deadline) {

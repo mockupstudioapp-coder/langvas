@@ -96,6 +96,15 @@ export interface RepairOutput {
   stopReason: string;
 }
 
+/** Verbrauch echter Modelle (nur mit FAL_KEY). Kosten nur, wenn der Anbieter sie meldet. */
+export interface Usage {
+  llmCalls: number;
+  promptTokens: number;
+  completionTokens: number;
+  costUsd: number | null;
+  images: number;
+}
+
 export interface Job {
   id: string;
   createdAt: number;
@@ -116,5 +125,6 @@ export interface Job {
     firstJudge?: JudgeResult | null;
     repairs?: number;
   };
+  usage?: Usage;
   log: string[];
 }

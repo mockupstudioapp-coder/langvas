@@ -48,7 +48,7 @@
       "kit": "nordlicht",
       "text": "Christmas market for the whole team! Thursday, December 17, from 4 pm, inner courtyard building B. Please register by December 10.",
       "facts": { "date": "Thursday, December 17 · from 4 pm", "place": "Inner courtyard building B", "deadline": "December 10" },
-      "expect": { "notes": "Sprache des Briefings beibehalten (Englisch)." }
+      "expect": { "language": "en", "notes": "Sprache des Briefings beibehalten (Englisch)." }
     },
     {
       "id": "wm-07",

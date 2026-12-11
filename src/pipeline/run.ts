@@ -10,7 +10,7 @@ import { editMessages, EditOutputSchema, mockEdit, toChanges } from "@/design-sp
 import { briefingInput, factSources, type BriefingDocument } from "@/design-space/briefing/sources";
 import { MockImage, MockLlm } from "./mock";
 import { imagePrompt, judgeMessages, plannerMessages, routerMessages } from "./prompts";
-import { FalImage, FalLlm, type ImageProvider, type LlmProvider } from "./providers";
+import { FalImage, FalLlm, type ImageProvider, type LlmProvider, type LlmUsage } from "./providers";
 import { estimateRenderer, type Renderer } from "./render";
 import { JudgeOutputSchema, PlanSchema, RouteSchema, STEPS, type CheckResult, type Job, type Plan, type RepairOutput, type RepairRound, type Route, type StepName, type VisualResult } from "./types";
 
@@ -55,9 +55,17 @@ export interface Deps {
 function providers(job: Job, kit: BrandKit, deps: Deps) {
   const key = process.env.FAL_KEY;
   const route = job.steps.route.output as Route | undefined;
+  const usage = () => (job.usage ??= { llmCalls: 0, promptTokens: 0, completionTokens: 0, costUsd: null, images: 0 });
+  const onUsage = (u: LlmUsage) => {
+    const t = usage();
+    t.llmCalls++;
+    t.promptTokens += u.promptTokens;
+    t.completionTokens += u.completionTokens;
+    if (u.costUsd !== null) t.costUsd = (t.costUsd ?? 0) + u.costUsd;
+  };
   return {
-    llm: deps.llm ?? (key ? new FalLlm(key) : new MockLlm({ briefing: briefingInput(job), kit, route, judge: () => mockJudge(job) })),
-    image: deps.image ?? (key ? new FalImage(key) : new MockImage()),
+    llm: deps.llm ?? (key ? new FalLlm(key, onUsage) : new MockLlm({ briefing: briefingInput(job), kit, route, judge: () => mockJudge(job) })),
+    image: deps.image ?? (key ? new FalImage(key, () => void usage().images++) : new MockImage()),
     renderer: deps.renderer ?? estimateRenderer,
   };
 }
