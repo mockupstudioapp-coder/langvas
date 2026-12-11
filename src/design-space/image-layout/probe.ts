@@ -15,7 +15,7 @@ import { aspectFor, boxToFrame, boxToPixels, coverTransform, type Box } from "./
 import { mapSvgTexts, mappingMessages, MappingSchema, plateCheckMessages, PlateCheckSchema, type Mapping, type PlateCheck } from "./mapping";
 import { MOCK_ART, mockFal, mockPoster } from "./mock";
 import { buildMask, bytesToDataUrl, diffByMask, imageSize, inkShape, loadBytes, localCutout, meanColor, shapeSimilarity, toDataUrl, trimAlpha } from "./pixels";
-import { artMessages, ArtSchema, DECOMPOSE_PROMPT, imageText, posterPrompt, REMOVE_TEXT_PROMPT, type ArtDirection } from "./prompt";
+import { artMessages, ArtSchema, DECOMPOSE_PROMPT, imageText, posterPrompt, REMOVE_TEXT_PROMPT, usedRefs, type ArtDirection } from "./prompt";
 
 /**
  * Probe „Plakat aus dem Bild nachbauen“: ein Briefing, drei Wege nebeneinander.
@@ -28,7 +28,7 @@ import { artMessages, ArtSchema, DECOMPOSE_PROMPT, imageText, posterPrompt, REMO
  */
 
 export * from "./probe-shared";
-import { HEADLINE_SWAP_MIN, PROBE_STEPS, ROUTES, type HeadlineDecision, type ImageRef, type Probe, type ProbeStep, type RouteId, type RouteResult } from "./probe-shared";
+import { HEADLINE_SWAP_MIN, MAX_REFS, PROBE_STEPS, ROUTES, type HeadlineDecision, type ImageRef, type Probe, type ProbeStep, type RefImage, type RouteId, type RouteResult } from "./probe-shared";
 
 const POLL_MS = 230_000;
 const MAX_ATTEMPTS = 3;
@@ -41,10 +41,29 @@ export interface ProbeContext {
   store: Store | null;
 }
 
-export function createProbe(input: { id?: string; briefingId: string; title: string; briefing: string; kitId: string }): Probe {
+export function createProbe(input: {
+  id?: string;
+  briefingId: string;
+  title: string;
+  briefing: string;
+  kitId: string;
+  wish?: string;
+  refs?: RefImage[];
+  variant?: { index: number; of: number };
+  batchId?: string;
+  routes?: RouteId[];
+}): Probe {
   const steps = Object.fromEntries(PROBE_STEPS.map((s) => [s, { status: "pending", attempts: 0 }])) as Probe["steps"];
-  const route = (): RouteResult => ({ status: "pending", costUsd: 0, costKnown: true, ms: 0 });
+  const wanted = input.routes?.length ? input.routes : ROUTES;
+  // Nicht gewählte Wege gelten als erledigt-fehlgeschlagen: jeder Schritt überspringt sie
+  const route = (id: RouteId): RouteResult =>
+    wanted.includes(id) ? { status: "pending", costUsd: 0, costKnown: true, ms: 0 } : { status: "failed", error: "nicht gewählt", costUsd: 0, costKnown: true, ms: 0 };
   return {
+    wish: input.wish?.trim() || undefined,
+    refs: input.refs?.length ? input.refs.slice(0, MAX_REFS) : undefined,
+    variant: input.variant,
+    batchId: input.batchId,
+    routesWanted: wanted,
     id: input.id ?? `probe_${Date.now().toString(36)}${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}`,
     createdAt: Date.now(),
     updatedAt: Date.now(),
@@ -57,7 +76,7 @@ export function createProbe(input: { id?: string; briefingId: string; title: str
     status: "running",
     steps,
     pending: {},
-    routes: { A: route(), B: route(), C: route() },
+    routes: { A: route("A"), B: route("B"), C: route("C") },
     costUsd: 0,
     costComplete: true,
     log: [],
@@ -173,6 +192,13 @@ async function falSrc(ctx: ProbeContext, src: string): Promise<string> {
   return bytesToDataUrl(bytes, src.endsWith(".svg") ? "image/svg+xml" : src.endsWith(".jpg") ? "image/jpeg" : "image/png");
 }
 
+/** Die Referenzbilder, die das Bildmodell bekommt (ohne „ignore“), in Prompt-Reihenfolge. */
+function refsFor(p: Probe): RefImage[] {
+  const refs = p.refs ?? [];
+  if (!refs.length || !p.art) return [];
+  return usedRefs(p.art, refs.length).map((u) => refs[u.image - 1]);
+}
+
 const reader = (ctx: ProbeContext) => async (id: string) => (ctx.store ? ctx.store.getAsset(id) : null);
 const bytesOf = (ctx: ProbeContext, src: string) => loadBytes(src, reader(ctx));
 
@@ -220,10 +246,13 @@ const STEP: Record<ProbeStep, StepFn> = {
   async art(p, ctx) {
     const kit = getBrandKit(p.kitId);
     const route = p.job!.steps.route.output as Route;
+    const refs = p.refs ?? [];
+    // Die Art Direction sieht die Referenzen selbst (verkleinert), damit sie pro Bild entscheiden kann
+    const refUrls = ctx.llm.name === "mock" ? [] : await Promise.all(refs.map(async (r) => toDataUrl(await bytesOf(ctx, r.src), 1024)));
     p.art = ctx.llm.name === "mock"
       ? MOCK_ART
-      : await ctx.llm.json({ role: "planner", messages: artMessages(briefingInput(p.job!), route, kit, p.format), schema: ArtSchema, schemaName: "art" });
-    p.prompt = posterPrompt({ art: p.art, kit, route, format: p.format, slots: p.slots! });
+      : await ctx.llm.json({ role: "planner", messages: artMessages(briefingInput(p.job!), route, kit, p.format, { wish: p.wish, refs: refUrls, variant: p.variant }), schema: ArtSchema, schemaName: "art" });
+    p.prompt = posterPrompt({ art: p.art, kit, route, format: p.format, slots: p.slots!, refCount: refs.length });
     p.svgPrompt = posterPrompt({ art: p.art, kit, route, format: p.format, slots: p.slots!, svg: true });
     return true;
   },
@@ -233,7 +262,17 @@ const STEP: Record<ProbeStep, StepFn> = {
     const [img, svg] = await Promise.all([
       p.image
         ? Promise.resolve("ok" as const)
-        : falStep<{ images: FalImageFile[] }>(p, ctx, "image", NB3.generate, { prompt: p.prompt!, aspect_ratio: aspect, resolution: "2K", output_format: "png", num_images: 1 }),
+        : refsFor(p).length
+          ? // Mit Referenzen: Nano Banana 3 Edit bekommt die genutzten Bilder in der Reihenfolge des Prompts
+            falStep<{ images: FalImageFile[] }>(p, ctx, "image", NB3.edit, async () => ({
+              prompt: p.prompt!,
+              image_urls: await Promise.all(refsFor(p).map((r) => falSrc(ctx, r.src))),
+              aspect_ratio: aspect,
+              resolution: "2K",
+              output_format: "png",
+              num_images: 1,
+            }))
+          : falStep<{ images: FalImageFile[] }>(p, ctx, "image", NB3.generate, { prompt: p.prompt!, aspect_ratio: aspect, resolution: "2K", output_format: "png", num_images: 1 }),
       p.svg || p.routes.C.status === "failed"
         ? Promise.resolve("ok" as const)
         : falStep<{ svg: { url: string }; preview_image?: FalImageFile | null }>(p, ctx, "svg", NB3.svg, { prompt: p.svgPrompt!, aspect_ratio: aspect, resolution: "2K" }).catch((e: unknown) => {

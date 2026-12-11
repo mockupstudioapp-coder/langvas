@@ -25,10 +25,51 @@ export const ArtSchema = z.object({
     logoCorner: z.enum(["top-left", "top-right", "bottom-left", "bottom-right"]),
   }),
   why: z.string().describe("Warum das zur Marke und zum Anlass passt, 1–2 Sätze, deutsch"),
+  references: z
+    .array(
+      z.object({
+        image: z.number().int().min(1).describe("Nummer des Referenzbilds (1 = erstes angehängtes Bild)"),
+        role: z.enum(["layout", "style", "motif", "ignore"]).describe("layout = Aufbau, Raster, Textanordnung; style = Bildsprache, Technik, Licht, Stimmung; motif = Motiv oder Gegenstand; ignore = nicht verwenden"),
+        take: z.string().describe("Was genau übernommen wird, englisch, ein Satz, ohne fremde Texte oder Marken"),
+      }),
+    )
+    .describe("Eine Zeile pro angehängtem Referenzbild, leer ohne Referenzen"),
 });
 export type ArtDirection = z.infer<typeof ArtSchema>;
+export type RefUse = ArtDirection["references"][number];
 
-export function artMessages(briefing: string, route: Route, kit: BrandKit, format: Page["format"]): ChatMessage[] {
+export interface ArtOptions {
+  /** Freier Wunsch des Nutzers, z. B. „wie Bild 1, nur in unserem Stil“. */
+  wish?: string;
+  /** Referenzbilder als URL oder data-URI, in der Reihenfolge, in der der Nutzer sie angehängt hat. */
+  refs?: string[];
+  variant?: { index: number; of: number };
+}
+
+const VARIANT_HINT = [
+  "die naheliegendste, stärkste Interpretation",
+  "eine deutlich andere Bildidee (anderes Motiv oder andere Technik)",
+  "eine andere Komposition mit mehr Ruhe und Fläche",
+  "eine überraschende, verspieltere Interpretation",
+];
+
+export function artMessages(briefing: string, route: Route, kit: BrandKit, format: Page["format"], opts: ArtOptions = {}): ChatMessage[] {
+  const refs = opts.refs ?? [];
+  const extra: string[] = [];
+  if (refs.length) {
+    extra.push(
+      "",
+      `Der Nutzer hat ${refs.length} Referenzbild${refs.length > 1 ? "er" : ""} angehängt (Bild 1 bis ${refs.length}). Referenzen sind sehr wichtig.`,
+      "Lege für jedes Bild fest, was du übernimmst: layout (Aufbau, Raster, Textanordnung), style (Bildsprache, Technik, Licht, Stimmung), motif (Motiv) oder ignore.",
+      "Sagt der Wunsch, wie ein Bild gemeint ist (z. B. „so wie das, nur in unserem Stil“ oder „in die Richtung“), folge ihm. Sonst entscheide selbst, was dem Plakat am meisten hilft.",
+      "Das Design System hat Vorrang bei Farben, Schrift und Regeln. Referenzen liefern Aufbau, Bildsprache und Anmutung.",
+      "Übernimm aus Referenzen nie fremde Texte, Logos, Marken oder erkennbare Personen.",
+    );
+  }
+  if (opts.variant && opts.variant.of > 1) {
+    extra.push("", `Das ist Variante ${opts.variant.index} von ${opts.variant.of}: ${VARIANT_HINT[(opts.variant.index - 1) % VARIANT_HINT.length]}. Bleib dabei im Rahmen von Wunsch, Referenzen und Design System.`);
+  }
+  const userText = `Format: ${format === "story-9x16" ? "Instagram Story 9:16" : "Plakat A4 hoch, Druck"}\nAnlass: ${route.occasion}\nWünsche: ${route.wishes.join("; ") || "keine"}${opts.wish?.trim() ? `\nWunsch zum Look: ${opts.wish.trim()}` : ""}\n\nBriefing:\n${briefing}`;
   return [
     {
       role: "system",
@@ -39,13 +80,16 @@ export function artMessages(briefing: string, route: Route, kit: BrandKit, forma
         "Halte dich an das Design System: Farben, Charakter und Regeln. Ohne Design System: zurückhaltend und elegant.",
         "Keine Personen mit erkennbaren Gesichtern, keine fremden Marken oder Logos.",
         "Lass Platz für die Texte: Headline groß, ein ruhiger Bereich für Datum, Ort und Anmeldung, eine freie Ecke für das Logo.",
+        ...extra,
         "",
         kitSummary(kit),
       ].join("\n"),
     },
     {
       role: "user",
-      content: `Format: ${format === "story-9x16" ? "Instagram Story 9:16" : "Plakat A4 hoch, Druck"}\nAnlass: ${route.occasion}\nWünsche: ${route.wishes.join("; ") || "keine"}\n\nBriefing:\n${briefing}`,
+      content: refs.length
+        ? [{ type: "text", text: userText }, ...refs.flatMap((url, i) => [{ type: "text" as const, text: `Bild ${i + 1}:` }, { type: "image_url" as const, image_url: { url } }])]
+        : userText,
     },
   ];
 }
@@ -68,8 +112,16 @@ export function imageText(slot: SlotId, text: string): string {
   return slot === "eyebrow" ? t.toUpperCase() : t;
 }
 
-export function posterPrompt(input: { art: ArtDirection; kit: BrandKit; route: Route; format: Page["format"]; slots: Partial<Record<SlotId, string>>; svg?: boolean }): string {
+/** Referenzen, die das Bildmodell bekommt, in der Reihenfolge der Bild-Nummern im Prompt. */
+export function usedRefs(art: ArtDirection, count: number): RefUse[] {
+  const seen = new Set<number>();
+  return (art.references ?? []).filter((r) => r.role !== "ignore" && r.image >= 1 && r.image <= count && !seen.has(r.image) && (seen.add(r.image), true));
+}
+
+export function posterPrompt(input: { art: ArtDirection; kit: BrandKit; route: Route; format: Page["format"]; slots: Partial<Record<SlotId, string>>; svg?: boolean; refCount?: number }): string {
   const { art, kit, route, format, slots } = input;
+  const refs = usedRefs(art, input.refCount ?? 0);
+  const ROLE: Record<RefUse["role"], string> = { layout: "composition, grid and text placement", style: "visual language, technique, light and mood", motif: "subject", ignore: "" };
   const story = format === "story-9x16";
   const colors = Object.entries(kit.colors).map(([k, v]) => `${k} ${v}`).join(", ");
   const blocks = SLOT_ORDER.filter((s) => slots[s]?.trim()).map((s) => `- ${SLOT_ROLE[s]}: «${imageText(s, slots[s]!)}»`);
@@ -86,6 +138,13 @@ export function posterPrompt(input: { art: ArtDirection; kit: BrandKit; route: R
     story
       ? "Margins: keep all text away from the top 14% and the bottom 15% (app interface) and at least 7% from the sides."
       : "Margins: keep all text at least 7% of the width away from every edge. The outer 2% are trimmed in print, so the background must run to the very edge.",
+    ...(refs.length
+      ? [
+          `Reference images are attached (image 1 to ${refs.length}). Use them like this:`,
+          ...refs.map((r, i) => `- image ${i + 1}, take its ${ROLE[r.role]}: ${r.take}`),
+          "Never copy any text, logo, brand mark or recognizable person from the reference images. Brand colors and typography below always win over the references.",
+        ]
+      : []),
     "Render exactly these text blocks, each exactly once, spelled exactly as given (keep umlauts, dots and dashes):",
     ...blocks,
     "No other text of any kind: no extra words, numbers, years, hashtags, URLs, QR codes, captions or labels.",

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/design-space/editor/icons";
 import type { Mapping } from "@/design-space/image-layout/mapping";
-import { PROBE_STEPS, ROUTE_LABEL, ROUTES, STEP_LABEL, HEADLINE_SWAP_MIN, type ImageRef, type Probe, type RouteId, type RouteResult } from "@/design-space/image-layout/probe-shared";
+import { HEADLINE_SWAP_MIN, MAX_REFS, MAX_VARIANTS, PROBE_STEPS, ROUTE_LABEL, ROUTES, STEP_LABEL, type ImageRef, type Probe, type RefImage, type RouteId, type RouteResult } from "@/design-space/image-layout/probe-shared";
 
 interface BriefingItem {
   id: string;
@@ -25,36 +25,80 @@ const SLOT_NAME: Record<string, string> = {
   eyebrow: "Absender", headline: "Headline", date: "Datum", place: "Ort", program: "Programm", cta: "Anmeldung", contact: "Kontakt", other: "Fremder Text",
 };
 
+const BATCH_KEY = "langvas:probe:batch";
+
+type Attachment = { key: string; status: "loading" | "ready" | "error"; label: string; ref?: RefImage; error?: string; preview?: string };
+
+/** Bild im Browser verkleinern (lange Seite 1600 px, JPEG), damit der Upload klein bleibt. */
+async function shrinkFile(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.88);
+}
+
+const isLink = (t: string) => /^https?:\/\/\S+$/i.test(t.trim());
+
 export function ProbeView({ briefings }: { briefings: BriefingItem[] }) {
   const [status, setStatus] = useState<Status>(null);
   const [selected, setSelected] = useState(briefings[0]?.id ?? "");
-  const [probe, setProbe] = useState<Probe | null>(null);
+  const [probes, setProbes] = useState<Probe[]>([]);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [wish, setWish] = useState("");
+  const [link, setLink] = useState("");
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [variants, setVariants] = useState(2);
+  const [dragging, setDragging] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   const stop = useRef(false);
+
+  const probe = probes.find((p) => p.id === focusId) ?? probes[0] ?? null;
+  const withDb = status?.storage === "neon" || status?.storage === "memory";
 
   useEffect(() => {
     fetch("/api/status", { cache: "no-store" }).then((r) => r.json()).then(setStatus).catch(() => setStatus(null));
-    // ?id=… öffnet einen bestimmten Lauf (z. B. einen, der über die API gestartet wurde)
-    const fromUrl = new URLSearchParams(window.location.search).get("id");
-    const last = fromUrl && /^[\w-]{1,80}$/.test(fromUrl) ? fromUrl : localStorage.getItem(LAST_KEY);
-    if (!last) return;
+    // ?ids=a,b oder ?id=a öffnet bestimmte Läufe, sonst die zuletzt gestarteten
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = (params.get("ids") ?? params.get("id") ?? "").split(",").filter((x) => /^[\w-]{1,80}$/.test(x));
+    let ids = fromUrl;
+    if (!ids.length) {
+      try {
+        ids = JSON.parse(localStorage.getItem(BATCH_KEY) ?? "null") ?? [];
+      } catch {
+        ids = [];
+      }
+      if (!ids.length && localStorage.getItem(LAST_KEY)) ids = [localStorage.getItem(LAST_KEY)!];
+    }
+    if (!ids.length) return;
     (async () => {
-      const res = await fetch(`/api/probe/${encodeURIComponent(last)}`, { cache: "no-store" }).catch(() => null);
-      const body = res?.ok ? ((await res.json()) as { probe: Probe | null }) : null;
-      const p = body?.probe ?? (JSON.parse(localStorage.getItem(PROBE_KEY(last)) ?? "null") as Probe | null);
-      if (p) {
-        setProbe(p);
-        setSelected(p.briefingId);
-        if (fromUrl) localStorage.setItem(LAST_KEY, p.id);
+      const loaded = (
+        await Promise.all(
+          ids.slice(0, MAX_VARIANTS * 2).map(async (id) => {
+            const res = await fetch(`/api/probe/${encodeURIComponent(id)}`, { cache: "no-store" }).catch(() => null);
+            const body = res?.ok ? ((await res.json()) as { probe: Probe | null }) : null;
+            return body?.probe ?? (JSON.parse(localStorage.getItem(PROBE_KEY(id)) ?? "null") as Probe | null);
+          }),
+        )
+      ).filter((p): p is Probe => !!p);
+      if (loaded.length) {
+        setProbes(loaded);
+        setSelected(loaded[0].briefingId);
+        if (fromUrl.length) localStorage.setItem(BATCH_KEY, JSON.stringify(loaded.map((p) => p.id)));
       }
     })();
   }, []);
 
   function remember(p: Probe) {
-    setProbe(p);
-    localStorage.setItem(LAST_KEY, p.id);
+    setProbes((prev) => (prev.some((x) => x.id === p.id) ? prev.map((x) => (x.id === p.id ? p : x)) : [...prev, p]));
     try {
       localStorage.setItem(PROBE_KEY(p.id), JSON.stringify(p));
     } catch {
@@ -69,11 +113,7 @@ export function ProbeView({ briefings }: { briefings: BriefingItem[] }) {
     return json.probe;
   }
 
-  async function run(p: Probe) {
-    stop.current = false;
-    setBusy(true);
-    setError(null);
-    const withDb = status?.storage === "neon" || status?.storage === "memory";
+  async function runOne(p: Probe) {
     let failures = 0;
     let cur = p;
     while (cur.status === "running" && !stop.current) {
@@ -89,44 +129,97 @@ export function ProbeView({ briefings }: { briefings: BriefingItem[] }) {
         }
       }
     }
+  }
+
+  async function runAll(list: Probe[]) {
+    stop.current = false;
+    setBusy(true);
+    setError(null);
+    await Promise.all(list.map((p) => runOne(p)));
     setBusy(false);
   }
 
   async function start() {
     setError(null);
+    const refs = attachments.filter((a) => a.status === "ready" && a.ref).map((a) => a.ref!);
+    const batchId = `b${Date.now().toString(36)}`;
     try {
-      const p = await step({ briefingId: selected });
-      remember(p);
-      await run(p);
+      const created: Probe[] = [];
+      for (let i = 1; i <= variants; i++) {
+        created.push(await step({ briefingId: selected, wish: wish.trim() || undefined, refs: refs.length ? refs : undefined, variant: { index: i, of: variants }, batchId, routes: ["A"] }));
+      }
+      setProbes(created);
+      setFocusId(null);
+      created.forEach(remember);
+      localStorage.setItem(BATCH_KEY, JSON.stringify(created.map((p) => p.id)));
+      localStorage.setItem(LAST_KEY, created[0].id);
+      await runAll(created);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
   }
 
   async function recompose() {
-    if (!probe) return;
     setError(null);
     try {
-      const withDb = status?.storage === "neon" || status?.storage === "memory";
       if (!withDb) throw new Error("Neu zusammensetzen braucht die Datenbank");
-      const p = await step({ id: probe.id, recompose: true });
-      remember(p);
-      await run(p);
+      const fresh = await Promise.all(probes.filter((p) => p.status !== "running").map((p) => step({ id: p.id, recompose: true })));
+      fresh.forEach(remember);
+      await runAll(fresh);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
   }
 
   async function copyReport() {
-    if (!probe) return;
-    await navigator.clipboard.writeText(probeReport(probe));
+    if (!probes.length) return;
+    await navigator.clipboard.writeText(probes.map(probeReport).join("\n\n---\n\n"));
     setCopied(true);
     setTimeout(() => setCopied(false), 1600);
   }
 
+  // --- Anhänge ---------------------------------------------------------------
+  const slotsLeft = MAX_REFS - attachments.length;
+
+  async function attach(kind: "file" | "link", item: File | string) {
+    if (attachments.length >= MAX_REFS) return setError(`Höchstens ${MAX_REFS} Referenzen`);
+    const key = crypto.randomUUID();
+    const label = typeof item === "string" ? item.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60) : item.name;
+    setAttachments((prev) => [...prev, { key, status: "loading", label }]);
+    try {
+      const body = kind === "file" ? { dataUrl: await shrinkFile(item as File), name: (item as File).name } : { url: (item as string).trim() };
+      const res = await fetch("/api/refs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const json = (await res.json().catch(() => ({}))) as RefImage & { error?: string };
+      if (!res.ok || !json.src) throw new Error(json.error ?? `HTTP ${res.status}`);
+      setAttachments((prev) => prev.map((a) => (a.key === key ? { ...a, status: "ready", ref: { src: json.src, width: json.width, height: json.height, source: json.source }, preview: json.src } : a)));
+    } catch (e) {
+      setAttachments((prev) => prev.map((a) => (a.key === key ? { ...a, status: "error", error: e instanceof Error ? e.message : String(e) } : a)));
+    }
+  }
+
+  function attachFiles(files: FileList | File[]) {
+    [...files].filter((f) => f.type.startsWith("image/")).slice(0, Math.max(0, slotsLeft)).forEach((f) => void attach("file", f));
+  }
+
+  function onPaste(e: React.ClipboardEvent) {
+    const files = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
+    if (files.length) {
+      e.preventDefault();
+      attachFiles(files);
+      return;
+    }
+    const text = e.clipboardData.getData("text");
+    if (isLink(text)) {
+      e.preventDefault();
+      void attach("link", text);
+    }
+  }
+
   const briefing = briefings.find((b) => b.id === selected);
   const live = status?.models === "fal";
-  const totalMs = probe ? Object.values(probe.steps).reduce((n, s) => n + (s.finishedAt && s.startedAt ? s.finishedAt - s.startedAt : 0), 0) : 0;
+  const running = probes.some((p) => p.status === "running");
+  const loadingRefs = attachments.some((a) => a.status === "loading");
+  const totalCost = probes.reduce((n, p) => n + p.costUsd, 0);
 
   return (
     <div className="lv-abn lv-probe">
@@ -135,8 +228,8 @@ export function ProbeView({ briefings }: { briefings: BriefingItem[] }) {
           <div className="lv-abn-brand"><span className="lv-logo-dot" /> Open Canvas</div>
           <h1>Probe: Plakat aus dem Bild nachbauen</h1>
           <p className="lv-abn-sub">
-            Nano Banana 3 malt das Plakat mit Text. Langvas misst, wo jeder Text steht, holt einen Hintergrund ohne Text und setzt echte, editierbare Texte in den Schriften des
-            Design Systems an dieselbe Stelle. Drei Wege im Vergleich: A malt den Text mit Maske weg, B zerlegt das Bild in Ebenen, C lässt direkt ein SVG mit echtem Text erzeugen.
+            Nano Banana 3 malt das Plakat mit Text, gern nach deinen Referenzen. Langvas misst, wo jeder Text steht, malt den Text weg und setzt echte, editierbare Texte in den
+            Schriften des Design Systems an dieselbe Stelle.
           </p>
         </div>
         <div className="lv-abn-status">
@@ -153,75 +246,223 @@ export function ProbeView({ briefings }: { briefings: BriefingItem[] }) {
             </button>
           ))}
         </div>
-        <span className="lv-abn-spacer" />
-        {busy ? (
-          <button className="lv-btn" onClick={() => (stop.current = true)}><Icon name="x" size={14} /> Anhalten</button>
-        ) : (
-          <>
-            {probe?.status === "running" && <button className="lv-btn" onClick={() => void run(probe)}><Icon name="reset" size={14} /> Weiterlaufen lassen</button>}
-            {probe && probe.status !== "running" && !busy && <button className="lv-btn" onClick={() => void recompose()} title="Bilder bleiben, Texte und Prüfung werden neu gebaut (fast ohne Kosten)"><Icon name="reset" size={14} /> Neu zusammensetzen</button>}
-            <button className="lv-btn-primary" onClick={() => void start()} disabled={!status}><Icon name="sparkle" size={14} /> Probe starten</button>
-          </>
-        )}
-        {probe && <button className="lv-btn" onClick={() => void copyReport()}><Icon name={copied ? "check" : "file"} size={14} /> {copied ? "Kopiert" : "Bericht kopieren"}</button>}
       </div>
-      <p className="lv-abn-muted lv-abn-note">
-        {live ? "Ein Lauf kostet FAL-Guthaben (Schätzung unter 2 €) und dauert einige Minuten. Die Seite kann offen bleiben, ein Neuladen setzt den Lauf fort." : "Ohne FAL-Schlüssel läuft ein einfaches Test-Plakat durch die ganze Kette, kostenlos."}
-        {briefing && <> Briefing: „{briefing.text.slice(0, 140)}{briefing.text.length > 140 ? " …" : ""}“</>}
-      </p>
+      {briefing && <p className="lv-abn-muted lv-abn-note">Inhalt aus dem Briefing: „{briefing.text.slice(0, 160)}{briefing.text.length > 160 ? " …" : ""}“</p>}
+
+      <section
+        className={`lv-probe-composer ${dragging ? "is-drop" : ""}`}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          if (e.dataTransfer.files.length) attachFiles(e.dataTransfer.files);
+          else {
+            const text = e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text");
+            if (isLink(text)) void attach("link", text);
+          }
+        }}
+      >
+        <textarea
+          className="lv-probe-wish"
+          value={wish}
+          onChange={(e) => setWish(e.target.value)}
+          onPaste={onPaste}
+          rows={2}
+          maxLength={2000}
+          disabled={busy}
+          placeholder="Wunsch zum Look (optional), z. B. „Wie Bild 1, nur in unserem Stil“ oder „In die Richtung von Bild 2, aber ruhiger“. Bilder und Links kannst du hier einfügen oder hineinziehen."
+        />
+        {attachments.length > 0 && (
+          <ul className="lv-probe-refs">
+            {attachments.map((a, i) => (
+              <li key={a.key} className={`lv-probe-ref is-${a.status}`} title={a.error ?? a.ref?.source ?? a.label}>
+                {a.preview ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={a.preview} alt={`Referenz ${i + 1}`} />
+                ) : (
+                  <span className="lv-probe-ref-ph">{a.status === "loading" ? <Icon name="loader" size={14} className="lv-spin" /> : <Icon name="alert" size={14} />}</span>
+                )}
+                <span className="lv-probe-ref-n">{i + 1}</span>
+                {a.status === "error" && <small className="lv-abn-bad">{a.error}</small>}
+                <button aria-label="Entfernen" disabled={busy} onClick={() => setAttachments((prev) => prev.filter((x) => x.key !== a.key))}><Icon name="x" size={11} /></button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="lv-probe-composer-bar">
+          <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => (e.target.files && attachFiles(e.target.files), (e.target.value = ""))} />
+          <button className="lv-btn lv-btn-sm" disabled={busy || slotsLeft <= 0} onClick={() => fileInput.current?.click()}><Icon name="plus" size={12} /> Bild</button>
+          <form
+            className="lv-probe-link"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (isLink(link)) {
+                void attach("link", link);
+                setLink("");
+              }
+            }}
+          >
+            <Icon name="link" size={12} />
+            <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Link einfügen (Bild oder Seite, z. B. Pinterest)" disabled={busy || slotsLeft <= 0} />
+          </form>
+          <span className="lv-abn-muted">{attachments.length}/{MAX_REFS}</span>
+          <span className="lv-abn-spacer" />
+          <span className="lv-probe-variants" role="radiogroup" aria-label="Varianten">
+            {Array.from({ length: MAX_VARIANTS }, (_, i) => i + 1).map((n) => (
+              <button key={n} role="radio" aria-checked={variants === n} className={variants === n ? "is-active" : ""} disabled={busy} onClick={() => setVariants(n)}>{n}</button>
+            ))}
+            <span className="lv-abn-muted">{variants === 1 ? "Variante" : "Varianten"}</span>
+          </span>
+          {busy ? (
+            <button className="lv-btn" onClick={() => (stop.current = true)}><Icon name="x" size={14} /> Anhalten</button>
+          ) : (
+            <button className="lv-btn-primary" onClick={() => void start()} disabled={!status || loadingRefs}><Icon name="sparkle" size={14} /> Erzeugen</button>
+          )}
+        </div>
+      </section>
+
+      <div className="lv-abn-controls">
+        <p className="lv-abn-muted lv-abn-note" style={{ margin: 0 }}>
+          {live ? `Etwa 0,10 $ und 2 bis 4 Minuten pro Variante; Varianten laufen gleichzeitig. Die Seite kann offen bleiben, ein Neuladen setzt fort.` : "Ohne FAL-Schlüssel läuft ein einfaches Test-Plakat durch die ganze Kette, kostenlos."}
+          {probes.length > 0 && <> Bisher {fmtUsd(totalCost)}.</>}
+        </p>
+        <span className="lv-abn-spacer" />
+        {!busy && running && <button className="lv-btn" onClick={() => void runAll(probes.filter((p) => p.status === "running"))}><Icon name="reset" size={14} /> Weiterlaufen lassen</button>}
+        {!busy && probes.length > 0 && !running && <button className="lv-btn" onClick={() => void recompose()} title="Bilder bleiben, Texte und Prüfung werden neu gebaut (fast ohne Kosten)"><Icon name="reset" size={14} /> Neu zusammensetzen</button>}
+        {probes.length > 0 && <button className="lv-btn" onClick={() => void copyReport()}><Icon name={copied ? "check" : "file"} size={14} /> {copied ? "Kopiert" : "Bericht kopieren"}</button>}
+      </div>
       {error && <p className="lv-abn-bad">Fehler: {error}</p>}
 
-      {probe && (
-        <div className="lv-abn-grid">
-          <aside className="lv-abn-card">
-            <h2>Ablauf · {probe.briefingId} {probe.title}</h2>
-            <ul className="lv-abn-crit">
-              {PROBE_STEPS.map((s) => {
-                const st = probe.steps[s];
-                const v = st.status === "done" ? "ok" : st.status === "failed" ? "fail" : "open";
-                const running = busy && st.status !== "done" && PROBE_STEPS.find((x) => probe.steps[x].status !== "done") === s;
-                return (
-                  <li key={s}>
-                    <span className={`lv-abn-verdict is-${v}`}><Icon name={v === "ok" ? "check" : v === "fail" ? "x" : running ? "loader" : "circle"} size={13} className={running ? "lv-spin" : undefined} /></span>
-                    <span className="lv-abn-crit-text">
-                      {STEP_LABEL[s]}
-                      {st.error && <small className="lv-abn-bad">{st.error}</small>}
-                    </span>
-                    <b>{st.finishedAt && st.startedAt ? `${Math.round((st.finishedAt - st.startedAt) / 1000)} s` : running ? "läuft" : ""}</b>
-                  </li>
-                );
-              })}
-            </ul>
-            <p className="lv-abn-muted">
-              Gesamt {Math.round(totalMs / 1000)} s · Kosten {fmtUsd(probe.costUsd)}{probe.costComplete ? "" : " (nicht jeder Baustein meldet seinen Preis)"}
-            </p>
-            {probe.art && (
-              <>
-                <h2 className="lv-probe-h2">Art Direction</h2>
-                <p className="lv-probe-text"><b>{probe.art.concept}</b> {probe.art.why}</p>
-                <details className="lv-probe-details">
-                  <summary>Prompt an Nano Banana 3</summary>
-                  <pre>{probe.prompt}</pre>
-                </details>
-              </>
-            )}
-            {probe.log.length > 0 && (
-              <details className="lv-probe-details">
-                <summary>Protokoll</summary>
-                <pre>{probe.log.join("\n")}</pre>
-              </details>
-            )}
-          </aside>
-
-          <section className="lv-probe-routes">
-            {ROUTES.map((id) => <RouteCard key={id} id={id} r={probe.routes[id]} probe={probe} />)}
-            {probe.mapping && <Legend mapping={probe.mapping} />}
-          </section>
-        </div>
+      {probes.length > 1 && (
+        <section className="lv-probe-variant-grid">
+          {probes.map((p) => <VariantCard key={p.id} p={p} active={probe?.id === p.id} busy={busy} onFocus={() => setFocusId(p.id)} />)}
+        </section>
       )}
+
+      {probe && <ProbeDetail probe={probe} busy={busy} />}
     </div>
   );
 }
+
+function wantedRoutes(p: Probe): RouteId[] {
+  return p.routesWanted ?? ROUTES;
+}
+
+function currentStep(p: Probe): string {
+  const s = PROBE_STEPS.find((x) => p.steps[x].status !== "done");
+  return s ? STEP_LABEL[s] : "fertig";
+}
+
+function VariantCard({ p, active, busy, onFocus }: { p: Probe; active: boolean; busy: boolean; onFocus: () => void }) {
+  const r = wantedRoutes(p).map((id) => p.routes[id]).find((x) => x.status !== "failed") ?? p.routes[wantedRoutes(p)[0]];
+  const shown = r.preview ?? p.image?.src;
+  return (
+    <article className={`lv-abn-card lv-probe-variant ${active ? "is-active" : ""}`}>
+      <button className="lv-probe-variant-hit" onClick={onFocus} aria-label={`Variante ${p.variant?.index ?? 1} anzeigen`}>
+        <div className="lv-probe-frame">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {shown ? <img src={shown} alt={`Variante ${p.variant?.index ?? 1}`} /> : <span className="lv-abn-muted">{p.status === "running" ? currentStep(p) : "kein Bild"}</span>}
+        </div>
+      </button>
+      <header className="lv-probe-route-head">
+        <h2>Variante {p.variant?.index ?? 1}</h2>
+        <span className="lv-abn-muted">
+          {p.status === "running" ? (busy ? <><Icon name="loader" size={11} className="lv-spin" /> {currentStep(p)}</> : `angehalten: ${currentStep(p)}`) : p.status === "failed" ? "fehlgeschlagen" : fmtUsd(p.costUsd)}
+        </span>
+      </header>
+      {p.art && <p className="lv-probe-text">{p.art.concept}</p>}
+      {r.error && r.status === "failed" && <p className="lv-abn-bad lv-probe-text">{r.error}</p>}
+      {r.jobId && r.status === "done" && (
+        <Link className="lv-btn lv-btn-sm" href={`/editor?job=${encodeURIComponent(r.jobId)}`} target="_blank"><Icon name="arrow" size={12} /> Im Editor öffnen</Link>
+      )}
+    </article>
+  );
+}
+
+function ProbeDetail({ probe, busy }: { probe: Probe; busy: boolean }) {
+  const totalMs = Object.values(probe.steps).reduce((n, s) => n + (s.finishedAt && s.startedAt ? s.finishedAt - s.startedAt : 0), 0);
+  const refs = probe.refs ?? [];
+  return (
+    <div className="lv-abn-grid">
+      <aside className="lv-abn-card">
+        <h2>Ablauf · {probe.briefingId} {probe.title}{probe.variant && probe.variant.of > 1 ? ` · Variante ${probe.variant.index}` : ""}</h2>
+        <ul className="lv-abn-crit">
+          {PROBE_STEPS.map((s) => {
+            const st = probe.steps[s];
+            const v = st.status === "done" ? "ok" : st.status === "failed" ? "fail" : "open";
+            const runningHere = busy && probe.status === "running" && st.status !== "done" && PROBE_STEPS.find((x) => probe.steps[x].status !== "done") === s;
+            return (
+              <li key={s}>
+                <span className={`lv-abn-verdict is-${v}`}><Icon name={v === "ok" ? "check" : v === "fail" ? "x" : runningHere ? "loader" : "circle"} size={13} className={runningHere ? "lv-spin" : undefined} /></span>
+                <span className="lv-abn-crit-text">
+                  {STEP_LABEL[s]}
+                  {st.error && <small className="lv-abn-bad">{st.error}</small>}
+                </span>
+                <b>{st.finishedAt && st.startedAt ? `${Math.round((st.finishedAt - st.startedAt) / 1000)} s` : runningHere ? "läuft" : ""}</b>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="lv-abn-muted">
+          Gesamt {Math.round(totalMs / 1000)} s · Kosten {fmtUsd(probe.costUsd)}{probe.costComplete ? "" : " (nicht jeder Baustein meldet seinen Preis)"}
+        </p>
+        {(probe.wish || refs.length > 0) && (
+          <>
+            <h2 className="lv-probe-h2">Wunsch und Referenzen</h2>
+            {probe.wish && <p className="lv-probe-text">„{probe.wish}“</p>}
+            {refs.length > 0 && (
+              <ul className="lv-probe-refs is-static">
+                {refs.map((r, i) => {
+                  const use = probe.art?.references?.find((u) => u.image === i + 1);
+                  return (
+                    <li key={r.src} className="lv-probe-ref" title={use ? `${REF_ROLE[use.role]}: ${use.take}` : r.source}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={r.src} alt={`Referenz ${i + 1}`} />
+                      <span className="lv-probe-ref-n">{i + 1}</span>
+                      {use && <small className={`lv-probe-ref-role is-${use.role}`}>{REF_ROLE[use.role]}</small>}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
+        )}
+        {probe.art && (
+          <>
+            <h2 className="lv-probe-h2">Art Direction</h2>
+            <p className="lv-probe-text"><b>{probe.art.concept}</b> {probe.art.why}</p>
+            {!!probe.art.references?.length && (
+              <ul className="lv-probe-text lv-probe-uses">
+                {probe.art.references.map((u) => <li key={u.image}><b>Bild {u.image} · {REF_ROLE[u.role]}:</b> {u.take}</li>)}
+              </ul>
+            )}
+            <details className="lv-probe-details">
+              <summary>Prompt an Nano Banana 3</summary>
+              <pre>{probe.prompt}</pre>
+            </details>
+          </>
+        )}
+        {probe.log.length > 0 && (
+          <details className="lv-probe-details">
+            <summary>Protokoll</summary>
+            <pre>{probe.log.join("\n")}</pre>
+          </details>
+        )}
+      </aside>
+
+      <section className="lv-probe-routes">
+        {wantedRoutes(probe).map((id) => <RouteCard key={id} id={id} r={probe.routes[id]} probe={probe} />)}
+        {probe.mapping && <Legend mapping={probe.mapping} />}
+      </section>
+    </div>
+  );
+}
+
+const REF_ROLE: Record<string, string> = { layout: "Aufbau", style: "Bildsprache", motif: "Motiv", ignore: "nicht genutzt" };
 
 function RouteCard({ id, r, probe }: { id: RouteId; r: RouteResult; probe: Probe }) {
   const original = r.original ?? (id === "C" ? probe.svg?.preview : probe.image);
@@ -312,8 +553,11 @@ function fmtUsd(n: number): string {
 
 export function probeReport(p: Probe): string {
   const lines = [`# Probe Bild nachbauen · ${p.briefingId} ${p.title}`, "", `${new Date(p.updatedAt).toLocaleString("de-DE")} · ${p.provider === "fal" ? "echte Modelle" : "Testbetrieb"} · Kosten ${fmtUsd(p.costUsd)}${p.costComplete ? "" : " (unvollständig gemeldet)"}`, ""];
+  if (p.variant && p.variant.of > 1) lines.push(`Variante ${p.variant.index} von ${p.variant.of}`, "");
+  if (p.wish) lines.push(`Wunsch: ${p.wish}`, "");
+  if (p.refs?.length) lines.push(`Referenzen: ${p.refs.length}${p.art?.references?.length ? ` (${p.art.references.map((u) => `Bild ${u.image} ${REF_ROLE[u.role]}`).join(", ")})` : ""}`, "");
   if (p.art) lines.push(`Art Direction: ${p.art.concept}`, "");
-  for (const id of ROUTES) {
+  for (const id of p.routesWanted ?? ROUTES) {
     const r = p.routes[id];
     lines.push(`## ${id} · ${ROUTE_LABEL[id]}`);
     if (r.status === "failed") lines.push(`Fehlgeschlagen: ${r.error ?? "?"}`);

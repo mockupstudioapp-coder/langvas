@@ -39,6 +39,18 @@ export interface ImageRef {
   height: number;
 }
 
+/** Bis zu so viele Referenzbilder pro Lauf (wie Anhänge im Chat). */
+export const MAX_REFS = 10;
+export const MAX_VARIANTS = 4;
+
+/** Angehängtes Referenzbild (hochgeladen oder über einen Link geholt). */
+export interface RefImage extends ImageRef {
+  /** Woher es kam: Dateiname oder Link. */
+  source?: string;
+}
+
+export const REF_SRC_RE = /^\/api\/assets\/ref-[\w.-]{1,80}$/;
+
 export interface HeadlineDecision {
   style: "plain" | "decorative" | null;
   score: number | null;
@@ -90,6 +102,14 @@ export interface Probe {
   provider: "fal" | "mock";
   status: "running" | "done" | "failed";
   steps: Record<ProbeStep, StepInfo>;
+  /** Freier Wunsch zum Look („wie Bild 1, nur in unserem Stil“). */
+  wish?: string;
+  refs?: RefImage[];
+  variant?: { index: number; of: number };
+  /** Läufe, die zusammen gestartet wurden (Varianten). */
+  batchId?: string;
+  /** Welche Wege laufen; ohne Angabe alle drei (ältere Läufe). */
+  routesWanted?: RouteId[];
   job?: Job;
   base?: Design;
   slots?: Partial<Record<SlotId, string>>;

@@ -89,6 +89,7 @@ export const MOCK_ART: ArtDirection = {
   palette: "navy background, accent circle",
   layout: { headline: "middle", details: "bottom", align: "left", logoCorner: "top-left" },
   why: "Testbetrieb ohne Bildmodell.",
+  references: [],
 };
 
 const png = async (svg: string) => `data:image/png;base64,${(await sharp(Buffer.from(svg)).png().toBuffer()).toString("base64")}`;

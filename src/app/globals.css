@@ -399,3 +399,30 @@ button.lv-pill.is-action { background: var(--blue-soft); }
 .lv-probe-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11.5px; color: var(--muted); margin: 0; }
 .lv-probe-legend i { display: inline-block; width: 10px; height: 10px; border: 1.5px solid; border-radius: 2px; vertical-align: -1px; margin-right: 3px; }
 @media (max-width: 1000px) { .lv-probe .lv-abn-grid { grid-template-columns: 1fr; } .lv-probe-thumbs { grid-template-columns: 1fr 1fr; } }
+
+/* Probe: Wunsch, Referenzen (bis 10), Varianten */
+.lv-probe-composer { border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 10px 12px; margin: 10px 0 12px; display: flex; flex-direction: column; gap: 8px; }
+.lv-probe-composer.is-drop { border-color: var(--blue); background: var(--blue-soft); }
+.lv-probe-wish { width: 100%; border: 0; resize: vertical; font: inherit; font-size: 13px; line-height: 1.45; outline: none; background: transparent; min-height: 40px; }
+.lv-probe-refs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.lv-probe-ref { position: relative; width: 64px; height: 64px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #f5f6f8; display: grid; place-items: center; }
+.lv-probe-ref img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lv-probe-ref.is-error { border-color: #e5484d; }
+.lv-probe-ref small.lv-abn-bad { position: absolute; inset: auto 0 0 0; font-size: 9px; line-height: 1.2; background: rgba(255,255,255,0.92); padding: 2px; }
+.lv-probe-ref-n { position: absolute; top: 3px; left: 3px; min-width: 16px; height: 16px; border-radius: 8px; background: rgba(11,27,77,0.78); color: #fff; font-size: 10px; display: grid; place-items: center; padding: 0 4px; }
+.lv-probe-ref button { position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; border-radius: 9px; border: 0; background: rgba(255,255,255,0.92); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.lv-probe-refs.is-static .lv-probe-ref { width: 56px; height: 56px; }
+.lv-probe-ref-role { position: absolute; inset: auto 0 0 0; font-size: 9.5px; text-align: center; background: rgba(255,255,255,0.92); color: #3a3d46; padding: 1px 0; }
+.lv-probe-ref-role.is-ignore { color: var(--muted); text-decoration: line-through; }
+.lv-probe-composer-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lv-probe-link { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; color: var(--muted); flex: 0 1 300px; }
+.lv-probe-link input { border: 0; outline: none; font: inherit; font-size: 12.5px; width: 100%; background: transparent; }
+.lv-probe-variants { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.lv-probe-variants button { width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-size: 12.5px; cursor: pointer; }
+.lv-probe-variants button.is-active { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+.lv-probe-variant-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; margin-bottom: 16px; }
+.lv-probe-variant { display: flex; flex-direction: column; gap: 6px; }
+.lv-probe-variant.is-active { border-color: var(--blue); }
+.lv-probe-variant-hit { border: 0; padding: 0; background: none; cursor: pointer; text-align: left; }
+.lv-probe-uses { padding-left: 16px; }
+.lv-probe-uses li { margin-bottom: 4px; }
