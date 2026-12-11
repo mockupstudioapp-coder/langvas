@@ -16,23 +16,25 @@ const DEFAULT_CROP: Crop = { x: 0.5, y: 0.5, zoom: 1 };
  * Vorschau; erst beim Loslassen entsteht ein Verlaufsschritt.
  */
 export function ImageToolbar({
-  design, page, layer, scale, history, onCommit, onUndoEntry, onPreview, onOpenImages,
+  design, page, layer, scale, history, onCommit, onUndoEntry, onPreview, onOpenImages, cropping, onCropping,
 }: {
   design: Design; page: Page; layer: ImageLayer; scale: number; history: HistoryEntry[];
   onCommit: (label: string, changes: Change[]) => void; onUndoEntry: (id: string) => void;
   onPreview: (crop: Crop | null) => void; onOpenImages: () => void;
+  /** Ausschnitt-Modus (auch per Doppelklick): Regler offen, Ziehen verschiebt das Bild im Rahmen. */
+  cropping: boolean; onCropping: (on: boolean) => void;
 }) {
   const [crop, setCrop] = useState<Crop | null>(null);
-  const [cropping, setCropping] = useState(false);
   const current = crop ?? layer.crop ?? DEFAULT_CROP;
   const group = imageGroup(design, page.id, layer.id);
   const others = group.filter((g) => g.pageId !== page.id).map((g) => design.pages.find((p) => p.id === g.pageId)!.name.replace("Instagram ", ""));
   const lastForLayer = [...history].reverse().find((h) => !h.undone && h.changes.some((c) => c.kind === "layer" && c.layerId === layer.id && c.pageId === page.id));
   // Kein Platz über dem Bild: Leiste darunter, damit man den Ausschnitt beim Zuschneiden sieht
-  const top = layer.y * scale - 46 >= 4 ? layer.y * scale - 46 : (layer.y + layer.h) * scale + 8;
+  // Frei verschobene Bilder ragen über die Seite: Leiste trotzdem an der Seite halten
+  const top = layer.y * scale - 46 >= 4 ? layer.y * scale - 46 : Math.min((layer.y + layer.h) * scale, (page.height + page.bleed) * scale) + 8;
   const hasImage = !!layer.src && !layer.hidden;
   // Bild in der rechten Hälfte: Leiste rechtsbündig, damit sie nicht ins Nachbarformat ragt
-  const anchor = layer.x + layer.w / 2 > page.width / 2 ? { right: Math.max(0, page.width - layer.x - layer.w) * scale } : { left: layer.x * scale };
+  const anchor = layer.x + layer.w / 2 > page.width / 2 ? { right: Math.max(0, page.width - layer.x - layer.w) * scale } : { left: Math.max(0, layer.x) * scale };
 
   const set = (patch: Partial<Crop>) => {
     const next = { ...current, ...patch };
@@ -66,7 +68,7 @@ export function ImageToolbar({
         {hasImage && (
           <>
             <span className="lv-fb-sep" />
-            <button className={cropping ? "is-active" : undefined} aria-pressed={cropping} onClick={() => { if (cropping) commit(); setCropping(!cropping); }}>
+            <button className={cropping ? "is-active" : undefined} aria-pressed={cropping} onClick={() => { if (cropping) commit(); onCropping(!cropping); }}>
               <Icon name="zoom" size={14} /> Ausschnitt
             </button>
           </>
@@ -77,7 +79,7 @@ export function ImageToolbar({
       </div>
       {hasImage && cropping && (
         <div className="lv-imagebar-crop">
-          <span className="lv-fb-muted">Ausschnitt gilt nur im {page.name.replace("Instagram ", "")}</span>
+          <span className="lv-fb-muted">Bild im Rahmen ziehen · gilt nur im {page.name.replace("Instagram ", "")}</span>
           <label className="lv-range" title="Zoom">
             <Icon name="zoom" size={13} />
             <input type="range" aria-label="Zoom" min={1} max={3} step={0.05} value={current.zoom} onChange={(e) => set({ zoom: +e.target.value })} onPointerUp={commit} onKeyUp={commitSoon} onBlur={commit} />

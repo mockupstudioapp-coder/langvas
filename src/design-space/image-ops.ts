@@ -87,3 +87,12 @@ export function panCrop(layer: Pick<ImageLayer, "w" | "h" | "crop">, natural: { 
   const clamp = (n: number) => Math.min(1, Math.max(0, n));
   return { x: ox > 0.5 ? clamp(c.x - dx / ox) : c.x, y: oy > 0.5 ? clamp(c.y - dy / oy) : c.y, zoom: c.zoom };
 }
+
+/** Gleichmäßig an einer Ecke skalieren, die gegenüberliegende Ecke bleibt stehen. */
+export function scaleFromCorner(o: { x: number; y: number; w: number; h: number }, handle: string, dx: number, dy: number) {
+  const sx = handle.includes("e") ? (o.w + dx) / o.w : handle.includes("w") ? (o.w - dx) / o.w : 1;
+  const sy = handle.includes("s") ? (o.h + dy) / o.h : handle.includes("n") ? (o.h - dy) / o.h : 1;
+  const s = Math.max(Math.max(sx, sy), 8 / Math.min(o.w, o.h));
+  const w = o.w * s, h = o.h * s;
+  return { x: handle.includes("w") ? o.x + o.w - w : o.x, y: handle.includes("n") ? o.y + o.h - h : o.y, w, h };
+}

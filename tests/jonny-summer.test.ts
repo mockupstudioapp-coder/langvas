@@ -3,7 +3,8 @@ import { mmToPt, type ImageLayer, type Page } from "@/contract/design";
 import { getBrandKit } from "@/design-system/kits";
 import { buildDesign } from "@/design-system/skills";
 import { paperOf, scalePosterPage, withPaper } from "@/design-system/skills/paper";
-import { isBackdropImage, panCrop } from "@/design-space/image-ops";
+import { isBackdropImage, panCrop, scaleFromCorner } from "@/design-space/image-ops";
+import { lintDesign } from "@/design-system/lint/lint";
 import { createProbe, probeContext, runProbeStep, type Probe } from "@/design-space/image-layout/probe";
 import { FREE_BRIEFING } from "@/design-space/image-layout/probe-shared";
 import { mockRoute } from "@/pipeline/mock";
@@ -72,7 +73,29 @@ describe("Papiergröße", () => {
   });
 });
 
-describe("Hintergrund verschieben", () => {
+describe("Bild frei verschieben", () => {
+  it("skaliert an der Ecke gleichmäßig, die Gegenecke bleibt stehen", () => {
+    const o = { x: 0, y: 0, w: 600, h: 800 };
+    const se = scaleFromCorner(o, "se", -300, -100);
+    expect(se.w / se.h).toBeCloseTo(600 / 800, 6);
+    expect(se).toMatchObject({ x: 0, y: 0 });
+    const nw = scaleFromCorner(o, "nw", 60, 0);
+    expect(nw.w / nw.h).toBeCloseTo(600 / 800, 6);
+    expect(nw.x + nw.w).toBeCloseTo(600, 6);
+    expect(nw.y + nw.h).toBeCloseTo(800, 6);
+  });
+
+  it("meldet ein frei verschobenes Bild nicht als Safe-Zone-Verstoß", () => {
+    const kit = getBrandKit("nordlicht");
+    const d = buildDesign({ id: "d", title: "T", kit, formats: ["poster-a4"], slots: { eyebrow: "Nordlicht", headline: "Sommer", date: "Fr, 18. Juli", place: "Dach" }, choices: { background: "primary", visual: { kind: "shape" } } });
+    const pg = d.pages[0];
+    const bg = { id: "bg", name: "Hintergrund", type: "image", src: "x", assetRef: null, alt: "", fit: "cover", crop: null, shared: null, x: -200, y: -100, w: pg.width, h: pg.height, rotation: 0, hidden: false, pinned: true } as ImageLayer;
+    const moved = { ...d, pages: [{ ...pg, layers: [bg, ...pg.layers] }] };
+    expect(lintDesign(moved, kit, {}).filter((i) => i.layerId === "bg" && i.ruleId === "safe-zone")).toEqual([]);
+  });
+});
+
+describe("Ausschnitt im Rahmen (Doppelklick)", () => {
   const page = { width: 600, height: 800 } as Page;
   const bg = { type: "image", x: -10, y: -10, w: 620, h: 820, crop: null } as unknown as ImageLayer;
 

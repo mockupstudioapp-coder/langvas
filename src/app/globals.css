@@ -104,6 +104,7 @@ button:disabled { cursor: default; opacity: 0.45; }
 .lv-text-inner[contenteditable] { user-select: text; caret-color: currentColor; }
 
 .lv-selection { position: absolute; border: 1.5px solid #6d8bff; pointer-events: none; }
+.lv-selection.is-crop { border-style: dashed; }
 .lv-handle { position: absolute; background: #fff; border: 1.5px solid #6d8bff; pointer-events: auto; }
 .lv-handle-nw { left: 0; top: 0; cursor: nwse-resize; }
 .lv-handle-ne { right: 0; top: 0; cursor: nesw-resize; }
