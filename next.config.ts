@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
     "/api/jobs/step": ["./node_modules/@sparticuz/chromium/bin/**"],
     // Grundvorlagen der Design Systems liest der Probe-Schritt direkt aus public/kits
     "/api/probe/step": ["./node_modules/@sparticuz/chromium/bin/**", "./public/kits/**/*"],
+    // Design System einlesen: Schritt „measure“ öffnet die Website im Chromium
+    "/api/ds/**": ["./node_modules/@sparticuz/chromium/bin/**"],
   },
 };
 
