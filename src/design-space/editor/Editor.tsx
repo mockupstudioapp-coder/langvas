@@ -50,7 +50,7 @@ export interface EditorContext {
   job?: { rounds: number; fixes: number; score?: number; pass?: boolean };
 }
 
-export function Editor({ seed, context }: { seed: Design; context?: EditorContext }) {
+export function Editor({ seed, context, seedStamp }: { seed: Design; context?: EditorContext; seedStamp?: number }) {
   const [state, dispatch] = useReducer(reducer, seed, (d) => initialState(d));
   const kit = useMemo(() => getBrandKit(state.design.brandKit), [state.design.brandKit]);
   const facts = useMemo(() => context?.facts ?? factsFromDesign(seed), [context?.facts, seed]);
@@ -66,7 +66,7 @@ export function Editor({ seed, context }: { seed: Design; context?: EditorContex
   // --- Laden / Speichern: sofort im Browser, mit Datenbank auch auf dem Server ---
   const snapshot = useMemo(() => ({ design: state.design, history: state.history, dismissed: state.dismissed }), [state.design, state.history, state.dismissed]);
   const onLoadSnapshot = useCallback((s: Snapshot) => dispatch({ type: "load", design: s.design, history: s.history, dismissed: s.dismissed }), []);
-  const store = useDesignSync({ id: seed.id, snapshot, sync: seed.id.startsWith("job_"), onLoad: onLoadSnapshot });
+  const store = useDesignSync({ id: seed.id, snapshot, sync: seed.id.startsWith("job_"), onLoad: onLoadSnapshot, seedStamp });
   const hydrated = store.hydrated;
   useEffect(() => {
     document.fonts.ready.then(() => setFontsReady(true));

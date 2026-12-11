@@ -638,12 +638,15 @@ function clip(r: { left: number; top: number; width: number; height: number }, s
 export function editorJob(p: Probe, r: RouteResult, id: string): Job {
   const job = structuredClone(p.job!);
   job.id = id;
-  const check: CheckResult = { design: r.design!, issues: [], rounds: 0, fixesApplied: [] };
+  job.updatedAt = Date.now();
+  // Eigene Design-ID pro Weg: Editor-Stände von A und B kommen sich nicht in die Quere
+  const design: Design = { ...r.design!, id };
+  const check: CheckResult = { design, issues: [], rounds: 0, fixesApplied: [] };
   job.steps.visual = { status: "done", attempts: 1, output: { kind: "image", src: r.plate!.src, assetRef: null, note: null } };
-  job.steps.compose = { status: "done", attempts: 1, output: r.design };
+  job.steps.compose = { status: "done", attempts: 1, output: design };
   job.steps.check = { status: "done", attempts: 1, output: check };
   job.status = "done";
-  job.result = { design: r.design!, issues: [], judge: null };
+  job.result = { design, issues: [], judge: null };
   job.log = [...job.log, `Probe ${p.id}, Weg ${id.slice(-1)}: ${MODELS.image}`];
   return job;
 }

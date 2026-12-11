@@ -108,6 +108,8 @@ export interface Usage {
 export interface Job {
   id: string;
   createdAt: number;
+  /** Neu erzeugt (z. B. Probe „Neu zusammensetzen“ unter derselben ID): Editor lädt dann diese Fassung. */
+  updatedAt?: number;
   briefing: string;
   /** Angehängtes Briefing-Dokument (nur Text). */
   document?: BriefingDocument;

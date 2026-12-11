@@ -21,6 +21,8 @@ interface LocalRecord extends Snapshot {
   serverVersion?: number;
   /** Stand, der zuletzt mit dem Server übereinstimmte (als JSON), um Änderungen zu erkennen. */
   synced?: string;
+  /** Zeitstempel der Ausgangsfassung (Job), auf der dieser Stand aufbaut. */
+  seedStamp?: number;
 }
 
 export type SyncStatus = "loading" | "local" | "saving" | "saved" | "offline" | "conflict";
@@ -47,7 +49,7 @@ interface ServerDesign extends Snapshot {
   updatedAt: string;
 }
 
-export function useDesignSync({ id, snapshot, sync, onLoad }: { id: string; snapshot: Snapshot; sync: boolean; onLoad: (s: Snapshot) => void }) {
+export function useDesignSync({ id, snapshot, sync, onLoad, seedStamp }: { id: string; snapshot: Snapshot; sync: boolean; onLoad: (s: Snapshot) => void; seedStamp?: number }) {
   const [hydrated, setHydrated] = useState(false);
   const [status, setStatus] = useState<SyncStatus>(sync ? "loading" : "local");
   const [conflict, setConflict] = useState<ServerDesign | null>(null);
@@ -69,7 +71,12 @@ export function useDesignSync({ id, snapshot, sync, onLoad }: { id: string; snap
   // Laden: erst der Browser (sofort), dann der Server
   useEffect(() => {
     let cancelled = false;
-    const local = readLocal(id);
+    let local = readLocal(id);
+    // Neu erzeugte Ausgangsfassung (gleiche ID): der alte Browser-Stand gehört zur vorigen
+    if (local && seedStamp !== undefined && (local.seedStamp ?? seedStamp) !== seedStamp) {
+      localStorage.removeItem(STORAGE_KEY(id));
+      local = null;
+    }
     if (local) {
       serverVersion.current = local.serverVersion;
       synced.current = local.synced;
@@ -109,13 +116,14 @@ export function useDesignSync({ id, snapshot, sync, onLoad }: { id: string; snap
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, sync, adopt]);
 
   // Speichern: Browser sofort, Server kurz danach
   useEffect(() => {
     if (!hydrated) return;
     const k = key(snapshot);
-    const rec: LocalRecord = { ...snapshot, serverVersion: serverVersion.current, synced: synced.current };
+    const rec: LocalRecord = { ...snapshot, serverVersion: serverVersion.current, synced: synced.current, seedStamp };
     try {
       localStorage.setItem(STORAGE_KEY(id), JSON.stringify(rec));
     } catch {
@@ -144,7 +152,7 @@ export function useDesignSync({ id, snapshot, sync, onLoad }: { id: string; snap
         const { version } = (await res.json()) as { version: number };
         serverVersion.current = version;
         synced.current = k;
-        localStorage.setItem(STORAGE_KEY(id), JSON.stringify({ ...snapshot, serverVersion: version, synced: k }));
+        localStorage.setItem(STORAGE_KEY(id), JSON.stringify({ ...snapshot, serverVersion: version, synced: k, seedStamp }));
         setStatus("saved");
       } catch {
         setStatus("offline");
