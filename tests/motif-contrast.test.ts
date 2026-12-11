@@ -24,16 +24,12 @@ describe("Kontrast im Motiv: vorbeugen", () => {
     expect(pairingRules(neutral)).toBe("");
   });
 
-  it("Bild-Prompt und Art Direction verlangen Kontrast auch bei kleinen Details", () => {
+  it("Bild-Prompt verlangt Kontrast bei kleinen Details, aber ohne Farbregeln", () => {
     const prompt = posterPrompt({ art: MOCK_ART, kit: nordlicht, route, format: "poster-a4", slots });
-    expect(prompt).toMatch(/Contrast: every element, including small details/);
-    expect(prompt).toContain("never accent on white or mist");
+    expect(prompt).toContain("Small details of the imagery stand out clearly");
+    expect(prompt).not.toContain("Color pairings");
     const free = posterPrompt({ art: { ...MOCK_ART, typeface: "oswald" }, kit: neutral, route, format: "poster-a4", slots });
-    expect(free).toMatch(/no light-on-light/);
-    expect(free).not.toContain("Color pairings");
-    const sys = String(artMessages("Briefing", route, nordlicht, "poster-a4")[0].content);
-    expect(sys).toContain("Kontrast im Motiv");
-    expect(sys).toContain("nie accent auf white oder mist");
+    expect(free).toContain("Small details of the imagery stand out clearly");
   });
 });
 

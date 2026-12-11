@@ -5,14 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/design-space/editor/icons";
 import type { Mapping } from "@/design-space/image-layout/mapping";
 import { freeFont } from "@/contract/fonts";
-import { HEADLINE_SWAP_MIN, MAX_REFS, MAX_VARIANTS, PROBE_STEPS, ROUTE_LABEL, ROUTES, STEP_LABEL, type ImageRef, type Probe, type RefImage, type RouteId, type RouteResult } from "@/design-space/image-layout/probe-shared";
-
-interface BriefingItem {
-  id: string;
-  title: string;
-  kit: string;
-  text: string;
-}
+import { FREE_BRIEFING, HEADLINE_SWAP_MIN, MAX_REFS, MAX_VARIANTS, PROBE_STEPS, ROUTE_LABEL, ROUTES, STEP_LABEL, type ImageRef, type Probe, type RefImage, type RouteId, type RouteResult } from "@/design-space/image-layout/probe-shared";
 
 type Status = { models: "fal" | "test"; storage: string } | null;
 
@@ -54,16 +47,18 @@ async function shrinkFile(file: File): Promise<string> {
 
 const isLink = (t: string) => /^https?:\/\/\S+$/i.test(t.trim());
 
-export function ProbeView({ briefings, kits }: { briefings: BriefingItem[]; kits: KitItem[] }) {
+/** Mindestlänge des eigenen Texts, damit Anlass, Datum und Ort drinstehen können. */
+const MIN_TEXT = 8;
+
+export function ProbeView({ kits }: { kits: KitItem[] }) {
   const [status, setStatus] = useState<Status>(null);
-  const [selected, setSelected] = useState(briefings[0]?.id ?? "");
-  const [kitId, setKitId] = useState(briefings[0]?.kit ?? kits[0]?.id ?? "");
+  const [kitId, setKitId] = useState((kits.find((k) => k.isDesignSystem) ?? kits[0])?.id ?? "");
   const [probes, setProbes] = useState<Probe[]>([]);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [wish, setWish] = useState("");
+  const [text, setText] = useState("");
   const [link, setLink] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [variants, setVariants] = useState(2);
@@ -101,7 +96,8 @@ export function ProbeView({ briefings, kits }: { briefings: BriefingItem[]; kits
       ).filter((p): p is Probe => !!p);
       if (loaded.length) {
         setProbes(loaded);
-        setSelected(loaded[0].briefingId);
+        setKitId(loaded[0].kitId);
+        if (loaded[0].briefingId === FREE_BRIEFING) setText(loaded[0].briefing);
         if (fromUrl.length) localStorage.setItem(BATCH_KEY, JSON.stringify(loaded.map((p) => p.id)));
       }
     })();
@@ -156,7 +152,7 @@ export function ProbeView({ briefings, kits }: { briefings: BriefingItem[]; kits
     try {
       const created: Probe[] = [];
       for (let i = 1; i <= variants; i++) {
-        created.push(await step({ briefingId: selected, kitId, wish: wish.trim() || undefined, refs: refs.length ? refs : undefined, variant: { index: i, of: variants }, batchId, routes: ["A"] }));
+        created.push(await step({ text: text.trim(), kitId, refs: refs.length ? refs : undefined, variant: { index: i, of: variants }, batchId, routes: ["A"] }));
       }
       setProbes(created);
       setFocusId(null);
@@ -225,7 +221,6 @@ export function ProbeView({ briefings, kits }: { briefings: BriefingItem[]; kits
     }
   }
 
-  const briefing = briefings.find((b) => b.id === selected);
   const kit = kits.find((k) => k.id === kitId);
   const live = status?.models === "fal";
   const running = probes.some((p) => p.status === "running");
@@ -249,17 +244,6 @@ export function ProbeView({ briefings, kits }: { briefings: BriefingItem[]; kits
         </div>
       </header>
 
-      <div className="lv-abn-controls">
-        <div className="lv-probe-pick" role="radiogroup" aria-label="Briefing">
-          {briefings.map((b) => (
-            <button key={b.id} role="radio" aria-checked={selected === b.id} className={`lv-probe-chip ${selected === b.id ? "is-active" : ""}`} disabled={busy} onClick={() => (setSelected(b.id), setKitId(b.kit))}>
-              {b.id} · {b.title}
-            </button>
-          ))}
-        </div>
-      </div>
-      {briefing && <p className="lv-abn-muted lv-abn-note">Inhalt aus dem Briefing: „{briefing.text.slice(0, 160)}{briefing.text.length > 160 ? " …" : ""}“</p>}
-
       <section
         className={`lv-probe-composer ${dragging ? "is-drop" : ""}`}
         onDragOver={(e) => {
@@ -279,13 +263,14 @@ export function ProbeView({ briefings, kits }: { briefings: BriefingItem[]; kits
       >
         <textarea
           className="lv-probe-wish"
-          value={wish}
-          onChange={(e) => setWish(e.target.value)}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
           onPaste={onPaste}
-          rows={2}
-          maxLength={2000}
+          rows={3}
+          maxLength={4000}
           disabled={busy}
-          placeholder="Wunsch zum Look (optional), z. B. „Wie Bild 1, nur in unserem Stil“ oder „In die Richtung von Bild 2, aber ruhiger“. Bilder und Links kannst du hier einfügen oder hineinziehen."
+          aria-label="Was soll entstehen?"
+          placeholder="Was soll entstehen? Zum Beispiel: Poster fürs Oster-Brunch im Loft, Berlin Main Office, 16. März 2027 ab 10 Uhr. Gern mit Referenz: „so ähnlich wie Bild 1, in unserem Stil“. Bilder und Links kannst du hier einfügen oder hineinziehen."
         />
         {attachments.length > 0 && (
           <ul className="lv-probe-refs">
@@ -339,7 +324,7 @@ export function ProbeView({ briefings, kits }: { briefings: BriefingItem[]; kits
           {busy ? (
             <button className="lv-btn" onClick={() => (stop.current = true)}><Icon name="x" size={14} /> Anhalten</button>
           ) : (
-            <button className="lv-btn-primary" onClick={() => void start()} disabled={!status || loadingRefs}><Icon name="sparkle" size={14} /> Erzeugen</button>
+            <button className="lv-btn-primary" onClick={() => void start()} disabled={!status || loadingRefs || text.trim().length < MIN_TEXT} title={text.trim().length < MIN_TEXT ? "Schreib kurz, was entstehen soll: Anlass, Datum, Ort" : undefined}><Icon name="sparkle" size={14} /> Erzeugen</button>
           )}
         </div>
       </section>
@@ -409,7 +394,7 @@ function ProbeDetail({ probe, busy }: { probe: Probe; busy: boolean }) {
   return (
     <div className="lv-abn-grid">
       <aside className="lv-abn-card">
-        <h2>Ablauf · {probe.briefingId} {probe.title}{probe.variant && probe.variant.of > 1 ? ` · Variante ${probe.variant.index}` : ""}</h2>
+        <h2>Ablauf · {probe.briefingId === FREE_BRIEFING ? "" : `${probe.briefingId} `}{probe.title}{probe.variant && probe.variant.of > 1 ? ` · Variante ${probe.variant.index}` : ""}</h2>
         <ul className="lv-abn-crit">
           {PROBE_STEPS.map((s) => {
             // Ältere Läufe kennen neuere Schritte nicht: fertige Läufe zeigen sie als erledigt
@@ -431,9 +416,10 @@ function ProbeDetail({ probe, busy }: { probe: Probe; busy: boolean }) {
         <p className="lv-abn-muted">
           Gesamt {Math.round(totalMs / 1000)} s · Kosten {fmtUsd(probe.costUsd)}{probe.costComplete ? "" : " (nicht jeder Baustein meldet seinen Preis)"}
         </p>
-        {(probe.wish || refs.length > 0) && (
+        {(probe.briefingId === FREE_BRIEFING || probe.wish || refs.length > 0) && (
           <>
-            <h2 className="lv-probe-h2">Wunsch, Referenzen und Vorlagen</h2>
+            <h2 className="lv-probe-h2">{probe.briefingId === FREE_BRIEFING ? "Dein Text, Referenzen und Vorlagen" : "Wunsch, Referenzen und Vorlagen"}</h2>
+            {probe.briefingId === FREE_BRIEFING && <p className="lv-probe-text">„{probe.briefing}“</p>}
             {probe.wish && <p className="lv-probe-text">„{probe.wish}“</p>}
             {refs.length > 0 && (
               <ul className="lv-probe-refs is-static">
@@ -581,8 +567,9 @@ function fmtUsd(n: number): string {
 }
 
 export function probeReport(p: Probe): string {
-  const lines = [`# Probe Bild nachbauen · ${p.briefingId} ${p.title}`, "", `${new Date(p.updatedAt).toLocaleString("de-DE")} · ${p.provider === "fal" ? "echte Modelle" : "Testbetrieb"} · Kosten ${fmtUsd(p.costUsd)}${p.costComplete ? "" : " (unvollständig gemeldet)"}`, ""];
+  const lines = [`# Probe Bild nachbauen · ${p.briefingId === FREE_BRIEFING ? "" : `${p.briefingId} `}${p.title}`, "", `${new Date(p.updatedAt).toLocaleString("de-DE")} · ${p.provider === "fal" ? "echte Modelle" : "Testbetrieb"} · Kosten ${fmtUsd(p.costUsd)}${p.costComplete ? "" : " (unvollständig gemeldet)"}`, ""];
   if (p.variant && p.variant.of > 1) lines.push(`Variante ${p.variant.index} von ${p.variant.of}`, "");
+  if (p.briefingId === FREE_BRIEFING) lines.push(`Text: ${p.briefing}`, "");
   if (p.wish) lines.push(`Wunsch: ${p.wish}`, "");
   if (p.kitId) lines.push(`Design System: ${p.kitId}${p.templates?.length ? `, ${p.templates.length} Grundvorlage${p.templates.length > 1 ? "n" : ""}` : ""}${p.art?.typeface ? `, freie Headline-Schrift ${p.art.typeface}` : ""}`, "");
   if (p.refs?.length) lines.push(`Referenzen: ${p.refs.length}${p.art?.references?.length ? ` (${p.art.references.map((u) => `Bild ${u.image} ${REF_ROLE[u.role]}`).join(", ")})` : ""}`, "");

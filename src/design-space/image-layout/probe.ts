@@ -30,7 +30,7 @@ import { artMessages, contrastRepairPrompt, pairingRules, ArtSchema, DECOMPOSE_P
  */
 
 export * from "./probe-shared";
-import { HEADLINE_SWAP_MIN, MAX_REFS, MAX_TEMPLATES, PROBE_STEPS, ROUTES, type HeadlineDecision, type ImageRef, type Probe, type ProbeStep, type RefImage, type RouteId, type RouteResult } from "./probe-shared";
+import { FREE_BRIEFING, HEADLINE_SWAP_MIN, MAX_REFS, MAX_TEMPLATES, PROBE_STEPS, ROUTES, type HeadlineDecision, type ImageRef, type Probe, type ProbeStep, type RefImage, type RouteId, type RouteResult } from "./probe-shared";
 
 const POLL_MS = 230_000;
 const MAX_ATTEMPTS = 3;
@@ -252,6 +252,7 @@ const STEP: Record<ProbeStep, StepFn> = {
     if (!route || !plan) throw new Error(job.steps.route.error ?? job.steps.plan.error ?? "Briefing nicht lesbar");
     const kit = getBrandKit(p.kitId);
     p.job = job;
+    if (p.briefingId === FREE_BRIEFING) p.title = plan.title;
     p.slots = slotTexts(route, plan);
     p.base = buildDesign({ id: p.id, title: plan.title, kit, formats: ["poster-a4"], slots: p.slots, sources: slotSources(route), choices: { background: plan.background, visual: { kind: "shape" } } });
     return true;

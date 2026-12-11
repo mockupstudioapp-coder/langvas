@@ -62,10 +62,13 @@ describe("Design System: Grundvorlagen und Bildsprache", () => {
     expect(() => BrandKitSchema.parse({ ...nordlichtJson, templates: [{ id: "x", name: "x", format: "poster-a4", src: "/kits/a/templates/../../x.png" }] })).toThrow();
   });
 
-  it("Nordlicht hat eine Bildsprache, die in die Art Direction geht", () => {
-    expect(nordlicht.imageStyle.length).toBeGreaterThan(20);
-    const msgs = artMessages("Briefing", route, nordlicht, "poster-a4");
-    expect(String(msgs[0].content)).toContain(`Bildsprache: ${nordlicht.imageStyle}`);
+  it("Bildsprache gilt nur, wenn das Design System eine festlegt", () => {
+    expect(nordlicht.imageStyle).toBe("");
+    const free = String(artMessages("Briefing", route, nordlicht, "poster-a4")[0].content);
+    expect(free).toContain("Bildsprache: legt das Design System nicht fest");
+    const kit = { ...nordlicht, imageStyle: "Feine Linienzeichnungen in Blau, flache Farben, viel Weißraum." };
+    const fixed = String(artMessages("Briefing", route, kit, "poster-a4")[0].content);
+    expect(fixed).toContain("Bildsprache (vom Design System festgelegt, bitte einhalten): Feine Linienzeichnungen in Blau");
   });
 
   it("Vorlagen kommen hinter die Referenzen des Nutzers und sind als Vorlage markiert", () => {
@@ -151,11 +154,11 @@ describe("Ohne Design System: freie Farben und Schrift", () => {
     const art: ArtDirection = { ...MOCK_ART, palette: "deep red #8E1B1B background, cream #F6EBD9 text", typeface: "fraunces" };
     const free = posterPrompt({ art, kit: neutral, route, format: "poster-a4", slots: { headline: "Markt" } });
     expect(free).toContain('like "Fraunces"');
-    expect(free).toContain("Use exactly this palette");
-    expect(free).not.toContain("Brand colors");
+    expect(free).toContain("Colors: deep red #8E1B1B background");
+    expect(free).not.toContain("brand colors");
     expect(free).not.toContain("for a logo that is added later");
     const ds = posterPrompt({ art: MOCK_ART, kit: nordlicht, route, format: "poster-a4", slots: { headline: "Markt" } });
-    expect(ds).toContain("Brand colors");
+    expect(ds).toContain("All text in the brand colors");
     expect(ds).toContain('"Inter Display" in black weight');
     expect(ds).toContain("for a logo that is added later");
   });

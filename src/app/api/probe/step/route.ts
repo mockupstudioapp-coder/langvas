@@ -1,7 +1,7 @@
 import type { Browser } from "puppeteer-core";
 import { z } from "zod";
 import testset from "@/data/testset/weihnachtsmarkt.json";
-import { createProbe, MAX_REFS, MAX_VARIANTS, nextProbeStep, probeContext, recomposeProbe, REF_SRC_RE, runProbeStep, type Probe } from "@/design-space/image-layout/probe";
+import { createProbe, FREE_BRIEFING, MAX_REFS, MAX_VARIANTS, nextProbeStep, probeContext, recomposeProbe, REF_SRC_RE, runProbeStep, type Probe } from "@/design-space/image-layout/probe";
 import { listBrandKits } from "@/design-system/kits";
 import { browserRenderer, estimateRenderer, type Renderer } from "@/pipeline/render";
 import { ID_RE, serverStore } from "@/storage/store";
@@ -11,16 +11,23 @@ export const maxDuration = 300;
 
 const Ref = z.object({ src: z.string().regex(REF_SRC_RE), width: z.number().positive().max(10000), height: z.number().positive().max(10000), source: z.string().max(500).optional() });
 
+const Start = {
+  wish: z.string().max(2000).optional(),
+  refs: z.array(Ref).max(MAX_REFS).optional(),
+  variant: z.object({ index: z.number().int().min(1).max(MAX_VARIANTS), of: z.number().int().min(1).max(MAX_VARIANTS) }).optional(),
+  batchId: z.string().regex(/^[\w-]{1,60}$/).optional(),
+  routes: z.array(z.enum(["A", "B", "C"])).min(1).max(3).optional(),
+};
+
 const Body = z.union([
+  // Eigener Text des Nutzers ist das Briefing
+  z.object({ text: z.string().trim().min(8).max(4000), kitId: z.string().max(40), ...Start }),
+  // Briefing aus dem Testset (Tests und Abnahme)
   z.object({
     briefingId: z.string().max(40),
     /** Design System für diesen Lauf; ohne Angabe das des Briefings. */
     kitId: z.string().max(40).optional(),
-    wish: z.string().max(2000).optional(),
-    refs: z.array(Ref).max(MAX_REFS).optional(),
-    variant: z.object({ index: z.number().int().min(1).max(MAX_VARIANTS), of: z.number().int().min(1).max(MAX_VARIANTS) }).optional(),
-    batchId: z.string().regex(/^[\w-]{1,60}$/).optional(),
-    routes: z.array(z.enum(["A", "B", "C"])).min(1).max(3).optional(),
+    ...Start,
   }),
   // Fertigen Lauf neu zusammensetzen, ohne neue Bilder zu bezahlen
   z.object({ id: z.string().regex(ID_RE), recompose: z.literal(true) }),
@@ -37,6 +44,13 @@ export async function POST(req: Request) {
   if (!parsed.success) return Response.json({ error: parsed.error.message }, { status: 400 });
   const { store } = serverStore();
   const body = parsed.data;
+
+  if ("text" in body) {
+    if (!listBrandKits().some((k) => k.id === body.kitId)) return Response.json({ error: "Design System unbekannt" }, { status: 400 });
+    const probe = createProbe({ briefingId: FREE_BRIEFING, title: "Eigener Text", briefing: body.text, kitId: body.kitId, wish: body.wish, refs: body.refs, variant: body.variant, batchId: body.batchId, routes: body.routes });
+    await store?.putProbe(probe.id, probe.status, probe);
+    return Response.json({ probe });
+  }
 
   if ("briefingId" in body) {
     const b = testset.briefings.find((x) => x.id === body.briefingId);

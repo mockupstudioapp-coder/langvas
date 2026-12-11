@@ -41,6 +41,9 @@ export interface ImageRef {
 }
 
 /** Bis zu so viele Referenzbilder pro Lauf (wie Anhänge im Chat). */
+/** briefingId für Läufe, deren Briefing der eigene Text des Nutzers ist. */
+export const FREE_BRIEFING = "frei";
+
 export const MAX_REFS = 10;
 export const MAX_VARIANTS = 4;
 
