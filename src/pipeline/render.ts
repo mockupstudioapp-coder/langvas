@@ -56,34 +56,21 @@ export const estimateRenderer: Renderer = {
 /** Headless Chrome gegen die eigene App (/render). Lokal Chrome, auf Vercel @sparticuz/chromium. */
 export async function browserRenderer(origin: string): Promise<Renderer> {
   const { launchBrowser } = await import("@/design-space/export/browser");
+  const { openRenderTab, measureTab } = await import("@/design-space/export/render-tab");
   const browser = await launchBrowser();
-  const open = async (design: Design, pageId: string) => {
-    const tab = await browser.newPage();
-    const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
-    if (bypass) await tab.setExtraHTTPHeaders({ "x-vercel-protection-bypass": bypass });
-    await tab.evaluateOnNewDocument((input) => {
-      (window as unknown as { __LANGVAS__: unknown }).__LANGVAS__ = input;
-    }, { design, pageId });
-    const page = design.pages.find((p) => p.id === pageId)!;
-    const scale = page.unit === "pt" ? 96 / 72 : 1;
-    await tab.setViewport({ width: Math.ceil((page.width + 2 * page.bleed) * scale), height: Math.ceil((page.height + 2 * page.bleed) * scale) });
-    await tab.goto(`${origin}/render`, { waitUntil: "networkidle0", timeout: 30_000 });
-    await tab.waitForFunction("window.__LANGVAS_READY__ === true || !!window.__LANGVAS_ERROR__", { timeout: 20_000 });
-    return tab;
-  };
   return {
     name: "browser",
     async measure(design) {
       const out: Measurements = {};
       for (const p of design.pages) {
-        const tab = await open(design, p.id);
-        out[p.id] = (await tab.evaluate("window.__LANGVAS_MEASURE__()")) as Record<string, TextMeasure>;
+        const tab = await openRenderTab(browser, origin, design, p.id);
+        out[p.id] = await measureTab(tab);
         await tab.close();
       }
       return out;
     },
     async screenshot(design, pageId) {
-      const tab = await open(design, pageId);
+      const tab = await openRenderTab(browser, origin, design, pageId);
       const b64 = await tab.screenshot({ type: "jpeg", quality: 80, encoding: "base64" });
       await tab.close();
       return `data:image/jpeg;base64,${b64}`;

@@ -31,11 +31,11 @@ export type EditorAction =
   | { type: "dismiss"; key: string }
   | { type: "toast"; message: string | null }
   | { type: "reset"; design: Design }
-  | { type: "load"; design: Design; history: HistoryEntry[] }
+  | { type: "load"; design: Design; history: HistoryEntry[]; dismissed?: string[] }
   /** Struktur-Änderung (z. B. neue Ebene): Verlauf bleibt, Schritt selbst ist nicht einzeln rücknehmbar. */
   | { type: "replaceDesign"; design: Design; selection?: Selection };
 
-export function initialState(design: Design, history: HistoryEntry[] = []): EditorState {
+export function initialState(design: Design, history: HistoryEntry[] = [], dismissed: string[] = []): EditorState {
   return {
     design,
     history,
@@ -43,7 +43,7 @@ export function initialState(design: Design, history: HistoryEntry[] = []): Edit
     selection: null,
     editing: null,
     activePageId: design.pages[0].id,
-    dismissed: [],
+    dismissed,
     toast: null,
   };
 }
@@ -107,7 +107,7 @@ export function reducer(state: EditorState, action: EditorAction): EditorState {
     case "reset":
       return initialState(action.design);
     case "load":
-      return initialState(action.design, action.history);
+      return initialState(action.design, action.history, action.dismissed);
     case "replaceDesign":
       return { ...state, design: action.design, selection: action.selection ?? state.selection, redoStack: [] };
   }

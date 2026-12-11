@@ -1,11 +1,24 @@
 import { findAsset, resolveColor, type BrandKit, type BrandRule } from "@/contract/brand-kit";
 import { layerChange, type Change } from "@/contract/changes";
-import type { Design, Layer, Measurements, Page, TextLayer, TextMeasure } from "@/contract/design";
+import { isShared, textOf, type Design, type Layer, type Measurements, type Page, type TextLayer, type TextMeasure } from "@/contract/design";
 export type { Measurements, TextMeasure } from "@/contract/design";
 import { contrastRatio, parseHex } from "./color";
+import { proposeShorter } from "./shorten";
 
 export interface LintFix {
   label: string;
+  changes: Change[];
+}
+
+/**
+ * Vorschlag, der Text ändert (z. B. kürzer, nur auf dieser Seite). Wird nie automatisch
+ * angewendet, auch nicht vom Auto-Fix: Die Person stimmt zu oder lässt es.
+ */
+export interface LintProposal {
+  label: string;
+  before: string;
+  after: string;
+  note: string;
   changes: Change[];
 }
 
@@ -18,6 +31,7 @@ export interface LintIssue {
   title: string;
   detail: string;
   fix?: LintFix;
+  proposal?: LintProposal;
 }
 
 const EPS = 0.5;
@@ -37,26 +51,73 @@ function shrinkSize(size: number, ratio: number): number {
   return Math.max(1, Math.floor(target * 2) / 2);
 }
 
-function textOverflow(design: Design, page: Page, layer: TextLayer, m: TextMeasure, rule: BrandRule): LintIssue | null {
+/** Mindestschrift für diese Ebene laut Regel „min-font-size“ (pt im Druck, px am Bildschirm), sonst 0. */
+export function minFontFor(kit: BrandKit, page: Page, layer: Layer): number {
+  const rule = kit.rules.find((r) => r.id === "min-font-size" && ruleApplies(r, page, layer));
+  if (!rule) return 0;
+  const v = page.unit === "pt" ? rule.params.pt : rule.params.px;
+  return v == null ? 0 : Number(v);
+}
+
+/**
+ * Text passt nicht: erst die erlaubten Layoutvarianten (breiter, dann kleiner bis zur
+ * Mindestschrift). Reicht das nicht, bleibt eine offene Stelle mit Kürzungsvorschlag.
+ */
+function textOverflow(design: Design, kit: BrandKit, page: Page, layer: TextLayer, m: TextMeasure, rule: BrandRule): LintIssue | null {
   const overW = m.contentW - m.boxW;
   const overH = m.contentH - m.boxH;
   if (overW <= 1 && overH <= 1) return null; // scroll*-Werte sind ganzzahlig gerundet
   const ratio = Math.min(m.boxW / m.contentW, m.boxH / m.contentH);
-  const newSize = shrinkSize(layer.style.size, ratio);
   const u = unitLabel(page);
   const amount = round1(Math.max(overW, overH));
+  const minSize = minFontFor(kit, page, layer);
+  const size = layer.style.size;
+  let fix: LintFix | undefined;
+
+  // 1. Breiter, wenn nur die Breite fehlt und bis zum Rand (Safe Zone bzw. gleicher Abstand wie links) Platz ist
+  if (!layer.pinned && overW > 1 && overH <= 1) {
+    const margin = page.safeZone ? Math.max(page.safeZone.right, 0) : Math.max(layer.x, 0);
+    const needW = round1(layer.w + overW + 2);
+    if (layer.x + needW <= page.width - margin) {
+      fix = { label: `Rahmen breiter (${round1(layer.w)} → ${needW})`, changes: [layerChange(design, page.id, layer.id, { w: needW })] };
+    }
+  }
+  // 2. Kleiner, aber nicht unter die Mindestschrift
+  if (!fix) {
+    const newSize = shrinkSize(size, ratio);
+    if (newSize >= minSize) {
+      fix = { label: `Schrift ${round1(size)} → ${newSize}`, changes: [layerChange(design, page.id, layer.id, { style: { ...layer.style, size: newSize } })] };
+    } else if (size - minSize > 0.25) {
+      fix = { label: `Schrift ${round1(size)} → ${minSize} (Mindestschrift)`, changes: [layerChange(design, page.id, layer.id, { style: { ...layer.style, size: minSize } })] };
+    }
+  }
+
+  const base = { key: `${rule.id}:${page.id}:${layer.id}`, ruleId: rule.id, severity: rule.severity, pageId: page.id, layerId: layer.id };
+  if (fix) {
+    return { ...base, title: `${layer.name} passt nicht in den Rahmen`, detail: `${amount} ${u} zu ${overW > overH ? "breit" : "hoch"} · Regel „Textrahmen“ · ${page.name}`, fix };
+  }
+
+  // 3. Offene Stelle: Text kürzen, nur auf dieser Seite und nur mit Zustimmung
+  const text = textOf(design, layer);
+  const field = design.content[layer.contentRef];
+  const isProtected = layer.override === null && !!field?.protected;
+  const maxChars = Math.floor(text.replaceAll("\u00AD", "").length * ratio * 0.97);
+  const short = proposeShorter(text, maxChars);
+  const others = design.pages.filter((p) => p.id !== page.id && p.layers.some((l) => l.type === "text" && l.contentRef === layer.contentRef && l.override === null && !l.hidden));
+  const proposal: LintProposal | undefined = short
+    ? {
+        label: "Vorschlag übernehmen",
+        before: text.replaceAll("\u00AD", ""),
+        after: short,
+        note: `Gilt nur für ${page.name}.${others.length && (isShared(design, layer) || layer.override !== null) ? ` ${others.map((p) => p.name).join(" und ")} ${others.length > 1 ? "behalten" : "behält"} den Originaltext.` : ""}`,
+        changes: [layerChange(design, page.id, layer.id, { override: short })],
+      }
+    : undefined;
   return {
-    key: `${rule.id}:${page.id}:${layer.id}`,
-    ruleId: rule.id,
-    severity: rule.severity,
-    pageId: page.id,
-    layerId: layer.id,
+    ...base,
     title: `${layer.name} passt nicht in den Rahmen`,
-    detail: `${amount} ${u} zu ${overW > overH ? "breit" : "hoch"} · Regel „Textrahmen“ · ${page.name}`,
-    fix: {
-      label: `Schrift ${round1(layer.style.size)} → ${newSize}`,
-      changes: [layerChange(design, page.id, layer.id, { style: { ...layer.style, size: newSize } })],
-    },
+    detail: `${minSize ? `Bei ${minSize} ${u} Mindestschrift passt` : "Auch kleiner passt"} der Text nicht in den Rahmen. Alle erlaubten Layoutvarianten sind ausprobiert.${isProtected ? " Langvas ändert geschützten Text nur mit deiner Zustimmung." : ""}`,
+    proposal,
   };
 }
 
@@ -138,16 +199,18 @@ function contrast(design: Design, kit: BrandKit, page: Page, layer: TextLayer, r
 }
 
 function minFontSize(design: Design, page: Page, layer: TextLayer, rule: BrandRule): LintIssue | null {
-  const min = Number(rule.params.pt ?? 8);
-  if (page.unit !== "pt" || layer.style.size >= min) return null;
+  const raw = page.unit === "pt" ? (rule.params.pt ?? 8) : rule.params.px;
+  if (raw == null) return null;
+  const min = Number(raw);
+  if (layer.style.size >= min - 0.01) return null;
   return {
     key: `${rule.id}:${page.id}:${layer.id}`,
     ruleId: rule.id,
     severity: rule.severity,
     pageId: page.id,
     layerId: layer.id,
-    title: `${layer.name}: ${layer.style.size} pt ist zu klein für Druck`,
-    detail: `Mindestens ${min} pt · Regel „Mindestschrift“ · ${page.name}`,
+    title: `${layer.name}: ${layer.style.size} ${unitLabel(page)} ist zu klein${page.unit === "pt" ? " für Druck" : ""}`,
+    detail: `Mindestens ${min} ${unitLabel(page)} · Regel „Mindestschrift“ · ${page.name}`,
     fix: { label: `Schrift ${layer.style.size} → ${min}`, changes: [layerChange(design, page.id, layer.id, { style: { ...layer.style, size: min } })] },
   };
 }
@@ -205,7 +268,7 @@ export function lintDesign(design: Design, kit: BrandKit, measurements: Measurem
         let issue: LintIssue | null = null;
         switch (rule.id) {
           case "text-overflow":
-            if (layer.type === "text" && m) issue = textOverflow(design, page, layer, m, rule);
+            if (layer.type === "text" && m) issue = textOverflow(design, kit, page, layer, m, rule);
             break;
           case "safe-zone":
             issue = safeZone(design, page, layer, m, rule);

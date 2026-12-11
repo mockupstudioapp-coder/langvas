@@ -220,15 +220,17 @@
     },
     {
       "id": "min-font-size",
-      "description": "Im Druck keine Schrift unter 8 pt.",
+      "description": "Keine Schrift unter 8 pt im Druck und unter 24 px in der Story.",
       "severity": "hint",
       "scope": {
         "format": [
-          "poster-a4"
+          "poster-a4",
+          "story-9x16"
         ]
       },
       "params": {
-        "pt": 8
+        "pt": 8,
+        "px": 24
       }
     },
     {

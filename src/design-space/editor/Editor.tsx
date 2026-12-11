@@ -5,9 +5,14 @@ import { PageRenderer } from "@/design-space/renderer/PageRenderer";
 import type { BrandKit } from "@/contract/brand-kit";
 import { applyChanges, applyTextSafe, ContentGuardError, contentChange, layerChange, newId, type Change, type HistoryEntry } from "@/contract/changes";
 import { DesignSchema, isShared, textOf, type Design, type Layer, type Page, type TextLayer } from "@/contract/design";
+import { getBrandKit } from "@/design-system/kits";
+import { checkFacts } from "@/design-system/lint/facts";
 import { lintDesign, type LintIssue, type Measurements } from "@/design-system/lint/lint";
 import { measurePage } from "@/design-space/measure";
+import { contentCheck, factsFromDesign } from "@/design-space/review/content-check";
+import { ExportPanel } from "./ExportPanel";
 import { Icon } from "./icons";
+import { HintCard, layerLabel, OpenSpotCard, SpotMarkers } from "./Review";
 import { initialState, reducer, type Selection } from "./store";
 
 const BASE_HEIGHT: Record<Page["format"], number> = { "poster-a4": 520, "story-9x16": 460 };
@@ -29,10 +34,16 @@ export interface EditorContext {
   briefing: string;
   rationale?: string;
   declined?: string[];
+  /** Fakten aus dem Briefing (Router). Ohne Job: die geschützten Inhalte der Ausgangsfassung. */
+  facts?: Record<string, string | null>;
+  /** Zusammenfassung des Jobs für die erste Nachricht im Assistenten (E3). */
+  job?: { rounds: number; fixes: number; score?: number; pass?: boolean };
 }
 
-export function Editor({ seed, kit, context }: { seed: Design; kit: BrandKit; context?: EditorContext }) {
+export function Editor({ seed, context }: { seed: Design; context?: EditorContext }) {
   const [state, dispatch] = useReducer(reducer, seed, (d) => initialState(d));
+  const kit = useMemo(() => getBrandKit(state.design.brandKit), [state.design.brandKit]);
+  const facts = useMemo(() => context?.facts ?? factsFromDesign(seed), [context?.facts, seed]);
   const [hydrated, setHydrated] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [drag, setDrag] = useState<DragState | null>(null);
@@ -46,8 +57,8 @@ export function Editor({ seed, kit, context }: { seed: Design; kit: BrandKit; co
     try {
       const raw = localStorage.getItem(STORAGE_KEY(seed.id));
       if (raw) {
-        const saved = JSON.parse(raw) as { design: unknown; history?: HistoryEntry[] };
-        dispatch({ type: "load", design: DesignSchema.parse(saved.design), history: saved.history ?? [] });
+        const saved = JSON.parse(raw) as { design: unknown; history?: HistoryEntry[]; dismissed?: string[] };
+        dispatch({ type: "load", design: DesignSchema.parse(saved.design), history: saved.history ?? [], dismissed: saved.dismissed ?? [] });
       }
     } catch {
       localStorage.removeItem(STORAGE_KEY(seed.id));
@@ -59,8 +70,8 @@ export function Editor({ seed, kit, context }: { seed: Design; kit: BrandKit; co
 
   useEffect(() => {
     if (!hydrated) return;
-    localStorage.setItem(STORAGE_KEY(seed.id), JSON.stringify({ design: state.design, history }));
-  }, [state.design, history, hydrated, seed.id]);
+    localStorage.setItem(STORAGE_KEY(seed.id), JSON.stringify({ design: state.design, history, dismissed: state.dismissed }));
+  }, [state.design, history, state.dismissed, hydrated, seed.id]);
 
   // --- Live-Vorschau beim Ziehen ---
   const dragChange: Change | null = useMemo(() => {
@@ -121,10 +132,14 @@ export function Editor({ seed, kit, context }: { seed: Design; kit: BrandKit; co
     setMeasurements(m);
   }, [state.design, zoom, fontsReady, drag]);
 
+  // Prüfen wie in der Pipeline: Regeln des Design Systems plus Fakten aus dem Briefing
   const issues = useMemo(
-    () => lintDesign(state.design, kit, measurements).filter((i) => !state.dismissed.includes(i.key)),
-    [state.design, kit, measurements, state.dismissed],
+    () => [...checkFacts(state.design, facts), ...lintDesign(state.design, kit, measurements)].filter((i) => !state.dismissed.includes(i.key)),
+    [state.design, kit, measurements, state.dismissed, facts],
   );
+  const openSpots = useMemo(() => issues.filter((i) => i.severity === "block").map((issue, idx) => ({ n: idx + 1, issue })), [issues]);
+  const hints = useMemo(() => issues.filter((i) => i.severity === "hint"), [issues]);
+  const content = useMemo(() => contentCheck(seed, state.design, facts), [seed, state.design, facts]);
 
   // --- Tastatur ---
   useEffect(() => {
@@ -202,6 +217,13 @@ export function Editor({ seed, kit, context }: { seed: Design; kit: BrandKit; co
     }
   };
 
+  const acceptProposal = (issue: LintIssue) => {
+    if (!issue.proposal) return;
+    const where = layerLabel(state.design, issue);
+    // Text ändert sich nur hier und nur mit Zustimmung: eigener Verlaufseintrag, einzeln rückgängig
+    dispatch({ type: "commit", label: `${where.layer} gekürzt (nur ${where.page}), mit deiner Zustimmung`, changes: issue.proposal.changes });
+  };
+
   const applyFix = (issue: LintIssue) => {
     if (!issue.fix) return;
     try {
@@ -231,23 +253,40 @@ export function Editor({ seed, kit, context }: { seed: Design; kit: BrandKit; co
   };
 
   const sel = state.selection ? findLayerSafe(design, state.selection) : null;
-  const blocking = issues.filter((i) => i.severity === "block").length;
+  const focusIssue = (i: LintIssue) => {
+    const page = state.design.pages.find((p) => p.id === i.pageId);
+    if (page?.layers.some((l) => l.id === i.layerId)) dispatch({ type: "select", selection: { pageId: i.pageId, layerId: i.layerId } });
+  };
 
   return (
     <div className="lv-app">
-      <AssistantPanel context={context} kit={kit} issues={issues} design={state.design} selection={state.selection} onAiEdit={(label, changes) => dispatch({ type: "commit", label, source: "ai", changes })} onFix={applyFix} onDismiss={(k) => dispatch({ type: "dismiss", key: k })} onFocus={(i) => dispatch({ type: "select", selection: { pageId: i.pageId, layerId: i.layerId } })} />
+      <AssistantPanel
+        context={context}
+        kit={kit}
+        openSpots={openSpots}
+        hints={hints}
+        design={state.design}
+        selection={state.selection}
+        onAiEdit={(label, changes) => dispatch({ type: "commit", label, source: "ai", changes })}
+        onAccept={acceptProposal}
+        onFix={applyFix}
+        onDismiss={(k) => dispatch({ type: "dismiss", key: k })}
+        onFocus={focusIssue}
+      />
 
       <div className="lv-main">
         <TopBar
           design={state.design}
           kit={kit}
-          issues={issues}
+          openSpots={openSpots.map((s) => s.n)}
+          hints={hints.length}
+          measurements={measurements}
+          content={content}
           activePage={state.design.pages.find((p) => p.id === state.activePageId)!}
           canUndo={history.some((h) => !h.undone)}
           canRedo={state.redoStack.length > 0}
           onUndo={() => dispatch({ type: "undoLast" })}
           onRedo={() => dispatch({ type: "redo" })}
-          blocking={blocking}
           onReset={() => {
             localStorage.removeItem(STORAGE_KEY(seed.id));
             dispatch({ type: "reset", design: seed });
@@ -262,6 +301,7 @@ export function Editor({ seed, kit, context }: { seed: Design; kit: BrandKit; co
               {design.pages.map((page) => {
                 const scale = pageScale(page, zoom);
                 const pageIssues = issues.filter((i) => i.pageId === page.id);
+                const pageSpots = openSpots.filter((s) => s.issue.pageId === page.id);
                 const selected = sel && state.selection?.pageId === page.id ? sel : null;
                 return (
                   <div key={page.id} className="lv-page-col" onPointerDown={(e) => e.stopPropagation()}>
@@ -296,6 +336,7 @@ export function Editor({ seed, kit, context }: { seed: Design; kit: BrandKit; co
                                 }}
                               />
                             )}
+                            <SpotMarkers spots={openSpots} design={design} pageId={page.id} scale={scale} />
                             {selected && (
                               <SelectionBox
                                 layer={selected.layer}
@@ -318,8 +359,8 @@ export function Editor({ seed, kit, context }: { seed: Design; kit: BrandKit; co
                         />
                       )}
                     </div>
-                    {pageIssues.slice(0, 2).map((issue) => (
-                      <IssueCard key={issue.key} issue={issue} onFix={() => applyFix(issue)} onDismiss={() => dispatch({ type: "dismiss", key: issue.key })} compact />
+                    {pageSpots.slice(0, 2).map(({ n, issue }) => (
+                      <OpenSpotCard key={issue.key} n={n} issue={issue} design={state.design} compact onAccept={() => acceptProposal(issue)} onFix={() => applyFix(issue)} onDismiss={() => dispatch({ type: "dismiss", key: issue.key })} onFocus={() => focusIssue(issue)} />
                     ))}
                   </div>
                 );
@@ -434,21 +475,6 @@ function TextToolbar({
   );
 }
 
-function IssueCard({ issue, onFix, onDismiss, compact }: { issue: LintIssue; onFix: () => void; onDismiss: () => void; compact?: boolean }) {
-  return (
-    <div className={`lv-issue ${issue.severity === "block" ? "is-block" : ""} ${compact ? "is-compact" : ""}`}>
-      <div className="lv-issue-title">
-        <Icon name={issue.severity === "block" ? "alert" : "info"} size={15} /> {issue.title}
-      </div>
-      <div className="lv-issue-detail">{issue.detail}</div>
-      <div className="lv-issue-actions">
-        {issue.fix && <button className="lv-btn-primary" onClick={onFix}>{issue.fix.label}</button>}
-        <button className="lv-btn" onClick={onDismiss}>Ignorieren</button>
-      </div>
-    </div>
-  );
-}
-
 interface AiTurn {
   id: number;
   instruction: string;
@@ -458,7 +484,12 @@ interface AiTurn {
   count?: number;
 }
 
-function AssistantPanel({ context, kit, issues, design, selection, onAiEdit, onFix, onDismiss, onFocus }: { context?: EditorContext; kit: BrandKit; issues: LintIssue[]; design: Design; selection: Selection | null; onAiEdit: (label: string, changes: Change[]) => void; onFix: (i: LintIssue) => void; onDismiss: (k: string) => void; onFocus: (i: LintIssue) => void }) {
+function AssistantPanel({
+  context, kit, openSpots, hints, design, selection, onAiEdit, onAccept, onFix, onDismiss, onFocus,
+}: {
+  context?: EditorContext; kit: BrandKit; openSpots: { n: number; issue: LintIssue }[]; hints: LintIssue[]; design: Design; selection: Selection | null;
+  onAiEdit: (label: string, changes: Change[]) => void; onAccept: (i: LintIssue) => void; onFix: (i: LintIssue) => void; onDismiss: (k: string) => void; onFocus: (i: LintIssue) => void;
+}) {
   const protectedFields = Object.values(design.content).filter((f) => f.protected);
   const [draft, setDraft] = useState("");
   const [turns, setTurns] = useState<AiTurn[]>([]);
@@ -504,17 +535,26 @@ function AssistantPanel({ context, kit, issues, design, selection, onAiEdit, onF
             ))}
           </div>
         )}
-        <div className="lv-section-label">Prüfung</div>
-        {issues.length === 0 ? (
-          <div className="lv-ok"><Icon name="check" size={15} /> Keine offenen Hinweise</div>
+        {context?.job && (
+          <div className="lv-jobsum">
+            <div><Icon name="check" size={14} /> Entwurf fertig nach {context.job.rounds} {context.job.rounds === 1 ? "Prüfrunde" : "Prüfrunden"}{context.job.fixes ? `, ${context.job.fixes} automatische Korrekturen` : ""}</div>
+            <div><Icon name={openSpots.length ? "alert" : "check"} size={14} /> {openSpots.length ? `${openSpots.length} offene ${openSpots.length === 1 ? "Stelle" : "Stellen"} markiert` : "Keine offenen Stellen"}</div>
+            {protectedFields.length > 0 && <div><Icon name="lock" size={14} /> Inhalt unverändert: {protectedFields.map((f) => f.label).join(", ")}</div>}
+          </div>
+        )}
+        <div className="lv-section-label">Offene Stellen</div>
+        {openSpots.length === 0 ? (
+          <div className="lv-ok"><Icon name="check" size={15} /> Keine offenen Stellen</div>
         ) : (
-          issues.map((i) => (
-            <div key={i.key} onMouseEnter={() => onFocus(i)}>
-              <IssueCard issue={i} onFix={() => onFix(i)} onDismiss={() => onDismiss(i.key)} />
-            </div>
+          openSpots.map(({ n, issue }) => (
+            <OpenSpotCard key={issue.key} n={n} issue={issue} design={design} onAccept={() => onAccept(issue)} onFix={() => onFix(issue)} onDismiss={() => onDismiss(issue.key)} onFocus={() => onFocus(issue)} />
           ))
         )}
-        <p className="lv-footnote">Auto-Fix ändert nie Text: jede Korrektur wird vor dem Anwenden gegen die Inhaltsfelder geprüft.</p>
+        {hints.length > 0 && <div className="lv-section-label">Hinweise</div>}
+        {hints.map((i) => (
+          <HintCard key={i.key} issue={i} onFix={() => onFix(i)} onDismiss={() => onDismiss(i.key)} onFocus={() => onFocus(i)} />
+        ))}
+        <p className="lv-footnote">Auto-Fix ändert nie Text. Textänderungen kommen nur als Vorschlag, den du übernimmst oder nicht.</p>
         {turns.map((t) => (
           <div key={t.id} className="lv-ai-turn">
             <div className="lv-bubble-user">{t.instruction}</div>
@@ -556,41 +596,21 @@ function AssistantPanel({ context, kit, issues, design, selection, onAiEdit, onF
 }
 
 function TopBar({
-  design, kit, issues, activePage, canUndo, canRedo, onUndo, onRedo, blocking, onReset,
+  design, kit, openSpots, hints, measurements, content, activePage, canUndo, canRedo, onUndo, onRedo, onReset,
 }: {
-  design: Design; kit: BrandKit; issues: LintIssue[]; activePage: Page; canUndo: boolean; canRedo: boolean;
-  onUndo: () => void; onRedo: () => void; blocking: number; onReset: () => void;
+  design: Design; kit: BrandKit; openSpots: number[]; hints: number; measurements: Measurements; content: ReturnType<typeof contentCheck>;
+  activePage: Page; canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void; onReset: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const exportPage = async (page: Page, format: "pdf" | "png") => {
-    setBusy(`${page.id}-${format}`);
-    setError(null);
-    try {
-      const res = await fetch("/api/export", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ design, pageId: page.id, format }),
-      });
-      if (!res.ok) throw new Error((await res.text()) || res.statusText);
-      const blob = await res.blob();
-      download(blob, `${design.id}-${page.id}.${format}`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const hints = issues.length;
+  const status = [
+    openSpots.length ? `${openSpots.length} offene ${openSpots.length === 1 ? "Stelle" : "Stellen"}` : "keine offenen Stellen",
+    hints ? `${hints} ${hints === 1 ? "Hinweis" : "Hinweise"}` : "",
+  ].filter(Boolean).join(" · ");
   return (
     <header className="lv-topbar">
       <button className="lv-icon-btn" title="Schließen" disabled><Icon name="x" size={18} /></button>
       <div className="lv-title">
         <div className="lv-title-main">{design.title}</div>
-        <div className="lv-title-sub">Lokal gespeichert · Prüfung: {hints === 0 ? "alles ok" : `${hints} ${hints === 1 ? "Hinweis" : "Hinweise"}`}</div>
+        <div className="lv-title-sub">Lokal gespeichert · Prüfung: {status}</div>
       </div>
       <span className="lv-pill"><Icon name="grid" size={14} /> {activePage.name}</span>
       <button className="lv-icon-btn" onClick={onUndo} disabled={!canUndo} title="Rückgängig (⌘Z)"><Icon name="undo" size={17} /></button>
@@ -598,41 +618,9 @@ function TopBar({
       <div className="lv-spacer" />
       <span className="lv-pill"><Icon name="palette" size={14} /> {kit.isDesignSystem ? `Design System: ${kit.name}` : "Ohne Design System"}</span>
       <button className="lv-btn" onClick={onReset} title="Auf das Ausgangsdesign zurücksetzen"><Icon name="reset" size={14} /> Zurücksetzen</button>
-      <div className="lv-export-wrap">
-        <button className="lv-btn-primary" onClick={() => setOpen((o) => !o)}>Exportieren</button>
-        {open && (
-          <div className="lv-menu">
-            {blocking > 0 && (
-              <div className="lv-menu-warn"><Icon name="alert" size={14} /> {blocking} offene {blocking === 1 ? "Stelle" : "Stellen"} blockieren den Druck. Export ist trotzdem möglich.</div>
-            )}
-            {design.pages.map((p) => (
-              <button key={p.id} className="lv-menu-item" disabled={!!busy} onClick={() => exportPage(p, p.format === "poster-a4" ? "pdf" : "png")}>
-                <Icon name={busy === `${p.id}-${p.format === "poster-a4" ? "pdf" : "png"}` ? "loader" : "download"} size={14} className={busy ? "lv-spin" : undefined} />
-                <span>
-                  <strong>{p.name}</strong>
-                  <small>{p.format === "poster-a4" ? "Druck-PDF · A4 + 3 mm Beschnitt" : "PNG · 1080 × 1920"}</small>
-                </span>
-              </button>
-            ))}
-            <button className="lv-menu-item" onClick={() => download(new Blob([JSON.stringify(design, null, 2)], { type: "application/json" }), `${design.id}.json`)}>
-              <Icon name="file" size={14} />
-              <span><strong>Design-JSON</strong><small>Seiten, Ebenen, Inhalte</small></span>
-            </button>
-            {error && <div className="lv-menu-error">{error}</div>}
-          </div>
-        )}
-      </div>
+      <ExportPanel design={design} openSpots={openSpots} measurements={measurements} content={content} />
     </header>
   );
-}
-
-function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function ToolRail({ onAddText }: { onAddText: () => void }) {

@@ -185,6 +185,8 @@ function TextView(
           textAlign: s.align,
           textTransform: s.uppercase ? "uppercase" : undefined,
           whiteSpace: "pre-wrap",
+          // Ausgeglichene Zeilen statt eines einzelnen Worts in der letzten Zeile (Editor und Export: dieselbe Regel)
+          textWrap: "balance",
           overflowWrap: "normal",
           wordBreak: "normal",
           hyphens: "manual",

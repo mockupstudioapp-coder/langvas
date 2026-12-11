@@ -16,6 +16,7 @@
     { "id": "text-overflow", "description": "Text muss vollständig in seinen Rahmen passen.", "severity": "block", "scope": {} },
     { "id": "safe-zone", "description": "Inhalte müssen innerhalb der Safe Zone liegen.", "severity": "hint", "scope": { "format": ["story-9x16"] } },
     { "id": "contrast", "description": "Textkontrast mindestens 4.5:1 (große Schrift 3:1).", "severity": "block", "scope": {}, "params": { "ratio": 4.5, "largeRatio": 3, "largePt": 18 } },
+    { "id": "min-font-size", "description": "Keine Schrift unter 8 pt im Druck und unter 24 px in der Story.", "severity": "hint", "scope": { "format": ["poster-a4", "story-9x16"] }, "params": { "pt": 8, "px": 24 } },
     { "id": "bleed", "description": "Flächen, die den Rand berühren, laufen 3 mm in den Beschnitt.", "severity": "hint", "scope": { "format": ["poster-a4"] } }
   ]
 }

@@ -4,8 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { Design } from "@/contract/design";
 import { Editor, type EditorContext } from "@/design-space/editor/Editor";
-import { getBrandKit } from "@/design-system/kits";
-import type { Job, Plan } from "@/pipeline/types";
+import type { CheckResult, Job, Plan, Route } from "@/pipeline/types";
 
 export function EditorLoader({ fallback }: { fallback: Design }) {
   const params = useSearchParams();
@@ -21,9 +20,20 @@ export function EditorLoader({ fallback }: { fallback: Design }) {
       return;
     }
     const plan = job.steps.plan.output as Plan;
-    setState({ design: job.result.design, context: { briefing: job.briefing, rationale: plan.rationale, declined: plan.declinedWishes } });
+    const route = job.steps.route.output as Route;
+    const check = job.steps.check.output as CheckResult;
+    setState({
+      design: job.result.design,
+      context: {
+        briefing: job.briefing,
+        rationale: plan.rationale,
+        declined: plan.declinedWishes,
+        facts: route.facts,
+        job: { rounds: check.rounds + 1, fixes: check.fixesApplied.length, score: job.result.judge?.weighted, pass: job.result.judge?.pass },
+      },
+    });
   }, [jobId, fallback]);
 
   if (!state) return null;
-  return <Editor seed={state.design} kit={getBrandKit(state.design.brandKit)} context={state.context} />;
+  return <Editor seed={state.design} context={state.context} />;
 }
