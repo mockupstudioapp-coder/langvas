@@ -1,0 +1,22 @@
+.body { overflow: auto; padding: 40px 48px 64px; }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; max-width: 1240px; margin: 0 auto 28px; }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; max-width: 1240px; margin: 0 auto; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.cardOk { border-color: #b9dcc4; }
+.cardSharpen { border-color: var(--amber-line); }
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cardLabel { font-size: 13px; font-weight: 600; }
+.stage { aspect-ratio: 210 / 297; border-radius: 10px; background: #f2f1ee; display: grid; place-items: center; overflow: hidden; position: relative; }
+.stage img { width: 100%; height: 100%; object-fit: contain; }
+.stageNote { font-size: 12px; color: var(--muted); text-align: center; padding: 16px; line-height: 1.45; }
+.brief { width: 100%; min-height: 92px; resize: vertical; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 13px; line-height: 1.45; color: var(--ink); background: #fff; }
+.briefText { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.reason { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 11px; font: inherit; font-size: 12px; cursor: pointer; }
+.reasonOn { border-color: var(--amber-line); background: var(--amber-soft); color: var(--amber); }
+.learned { font-size: 12px; line-height: 1.45; background: var(--ok-soft); color: var(--ok); border-radius: 8px; padding: 8px 10px; }
+.banner { max-width: 1240px; margin: 28px auto 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; border: 1px dashed #d9d6d0; border-radius: 14px; padding: 16px 18px; background: #fbfaf8; }
+.bannerTitle { font-size: 14px; font-weight: 600; margin-bottom: 3px; }
+.bannerText { font-size: 12px; color: var(--muted); line-height: 1.45; max-width: 760px; }
+.spin { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--blue-soft); border-top-color: var(--blue); animation: turn 0.9s linear infinite; margin: 0 auto 10px; }
+@keyframes turn { to { transform: rotate(360deg); } }

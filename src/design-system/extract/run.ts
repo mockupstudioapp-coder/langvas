@@ -1,3 +1,4 @@
+import type { DriveState } from "./drive";
 import type { BrandEssence } from "@/contract/brand-essence";
 import { toDataUrl } from "@/design-space/image-layout/pixels";
 import { FalLlm, type LlmProvider } from "@/pipeline/providers";
@@ -38,6 +39,8 @@ export interface DsRun {
   essenceErrors: string[];
   /** Erklärungen der Marke (Korrigieren). Fehlt bei älteren Läufen. */
   corrections?: DsCorrection[];
+  /** Probefahrt (N5): Pflicht-Entwürfe und ihre Bewertung. */
+  drive?: DriveState;
   costUsd: number;
 }
 

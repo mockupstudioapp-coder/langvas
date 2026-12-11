@@ -12,6 +12,8 @@ import type { SiteMeasure } from "@/design-system/extract/types";
 import { createMemoryStore } from "@/storage/store";
 import { essenceToKit, substituteFont } from "@/design-system/extract/to-kit";
 import { ensureDsKit, publishDs } from "@/design-system/extract/kit-store";
+import { newDrive, ratedCount } from "@/design-system/extract/drive";
+import { rateDraft, undoRating } from "@/design-system/extract/drive-server";
 import { getBrandKit } from "@/design-system/kits";
 
 /**
@@ -269,6 +271,35 @@ describe.skipIf(!chrome)("Einlese-Lauf (Schritte, Karten, Modell)", () => {
     const again = await publishDs({ ...run, id: "ds-kiosk-kit2" }, store);
     expect(again.map((e) => e.id)).toEqual(["ds-kiosk-kit2"]);
     expect(await ensureDsKit("ds-gibtsnicht", store)).toBe(false);
+  });
+
+  it("Probefahrt: Passt merkt nichts, Nachschärfen wird Erklärung im Modell, Rückgängig nimmt sie raus", async () => {
+    const store = createMemoryStore();
+    let run: DsRun = newRun("ds-kiosk-drive", base, []);
+    run = { ...run, measure, steps: { ...run.steps, measure: { status: "done" } }, brand: aggregate(measure) };
+    for (const step of ["look", "texts", "decide"] as const) run = await runStep(run, step, store, { llm: fakeLlm });
+    run = { ...run, drive: newDrive(run.essence!) };
+    expect(run.drive!.briefings).toHaveLength(3);
+    expect(run.drive!.briefings[0].text).toContain(run.essence!.name);
+    const key = process.env.FAL_KEY;
+    delete process.env.FAL_KEY;
+    try {
+      run = await rateDraft(run, { briefingId: "event", verdict: "fits", reasons: [] });
+      expect(run.corrections ?? []).toHaveLength(0);
+      const before = run.essence!.notes.length;
+      run = await rateDraft(run, { briefingId: "product", verdict: "sharpen", reasons: ["title", "colors"], text: "Der Titel ist bei uns immer riesig." });
+      const r = run.drive!.ratings.product;
+      expect(r.correctionIds.length).toBeGreaterThanOrEqual(1);
+      expect(run.corrections!.map((c) => c.id)).toEqual(expect.arrayContaining(r.correctionIds));
+      expect(run.essence!.notes.length).toBeGreaterThan(before);
+      expect(ratedCount(run.drive!)).toBe(2);
+      run = undoRating(run, "product");
+      expect(run.drive!.ratings.product).toBeUndefined();
+      expect(run.corrections ?? []).toHaveLength(0);
+      expect(run.essence!.notes.length).toBe(before);
+    } finally {
+      if (key) process.env.FAL_KEY = key;
+    }
   });
 });
 

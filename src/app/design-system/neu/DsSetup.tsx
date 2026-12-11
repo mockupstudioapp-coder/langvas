@@ -501,6 +501,9 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
                 <Link className={s.btnPrimary} href={`/design-system/skills?id=${run.id}`}>
                   Weiter: Skills & Regeln
                 </Link>
+                <Link className={s.btn} href={`/design-system/probefahrt?id=${run.id}`}>
+                  Probefahrt
+                </Link>
                 <button className={s.btn} onClick={() => void publish()} disabled={!run.essence || published === "busy"} title="Erscheint dann in der Design-System-Auswahl beim Generieren">
                   {published === "done" ? "In Open Canvas ✓" : published === "busy" ? "Speichert …" : "In Open Canvas nutzen"}
                 </button>
@@ -511,7 +514,7 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
                   Neue Quelle
                 </button>
               </div>
-              <p className={s.next}>{published === "done" ? <>Steht jetzt in der Auswahl auf <Link href="/new">Neues Design</Link>. Die Probefahrt mit Pflicht-Entwürfen folgt.</> : "Mit „In Open Canvas nutzen“ kannst du direkt damit generieren. Die Probefahrt mit Pflicht-Entwürfen folgt."}</p>
+              <p className={s.next}>{published === "done" ? <>Steht jetzt in der Auswahl auf <Link href="/new">Neues Design</Link>. Vorher prüfen? Die Probefahrt erzeugt drei Pflicht-Entwürfe zum Bewerten.</> : "Die Probefahrt erzeugt drei Pflicht-Entwürfe zum Bewerten und veröffentlicht danach. Mit „In Open Canvas nutzen“ geht es auch direkt."}</p>
               <p className={s.meta}>
                 Kosten {run.costUsd.toFixed(2).replace(".", ",")} $ · {run.models === "fal" ? "echte Modelle" : "Testmodus ohne Modelle"} · Lauf {run.id}
               </p>
