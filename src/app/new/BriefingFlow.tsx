@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/design-space/editor/icons";
-import type { Job, Plan, StepName, VisualResult } from "@/pipeline/types";
+import type { Job, Plan, RepairOutput, StepName, VisualResult } from "@/pipeline/types";
 
 const STEP_LABELS: Record<StepName, string> = {
   route: "Briefing verstehen und Fakten sichern",
@@ -11,6 +11,7 @@ const STEP_LABELS: Record<StepName, string> = {
   compose: "Poster und Story setzen (Skills)",
   check: "Prüfen und automatisch korrigieren",
   judge: "Bewerten (Rubrik)",
+  repair: "Verbessern, falls unter 4 von 5 (max. 2 Runden)",
 };
 
 export const JOB_KEY = (id: string) => `langvas:job:${id}`;
@@ -121,12 +122,14 @@ export function BriefingFlow({ kits, examples }: { kits: { id: string; name: str
             </div>
             <ol className="lv-steps">
               {(Object.keys(STEP_LABELS) as StepName[]).map((s) => {
-                const st = job.steps[s];
+                const st = job.steps[s] ?? { status: "pending", attempts: 0 };
+                const rep = s === "repair" ? (st.output as RepairOutput | undefined) : undefined;
                 return (
                   <li key={s} className={`is-${st.status}`}>
                     <Icon name={st.status === "done" ? "check" : st.status === "running" ? "loader" : st.status === "failed" ? "alert" : "eye"} size={15} className={st.status === "running" ? "lv-spin" : undefined} />
                     <span>{STEP_LABELS[s]}</span>
                     {st.finishedAt && st.startedAt && <small>{((st.finishedAt - st.startedAt) / 1000).toFixed(1)} s</small>}
+                    {rep && <small>{repairNote(rep)}</small>}
                     {st.error && <small className="lv-err">{st.error}</small>}
                   </li>
                 );
@@ -147,7 +150,7 @@ export function BriefingFlow({ kits, examples }: { kits: { id: string; name: str
             )}
             {job.result?.judge && (
               <div className="lv-plan">
-                <div className="lv-section-label">Bewertung {job.result.judge.weighted.toFixed(1)} / 5 · {job.result.judge.pass ? "sendefähig" : "bitte prüfen"}</div>
+                <div className="lv-section-label">Bewertung {job.result.judge.weighted.toFixed(1)} / 5 · {job.result.judge.pass ? "sendefähig" : "bitte prüfen"}{job.result.firstJudge ? ` · erste Fassung ${job.result.firstJudge.weighted.toFixed(1)}` : ""}</div>
                 <div className="lv-chip-row">
                   {job.result.judge.scores.map((s) => <span key={s.criterion} className="lv-chip">{s.criterion} {s.score}</span>)}
                 </div>
@@ -155,7 +158,7 @@ export function BriefingFlow({ kits, examples }: { kits: { id: string; name: str
             )}
             {finished && (
               <a className="lv-btn-primary lv-start" href={`/editor?job=${job.id}`}>
-                Im Editor öffnen {job.result!.issues.length > 0 && `· ${job.result!.issues.length} offene ${job.result!.issues.length === 1 ? "Stelle" : "Stellen"}`}
+                Im Editor öffnen {openCount(job) > 0 && `· ${openCount(job)} offene ${openCount(job) === 1 ? "Stelle" : "Stellen"}`}
               </a>
             )}
             {job.status === "failed" && <button className="lv-btn" onClick={() => setJob({ ...job, status: "queued", steps: Object.fromEntries(Object.entries(job.steps).map(([k, v]) => [k, v.status === "failed" ? { ...v, attempts: 0 } : v])) as Job["steps"] })}>Erneut versuchen</button>}
@@ -164,6 +167,15 @@ export function BriefingFlow({ kits, examples }: { kits: { id: string; name: str
       </main>
     </div>
   );
+}
+
+function openCount(job: Job): number {
+  return job.result?.issues.filter((i) => i.severity === "block").length ?? 0;
+}
+
+function repairNote(r: RepairOutput): string {
+  const rounds = r.rounds.map((x) => `Runde ${x.round}: ${x.scoreBefore.toFixed(1)} → ${x.scoreAfter === null ? "keine Änderung" : x.scoreAfter.toFixed(1)}${x.scoreAfter !== null && !x.kept ? " (verworfen)" : ""}`);
+  return [...rounds, r.done ? r.stopReason : ""].filter(Boolean).join(" · ");
 }
 
 function StatusPill({ status }: { status: Job["status"] }) {

@@ -45,7 +45,7 @@ export const JudgeOutputSchema = z.object({
   suggestions: z.array(z.string()),
 });
 
-export const STEPS = ["route", "plan", "visual", "compose", "check", "judge"] as const;
+export const STEPS = ["route", "plan", "visual", "compose", "check", "judge", "repair"] as const;
 export type StepName = (typeof STEPS)[number];
 
 export interface StepState {
@@ -71,6 +71,27 @@ export interface CheckResult {
   fixesApplied: string[];
 }
 
+/** Eine Reparaturrunde: Judge-Vorschläge → Änderungen pro Ebene → Prüfung → neue Bewertung. */
+export interface RepairRound {
+  round: number;
+  instruction: string;
+  summary: string;
+  applied: number;
+  declined: string[];
+  autoFixes: number;
+  scoreBefore: number;
+  scoreAfter: number | null;
+  kept: boolean;
+}
+
+export interface RepairOutput {
+  rounds: RepairRound[];
+  done: boolean;
+  /** Beste Fassung bisher (null = die erste Fassung ist die beste). */
+  best: { design: Design; issues: LintIssue[]; judge: JudgeResult; round: number } | null;
+  stopReason: string;
+}
+
 export interface Job {
   id: string;
   createdAt: number;
@@ -81,6 +102,13 @@ export interface Job {
   status: "queued" | "running" | "done" | "needs_review" | "failed";
   provider: string;
   steps: Record<StepName, StepState>;
-  result?: { design: Design; issues: LintIssue[]; judge: JudgeResult | null };
+  result?: {
+    design: Design;
+    issues: LintIssue[];
+    judge: JudgeResult | null;
+    /** Bewertung der ersten Fassung, falls eine Reparatur sie verbessert hat (für die Kalibrierung). */
+    firstJudge?: JudgeResult | null;
+    repairs?: number;
+  };
   log: string[];
 }

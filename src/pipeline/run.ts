@@ -1,4 +1,4 @@
-import { applyTextSafe, textSnapshot } from "@/contract/changes";
+import { applyTextSafe, diffTexts, textSnapshot } from "@/contract/changes";
 import { findAsset, type BrandKit } from "@/contract/brand-kit";
 import type { Design } from "@/contract/design";
 import { evaluate, RUBRIC, type JudgeResult } from "@/design-system/judge/rubric";
@@ -6,11 +6,12 @@ import { getBrandKit } from "@/design-system/kits";
 import { checkFacts } from "@/design-system/lint/facts";
 import { lintDesign, type LintIssue } from "@/design-system/lint/lint";
 import { buildDesign, type SlotId } from "@/design-system/skills";
+import { editMessages, EditOutputSchema, mockEdit, toChanges } from "@/design-space/ai/edit";
 import { MockImage, MockLlm } from "./mock";
 import { imagePrompt, judgeMessages, plannerMessages, routerMessages } from "./prompts";
 import { FalImage, FalLlm, type ImageProvider, type LlmProvider } from "./providers";
 import { estimateRenderer, type Renderer } from "./render";
-import { JudgeOutputSchema, PlanSchema, RouteSchema, STEPS, type CheckResult, type Job, type Plan, type Route, type StepName, type VisualResult } from "./types";
+import { JudgeOutputSchema, PlanSchema, RouteSchema, STEPS, type CheckResult, type Job, type Plan, type RepairOutput, type RepairRound, type Route, type StepName, type VisualResult } from "./types";
 
 /**
  * Generierung als fortsetzbarer Job. Jeder Schritt speichert sein Ergebnis im Job;
@@ -18,11 +19,15 @@ import { JudgeOutputSchema, PlanSchema, RouteSchema, STEPS, type CheckResult, ty
  * Reload), läuft der Job beim nächsten Aufruf an derselben Stelle weiter.
  *
  * route → plan → visual → compose → check (messen, prüfen, Auto-Fix, max. 3 Runden) → judge
+ * → repair (unter 4 von 5: Judge-Vorschläge umsetzen, neu prüfen und bewerten, max. 2 Runden,
+ *   eine Runde pro Aufruf; die beste Fassung gewinnt, die erste bleibt für die Kalibrierung)
  */
 
 const MAX_ATTEMPTS = 3;
 const MAX_FIX_ROUNDS = 3;
 const AUTO_FIX_RULES = new Set(["text-overflow", "safe-zone", "bleed", "min-font-size"]);
+const REPAIR_BELOW = 4;
+const MAX_REPAIR_ROUNDS = 2;
 
 export function createJob(input: { briefing: string; kitId?: string | null; formats?: Job["formats"]; id?: string }): Job {
   const steps = Object.fromEntries(STEPS.map((s) => [s, { status: "pending", attempts: 0 }])) as Job["steps"];
@@ -56,7 +61,7 @@ function providers(job: Job, kit: BrandKit, deps: Deps) {
 }
 
 export function nextStep(job: Job): StepName | null {
-  return STEPS.find((s) => job.steps[s].status !== "done") ?? null;
+  return STEPS.find((s) => job.steps[s]?.status !== "done") ?? null;
 }
 
 /** Führt den nächsten offenen Schritt aus und gibt den aktualisierten Job zurück. */
@@ -64,6 +69,8 @@ export async function runStep(input: Job, deps: Deps = {}): Promise<Job> {
   const job: Job = structuredClone(input);
   const step = nextStep(job);
   if (!step) return job;
+  // Jobs von vor der Reparatur-Stufe haben den Schritt noch nicht
+  job.steps[step] ??= { status: "pending", attempts: 0 };
   const state = job.steps[step];
   if (state.attempts >= MAX_ATTEMPTS) {
     job.status = "failed";
@@ -77,11 +84,17 @@ export async function runStep(input: Job, deps: Deps = {}): Promise<Job> {
   job.status = "running";
   try {
     state.output = await STEP_FNS[step](job, kit, p);
-    state.status = "done";
     state.finishedAt = Date.now();
     state.error = undefined;
     job.log.push(`${step}: ok (${state.finishedAt - state.startedAt} ms, ${p.llm.name})`);
-    if (step === "judge") finish(job);
+    if (step === "repair" && !(state.output as RepairOutput).done) {
+      // Noch eine Runde: Schritt bleibt offen, der nächste Aufruf macht weiter
+      state.status = "pending";
+      state.attempts = 0;
+    } else {
+      state.status = "done";
+    }
+    if (step === "repair" && state.status === "done") finish(job);
   } catch (e) {
     state.status = "failed";
     state.error = e instanceof Error ? e.message : String(e);
@@ -160,47 +173,107 @@ const STEP_FNS: Record<StepName, (job: Job, kit: BrandKit, p: P) => Promise<unkn
   },
 
   async check(job, kit, p): Promise<CheckResult> {
-    const route = job.steps.route.output as Route;
-    let design = job.steps.compose.output as Design;
-    const original = textSnapshot(design);
-    const fixesApplied: string[] = [];
-    let issues: LintIssue[] = [];
-    let rounds = 0;
-    for (; rounds < MAX_FIX_ROUNDS; rounds++) {
-      issues = lintDesign(design, kit, await p.renderer.measure(design));
-      const fixable = issues.filter((i) => i.fix && AUTO_FIX_RULES.has(i.ruleId) && !design.pages.find((pg) => pg.id === i.pageId)?.layers.find((l) => l.id === i.layerId && l.pinned && i.ruleId === "safe-zone"));
-      if (!fixable.length) break;
-      for (const i of fixable) {
-        // applyTextSafe wirft, falls ein Fix Text ändern würde.
-        design = applyTextSafe(design, i.fix!.changes);
-        fixesApplied.push(`${i.pageId}/${i.layerId}: ${i.fix!.label}`);
-      }
-    }
-    // Exit der Schleife: Entwurf + markierte offene Stellen statt Endlosschleife.
-    issues = [...issues, ...checkFacts(design, { date: route.facts.date, place: route.facts.place, deadline: route.facts.deadline, contact: route.facts.contact })];
-    const changed = [...original].filter(([k, v]) => textSnapshot(design).get(k) !== v);
-    if (changed.length) throw new Error(`Inhalt wurde verändert: ${changed.map(([k]) => k).join(", ")}`);
-    return { design, issues, rounds, fixesApplied };
+    return checkDesign(job.steps.compose.output as Design, kit, p, job.steps.route.output as Route);
   },
 
   async judge(job, kit, p): Promise<JudgeResult> {
-    const route = job.steps.route.output as Route;
-    const check = job.steps.check.output as CheckResult;
-    if (p.llm.name === "mock" || !p.renderer.screenshot) {
-      if (p.llm.name !== "mock") job.log.push("judge: kein Screenshot möglich, regelbasierte Ersatzbewertung");
-      return mockJudge(job);
-    }
-    const images = [];
-    for (const page of check.design.pages) images.push({ name: page.name, dataUrl: await p.renderer.screenshot(check.design, page.id) });
-    const texts = [...textSnapshot(check.design).entries()].map(([k, v]) => `${k}: ${v.replaceAll("­", "")}`).join("\n");
-    const out = await p.llm.json({ role: "judge", messages: judgeMessages(job.briefing, route, kit, images, texts, check.issues.map((i) => `${i.ruleId} (${i.severity}): ${i.title}`)), schema: JudgeOutputSchema, schemaName: "judge" });
-    return evaluate(out.scores, out.suggestions, p.llm.name);
+    return judgeDesign(job, kit, p, job.steps.check.output as CheckResult);
+  },
+
+  async repair(job, kit, p): Promise<RepairOutput> {
+    const prev = (job.steps.repair?.output as RepairOutput | undefined) ?? { rounds: [], done: false, best: null, stopReason: "" };
+    const first = job.steps.check.output as CheckResult;
+    const current = prev.best ?? { design: first.design, issues: first.issues, judge: job.steps.judge.output as JudgeResult, round: 0 };
+    const stop = (stopReason: string, extra: Partial<RepairOutput> = {}): RepairOutput => ({ ...prev, ...extra, done: true, stopReason });
+    if (!needsRepair(current.judge)) return stop(prev.rounds.length ? "Bewertung gut genug" : "Keine Reparatur nötig");
+    if (prev.rounds.length >= MAX_REPAIR_ROUNDS) return stop(`Nach ${MAX_REPAIR_ROUNDS} Runden: beste Fassung behalten`);
+    const instruction = repairInstruction(current.judge);
+    if (!instruction) return stop("Keine Verbesserungsvorschläge vom Judge");
+
+    const req = { instruction };
+    const out = p.llm.name === "mock"
+      ? mockEdit(current.design, kit, req)
+      : await p.llm.json({ role: "editor", messages: editMessages(current.design, kit, req), schema: EditOutputSchema, schemaName: "edit" });
+    // Reparatur ändert nie Text: Inhalte bleiben, nur Gestaltung pro Ebene
+    const edit = toChanges(current.design, kit, { ...out, contentOps: [] }, req);
+    const n = prev.rounds.length + 1;
+    const round: RepairRound = { round: n, instruction, summary: edit.summary, applied: edit.changes.length, declined: edit.declined, autoFixes: 0, scoreBefore: current.judge.weighted, scoreAfter: null, kept: false };
+    if (!edit.changes.length) return stop("Keine umsetzbaren Änderungen", { rounds: [...prev.rounds, round] });
+
+    const check = await checkDesign(applyTextSafe(current.design, edit.changes), kit, p, job.steps.route.output as Route);
+    if (diffTexts(first.design, check.design).length) throw new Error("Reparatur hätte Inhalt verändert");
+    const judge = await judgeDesign(job, kit, p, check);
+    round.autoFixes = check.fixesApplied.length;
+    round.scoreAfter = judge.weighted;
+    round.kept = better(judge, current.judge);
+    const best = round.kept ? { design: check.design, issues: check.issues, judge, round: n } : prev.best;
+    const bestJudge = best?.judge ?? current.judge;
+    const rounds = [...prev.rounds, round];
+    const done = !needsRepair(bestJudge) || rounds.length >= MAX_REPAIR_ROUNDS;
+    return { rounds, best, done, stopReason: done ? (needsRepair(bestJudge) ? `Nach ${MAX_REPAIR_ROUNDS} Runden: beste Fassung behalten` : "Bewertung gut genug") : "" };
   },
 };
 
+/** Messen, prüfen, Auto-Fix (max. 3 Runden). Exit: Entwurf mit markierten offenen Stellen. */
+async function checkDesign(input: Design, kit: BrandKit, p: P, route: Route): Promise<CheckResult> {
+  let design = input;
+  const original = textSnapshot(design);
+  const fixesApplied: string[] = [];
+  let issues: LintIssue[] = [];
+  let rounds = 0;
+  for (; rounds < MAX_FIX_ROUNDS; rounds++) {
+    issues = lintDesign(design, kit, await p.renderer.measure(design));
+    const fixable = issues.filter((i) => i.fix && AUTO_FIX_RULES.has(i.ruleId) && !design.pages.find((pg) => pg.id === i.pageId)?.layers.find((l) => l.id === i.layerId && l.pinned && i.ruleId === "safe-zone"));
+    if (!fixable.length) break;
+    for (const i of fixable) {
+      // applyTextSafe wirft, falls ein Fix Text ändern würde.
+      design = applyTextSafe(design, i.fix!.changes);
+      fixesApplied.push(`${i.pageId}/${i.layerId}: ${i.fix!.label}`);
+    }
+  }
+  issues = [...issues, ...checkFacts(design, { date: route.facts.date, place: route.facts.place, deadline: route.facts.deadline, contact: route.facts.contact })];
+  const changed = [...original].filter(([k, v]) => textSnapshot(design).get(k) !== v);
+  if (changed.length) throw new Error(`Inhalt wurde verändert: ${changed.map(([k]) => k).join(", ")}`);
+  return { design, issues, rounds, fixesApplied };
+}
+
+async function judgeDesign(job: Job, kit: BrandKit, p: P, check: CheckResult): Promise<JudgeResult> {
+  const route = job.steps.route.output as Route;
+  if (p.llm.name === "mock" || !p.renderer.screenshot) {
+    if (p.llm.name !== "mock") job.log.push("judge: kein Screenshot möglich, regelbasierte Ersatzbewertung");
+    return mockJudge(job, check);
+  }
+  const images = [];
+  for (const page of check.design.pages) images.push({ name: page.name, dataUrl: await p.renderer.screenshot(check.design, page.id) });
+  const texts = [...textSnapshot(check.design).entries()].map(([k, v]) => `${k}: ${v.replaceAll("­", "")}`).join("\n");
+  const out = await p.llm.json({ role: "judge", messages: judgeMessages(job.briefing, route, kit, images, texts, check.issues.map((i) => `${i.ruleId} (${i.severity}): ${i.title}`)), schema: JudgeOutputSchema, schemaName: "judge" });
+  return evaluate(out.scores, out.suggestions, p.llm.name);
+}
+
+/** FigJam 9: unter 4 von 5 (oder ein Muss-Kriterium verfehlt) wird repariert. */
+function needsRepair(j: JudgeResult): boolean {
+  return j.weighted < REPAIR_BELOW || j.failedMusts.length > 0;
+}
+
+function better(a: JudgeResult, b: JudgeResult): boolean {
+  if (a.pass !== b.pass) return a.pass;
+  return a.weighted > b.weighted;
+}
+
+/** Auftrag an die Edit-Engine: Vorschläge des Judge plus die schwachen Kriterien mit Begründung. */
+function repairInstruction(j: JudgeResult): string {
+  const weak = j.scores.filter((s) => s.score < 4).map((s) => `${RUBRIC.find((c) => c.id === s.criterion)?.label ?? s.criterion} ${s.score}/5: ${s.reason}`);
+  if (!j.suggestions.length && !weak.length) return "";
+  return [
+    "Verbessere die Gestaltung nach dieser Bewertung. Texte bleiben unverändert, nur Layout, Größen, Farben (Tokens) und Bilder ändern.",
+    ...j.suggestions.map((s) => `- ${s}`),
+    ...(weak.length ? ["Schwache Kriterien:", ...weak.map((w) => `- ${w}`)] : []),
+  ].join("\n");
+}
+
 /** Regelbasierte Bewertung für den Test-Provider. */
-function mockJudge(job: Job): JudgeResult {
-  const check = job.steps.check.output as CheckResult | undefined;
+function mockJudge(job: Job, given?: CheckResult): JudgeResult {
+  const check = given ?? (job.steps.check.output as CheckResult | undefined);
   const issues = check?.issues ?? [];
   const hasFactIssue = issues.some((i) => i.ruleId === "facts");
   const hasFormat = issues.some((i) => ["safe-zone", "text-overflow", "bleed"].includes(i.ruleId));
@@ -216,8 +289,10 @@ function mockJudge(job: Job): JudgeResult {
 
 function finish(job: Job) {
   const check = job.steps.check.output as CheckResult;
-  const judge = job.steps.judge.output as JudgeResult;
-  job.result = { design: check.design, issues: check.issues, judge };
-  const blocking = check.issues.some((i) => i.severity === "block");
-  job.status = !blocking && judge.pass ? "done" : "needs_review";
+  const first = job.steps.judge.output as JudgeResult;
+  const repair = job.steps.repair?.output as RepairOutput | undefined;
+  const best = repair?.best ?? { design: check.design, issues: check.issues, judge: first };
+  job.result = { design: best.design, issues: best.issues, judge: best.judge, firstJudge: repair?.best ? first : null, repairs: repair?.rounds.length ?? 0 };
+  const blocking = best.issues.some((i) => i.severity === "block");
+  job.status = !blocking && best.judge.pass ? "done" : "needs_review";
 }

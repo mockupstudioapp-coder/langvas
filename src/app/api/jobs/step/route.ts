@@ -24,7 +24,7 @@ export async function POST(req: Request) {
 
   const step = nextStep(job);
   let renderer: Renderer = estimateRenderer;
-  if ((step === "check" || step === "judge") && process.env.LANGVAS_RENDERER !== "estimate") {
+  if ((step === "check" || step === "judge" || step === "repair") && process.env.LANGVAS_RENDERER !== "estimate") {
     try {
       renderer = await browserRenderer(new URL(req.url).origin);
     } catch (e) {
