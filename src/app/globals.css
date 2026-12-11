@@ -536,3 +536,21 @@ button.lv-tab { cursor: pointer; }
 .lv-right-seg .lv-seg button { flex: 1; padding: 5px 8px; font-size: 12.5px; }
 a.lv-btn-primary { text-decoration: none; }
 .lv-var-badge { position: absolute; top: 6px; left: 6px; font-size: 10.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--lime); color: var(--navy); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
+
+/* Blindtest (Schritt 4) */
+.lv-blind-cases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 22px; }
+.lv-blind-input { display: flex; flex-direction: column; gap: 10px; }
+.lv-blind-input h2, .lv-blind-case h2 { margin: 0; font-size: 14px; }
+.lv-blind-input .lv-briefing { min-height: 120px; }
+.lv-blind-tools { display: flex; align-items: center; gap: 8px; }
+.lv-blind-case { margin-top: 16px; }
+.lv-blind-row { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 12px; }
+.lv-blind-poster { margin: 0; display: flex; flex-direction: column; gap: 10px; padding: 8px; border-radius: 12px; border: 2px solid transparent; }
+.lv-blind-poster.is-picked { border-color: var(--blue); background: var(--blue-soft); }
+.lv-blind-frame { position: relative; overflow: hidden; border-radius: 6px; background: #f4f5f8; box-shadow: 0 1px 3px rgba(11, 27, 77, 0.12); display: grid; place-items: center; }
+.lv-blind-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lv-blind-poster figcaption { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.lv-blind-votes { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+@media (max-width: 960px) { .lv-blind-cases { grid-template-columns: 1fr; } }
+.lv-blind-fail { display: flex; flex-direction: column; gap: 4px; padding: 12px; text-align: center; font-size: 12.5px; }
+.lv-blind-tools .lv-select { flex: 0 1 auto; min-width: 0; max-width: 150px; }

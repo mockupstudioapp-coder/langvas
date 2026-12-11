@@ -348,6 +348,7 @@ function Sidebar({ recent, kits, onOpen }: { recent: Recent[]; kits: KitInfo[]; 
       <a className="lv-side-item is-active" href="/new"><Icon name="compose" size={15} /> Neues Design</a>
       <a className="lv-side-item" href="/probe"><Icon name="flask" size={15} /> Werkstatt</a>
       <a className="lv-side-item" href="/abnahme"><Icon name="check" size={15} /> Abnahme</a>
+      <a className="lv-side-item" href="/blindtest"><Icon name="eye" size={15} /> Blindtest</a>
       {recent.length > 0 && <div className="lv-side-label">Zuletzt</div>}
       {recent.slice(0, 10).map((r) => (
         <button key={r.ids[0]} className="lv-side-item is-recent" onClick={() => onOpen(r)} title={`${r.ids.length} ${r.ids.length === 1 ? "Variante" : "Varianten"} · ${new Date(r.at).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}`}>
