@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import { fontFamily, resolveColor, type BrandKit } from "@/contract/brand-kit";
-import { textOf, type Design, type Layer, type Page, type TextLayer } from "@/contract/design";
+import { printSource, textOf, type Design, type Layer, type Page, type TextLayer } from "@/contract/design";
 
 /**
  * Die eine Text- und Layout-Engine für Editor UND Export.
@@ -106,7 +106,7 @@ function LayerView(props: PageRendererProps & { layer: Layer }) {
       return (
         <div {...handlers} className="lv-layer" style={{ ...base, overflow: "hidden" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={layer.src} alt={layer.alt} style={imageStyle(layer)} />
+          <img src={props.mode === "print" ? printSource(layer) : layer.src} alt={layer.alt} style={imageStyle(layer)} />
         </div>
       );
     case "text":

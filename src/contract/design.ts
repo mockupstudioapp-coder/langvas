@@ -92,6 +92,11 @@ export const ImageLayerSchema = LayerBase.extend({
   shared: z.string().nullable().default(null),
   /** Helligkeitsraster des Bildes für die Kontrastprüfung (gilt nur, solange src gleich bleibt). */
   backdrop: BackdropSchema.optional(),
+  /**
+   * Hochgerechnete Fassung nur für Druck und Export. Der Editor zeigt weiter `src`;
+   * gilt nur, solange `for` gleich `src` ist (ein neues Bild braucht eine neue Fassung).
+   */
+  print: z.object({ for: z.string(), src: z.string(), width: z.number().positive(), height: z.number().positive() }).optional(),
 });
 
 export const LayerSchema = z.discriminatedUnion("type", [
@@ -152,6 +157,12 @@ export type TextLayer = z.infer<typeof TextLayerSchema>;
 export type ShapeLayer = z.infer<typeof ShapeLayerSchema>;
 export type LogoLayer = z.infer<typeof LogoLayerSchema>;
 export type ImageLayer = z.infer<typeof ImageLayerSchema>;
+export type PrintVersion = NonNullable<ImageLayer["print"]>;
+
+/** Quelle für Druck und Export: die hochgerechnete Fassung, solange sie zum Bild passt. */
+export function printSource(layer: Pick<ImageLayer, "src" | "print">): string {
+  return layer.print && layer.print.for === layer.src ? layer.print.src : layer.src;
+}
 export type Backdrop = z.infer<typeof BackdropSchema>;
 export type Layer = z.infer<typeof LayerSchema>;
 export type Page = z.infer<typeof PageSchema>;

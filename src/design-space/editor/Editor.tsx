@@ -17,6 +17,7 @@ import { pageScale } from "./scale";
 import { consentedFacts, contentCheck, factsFromDesign } from "@/design-space/review/content-check";
 import { BrandCanvas, BrandPanel, BrandSummary, type BrandView } from "./BrandPanel";
 import { ExportPanel } from "./ExportPanel";
+import type { PrintVersionInput } from "@/design-space/export/print-res";
 import { Icon } from "./icons";
 import { ImagePanel, ImageToolbar, swapImageChanges, type Crop } from "./ImageTools";
 import { cropChange } from "@/design-space/image-ops";
@@ -397,6 +398,7 @@ export function Editor({ seed, context, seedStamp, variants }: { seed: Design; c
             dispatch({ type: "reset", design: seed });
           }}
           sync={store.status}
+          onPrintVersions={(versions) => dispatch({ type: "printVersions", versions })}
         />
 
         <div className={`lv-workspace ${brand ? "is-brand" : ""}`}>
@@ -802,10 +804,11 @@ function AssistantPanel({
 }
 
 function TopBar({
-  design, kit, openSpots, hints, measurements, content, activePage, canUndo, canRedo, onUndo, onRedo, onReset, onBrand, sync,
+  design, kit, openSpots, hints, measurements, content, activePage, canUndo, canRedo, onUndo, onRedo, onReset, onBrand, sync, onPrintVersions,
 }: {
   design: Design; kit: BrandKit; openSpots: number[]; hints: number; measurements: Measurements; content: ReturnType<typeof contentCheck>;
   activePage: Page; canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void; onReset: () => void; onBrand: () => void; sync: SyncStatus;
+  onPrintVersions: (versions: Record<string, PrintVersionInput>) => void;
 }) {
   const status = [
     openSpots.length ? `${openSpots.length} offene ${openSpots.length === 1 ? "Stelle" : "Stellen"}` : "keine offenen Stellen",
@@ -824,7 +827,7 @@ function TopBar({
       <div className="lv-spacer" />
       <button className={`lv-pill ${kit.isDesignSystem ? "" : "is-action"}`} onClick={onBrand} title="Marke anwenden"><Icon name="palette" size={14} /> {kit.isDesignSystem ? `Design System: ${kit.name}` : "Ohne Design System · Marke anwenden"}</button>
       <button className="lv-btn" onClick={onReset} title="Auf das Ausgangsdesign zurücksetzen"><Icon name="reset" size={14} /> Zurücksetzen</button>
-      <ExportPanel design={design} openSpots={openSpots} measurements={measurements} content={content} />
+      <ExportPanel design={design} openSpots={openSpots} measurements={measurements} content={content} onPrintVersions={onPrintVersions} />
     </header>
   );
 }

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Design, Measurements, Page } from "@/contract/design";
+import { printSource, type Design, type Measurements, type Page } from "@/contract/design";
 import type { PreflightResult } from "@/design-space/export/preflight";
+import { MIN_PRINT_PPI, needsUpscale, PRINT_PPI, printImages, UPSCALE_USD, type ImageSize, type PrintVersionInput } from "@/design-space/export/print-res";
 import type { ContentCheck } from "@/design-space/review/content-check";
 import { Icon } from "./icons";
 
@@ -12,12 +13,14 @@ import { Icon } from "./icons";
  * offene Stellen). Gibt es offene Stellen, wartet der Export, bis sie gelöst sind.
  */
 export function ExportPanel({
-  design, openSpots, measurements, content,
+  design, openSpots, measurements, content, onPrintVersions,
 }: {
   design: Design;
   openSpots: number[];
   measurements: Measurements;
   content: ContentCheck;
+  /** Hochgerechnete Druckfassungen übernehmen (Schlüssel: Bildquelle im Editor). */
+  onPrintVersions?: (versions: Record<string, PrintVersionInput>) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>(() => design.pages.map((p) => p.id));
@@ -81,6 +84,7 @@ export function ExportPanel({
   }, [pending, openSpots.length]);
 
   const pdfPages = design.pages.filter((p) => p.format === "poster-a4" && selected.includes(p.id));
+  const print = usePrintResolution(design, pdfPages.map((p) => p.id), open, onPrintVersions);
   const fontReports = pdfPages.map((p) => check?.result?.fonts[p.id]).filter(Boolean);
   const fontNames = [...new Set(fontReports.flatMap((f) => f!.names.map(prettyFont)))];
   const running = check?.state === "running" || (open && check?.key !== designKey);
@@ -114,6 +118,16 @@ export function ExportPanel({
             label="Schriften eingebettet"
             detail={pdfPages.length === 0 ? "Nur PNG ausgewählt, Schrift ist im Bild" : fontNames.length ? fontNames.join(", ") : undefined}
           />
+          {print.row && (
+            <>
+              <CheckRow state={print.row.state} label={print.row.label} detail={print.row.detail} />
+              {print.row.action && (
+                <button className="lv-btn lv-btn-sm lv-export-upscale" onClick={print.run}>
+                  <Icon name="sparkle" size={12} /> {print.row.action}
+                </button>
+              )}
+            </>
+          )}
           <CheckRow
             state={content.missing.length ? "warn" : content.changed.length ? "info" : "ok"}
             label={content.unchanged ? "Inhalt unverändert" : content.missing.length ? "Fakten fehlen" : "Inhalt mit deiner Zustimmung geändert"}
@@ -151,6 +165,91 @@ export function ExportPanel({
       )}
     </div>
   );
+}
+
+const fmtUsd = (n: number) => `${n.toFixed(2).replace(".", ",")} $`;
+
+/**
+ * Druckauflösung der Bilder auf den Druckseiten. Zu kleine Bilder (Entwürfe in 2K) lassen
+ * sich hier einmal hochrechnen; das kostet mit echten Modellen Geld und startet nur per Klick.
+ */
+function usePrintResolution(design: Design, pageIds: string[], open: boolean, onPrintVersions?: (v: Record<string, PrintVersionInput>) => void) {
+  const [sizes, setSizes] = useState<Record<string, ImageSize>>({});
+  const [live, setLive] = useState<boolean | null>(null);
+  const [job, setJob] = useState<{ state: "running" | "error" | "done"; done: number; total: number; costUsd: number; costKnown: boolean; error?: string } | null>(null);
+  const pageKey = pageIds.join(",");
+
+  // Quellen, deren Größe noch fehlt (fertige Druckfassungen bringen ihre Größe mit)
+  const sources = useMemo(() => {
+    const set = new Set<string>();
+    for (const page of design.pages) {
+      if (!pageIds.includes(page.id)) continue;
+      for (const l of page.layers) if (l.type === "image" && !l.hidden && printSource(l) === l.src) set.add(l.src);
+    }
+    return [...set];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [design, pageKey]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (live === null) fetch("/api/status", { cache: "no-store" }).then((r) => r.json()).then((s) => setLive(s.models === "fal")).catch(() => setLive(false));
+    for (const src of sources) {
+      if (sizes[src]) continue;
+      const img = new Image();
+      img.onload = () => setSizes((prev) => ({ ...prev, [src]: { width: img.naturalWidth, height: img.naturalHeight } }));
+      img.src = src;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, sources]);
+
+  const images = printImages(design, sizes, pageIds);
+  const low = needsUpscale(images);
+  const loading = sources.some((s) => !sizes[s]);
+
+  const run = async () => {
+    const targets = low.map((i) => i.src);
+    setJob({ state: "running", done: 0, total: targets.length, costUsd: 0, costKnown: true });
+    const versions: Record<string, PrintVersionInput> = {};
+    try {
+      await Promise.all(targets.map(async (src) => {
+        let pending: unknown = undefined;
+        for (let round = 0; round < 12; round++) {
+          const res = await fetch("/api/print", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ src, pending }) });
+          const out = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+          if (!res.ok) throw new Error(out.error ?? `HTTP ${res.status}`);
+          if (out.done) {
+            versions[src] = { src: out.print.src, width: out.print.width, height: out.print.height };
+            setJob((j) => j && { ...j, done: j.done + 1, costUsd: j.costUsd + (out.costUsd ?? 0), costKnown: j.costKnown && out.costUsd !== null });
+            return;
+          }
+          pending = out.pending;
+        }
+        throw new Error("Hochrechnen dauert zu lange, bitte später noch einmal.");
+      }));
+      onPrintVersions?.(versions);
+      setJob((j) => j && { ...j, state: "done" });
+    } catch (e) {
+      if (Object.keys(versions).length) onPrintVersions?.(versions);
+      setJob((j) => j && { ...j, state: "error", error: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  let row: { state: "ok" | "warn" | "info" | "running"; label: string; detail?: string; action?: string } | null = null;
+  if (pageIds.length && sources.length + images.length > 0) {
+    const minPpi = images.length ? Math.round(Math.min(...images.map((i) => i.ppi))) : 0;
+    const cost = job && job.costUsd > 0 ? ` · ${fmtUsd(job.costUsd)}${job.costKnown ? "" : " (nicht jeder Preis gemeldet)"}` : "";
+    if (job?.state === "running") row = { state: "running", label: `Bilder werden für den Druck hochgerechnet (${job.done} von ${job.total})`, detail: "dauert bis zu einer Minute" };
+    else if (loading) row = { state: "running", label: "Druckauflösung der Bilder" };
+    else if (!low.length) row = { state: "ok", label: "Druckauflösung der Bilder", detail: `mindestens ${minPpi} ppi${images.some((i) => i.upgraded) ? ", hochgerechnet" : ""}${cost}` };
+    else
+      row = {
+        state: "warn",
+        label: job?.state === "error" ? "Hochrechnen fehlgeschlagen" : "Bilder für den Druck zu klein",
+        detail: job?.state === "error" ? job.error : `${low.map((i) => `${i.layers[0].name}: ${Math.round(i.ppi)} ppi`).join(" · ")}. Für A4 sind ${PRINT_PPI} ppi gut, ab ${MIN_PRINT_PPI} sieht man keinen Unterschied.`,
+        action: `Für Druck hochrechnen${live ? ` (etwa ${fmtUsd(low.length * UPSCALE_USD)})` : live === false ? " (Testbetrieb, kostenlos)" : ""}`,
+      };
+  }
+  return { row, run };
 }
 
 function CheckRow({ state, label, detail }: { state: "ok" | "warn" | "info" | "running"; label: string; detail?: string }) {

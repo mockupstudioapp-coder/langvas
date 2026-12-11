@@ -554,3 +554,4 @@ a.lv-btn-primary { text-decoration: none; }
 @media (max-width: 960px) { .lv-blind-cases { grid-template-columns: 1fr; } }
 .lv-blind-fail { display: flex; flex-direction: column; gap: 4px; padding: 12px; text-align: center; font-size: 12.5px; }
 .lv-blind-tools .lv-select { flex: 0 1 auto; min-width: 0; max-width: 150px; }
+.lv-export-upscale { align-self: flex-start; margin: -2px 0 6px 24px; }
