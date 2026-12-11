@@ -21,9 +21,16 @@ export function mockRoute(briefing: string): Route {
     occasion: en ? "Christmas market" : "Weihnachtsmarkt",
     language: en ? "en" : "de",
     formats: storyOnly ? ["story-9x16"] : ["poster-a4", "story-9x16"],
-    facts: { date: findDate(t, en), place: findPlace(t), deadline: findDeadline(t), contact: findContact(t) },
+    facts: { date: findDate(t, en) || null, place: findPlace(t) || null, deadline: findDeadline(t), contact: findContact(t) },
+    paper: findPaper(t),
     wishes: findWishes(t),
   };
+}
+
+function findPaper(t: string): "A4" | "A3" | "A2" | null {
+  const m = t.match(/\bDIN[\s-]?(A[2-4])\b|\b(A[2-4])\b/i);
+  const hit = (m?.[1] ?? m?.[2])?.toUpperCase();
+  return hit === "A4" || hit === "A3" || hit === "A2" ? hit : null;
 }
 
 function findDate(t: string, en: boolean): string {

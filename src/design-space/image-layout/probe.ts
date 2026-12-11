@@ -5,6 +5,7 @@ import { freeFont } from "@/contract/fonts";
 import { parseHex, luminance } from "@/design-system/lint/color";
 import { getBrandKit } from "@/design-system/kits";
 import { buildDesign, type SlotId } from "@/design-system/skills";
+import { withPaper } from "@/design-system/skills/paper";
 import { briefingInput, type BriefingDocument } from "@/design-space/briefing/sources";
 import { FalLlm, MODELS, type LlmProvider, type LlmUsage } from "@/pipeline/providers";
 import type { Renderer } from "@/pipeline/render";
@@ -263,7 +264,7 @@ async function refOf(ctx: ProbeContext, f: FalImageFile): Promise<ImageRef> {
 const STEP: Record<ProbeStep, StepFn> = {
   async brief(p, ctx) {
     // Nur die Fakten (Datum, Ort, Frist, Kontakt) wörtlich lesen; Langvas prüft ihre Quelle nach
-    const job = await runJob(createJob({ id: `${p.id}-job`, briefing: p.briefing, document: p.document, kitId: p.kitId, formats: ["poster-a4"] }), ctx.llm.name === "mock" ? {} : { llm: ctx.llm }, { stopAfter: "route" });
+    const job = await runJob(createJob({ id: `${p.id}-job`, briefing: p.briefing, document: p.document, kitId: p.kitId, formats: ["poster-a4"], allowMissingFacts: true }), ctx.llm.name === "mock" ? {} : { llm: ctx.llm }, { stopAfter: "route" });
     const route = job.steps.route.output as Route | undefined;
     if (!route) throw new Error(job.steps.route.error ?? "Briefing nicht lesbar");
     p.job = job;
@@ -288,7 +289,8 @@ const STEP: Record<ProbeStep, StepFn> = {
     p.job!.steps.plan = { status: "done", attempts: 1, output: plan };
     if (p.briefingId === FREE_BRIEFING) p.title = plan.title;
     p.slots = slotTexts(route, plan);
-    p.base = buildDesign({ id: p.id, title: plan.title, kit, formats: [p.format], slots: p.slots, sources: slotSources(route), choices: { background: plan.background, visual: { kind: "shape" } } });
+    // Papiergröße aus dem Briefing (A3, A2): gleiche Vorlage, nur größer, Beschnitt bleibt 3 mm
+    p.base = withPaper(buildDesign({ id: p.id, title: plan.title, kit, formats: [p.format], slots: p.slots, sources: slotSources(route), choices: { background: plan.background, visual: { kind: "shape" } } }), route.paper);
     p.prompt = posterPrompt({ art: p.art, kit, route, format: p.format, slots: p.slots, refCount: refs.length, templateFrom: p.templates?.length ? (p.refs?.length ?? 0) + 1 : undefined });
     return true;
   },

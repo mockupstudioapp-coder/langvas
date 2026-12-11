@@ -30,7 +30,7 @@ const AUTO_FIX_RULES = new Set(["text-overflow", "safe-zone", "bleed", "min-font
 const REPAIR_BELOW = 4;
 const MAX_REPAIR_ROUNDS = 2;
 
-export function createJob(input: { briefing: string; document?: BriefingDocument; kitId?: string | null; formats?: Job["formats"]; id?: string }): Job {
+export function createJob(input: { briefing: string; document?: BriefingDocument; kitId?: string | null; formats?: Job["formats"]; id?: string; allowMissingFacts?: boolean }): Job {
   const steps = Object.fromEntries(STEPS.map((s) => [s, { status: "pending", attempts: 0 }])) as Job["steps"];
   return {
     id: input.id ?? `job_${Date.now().toString(36)}${crypto.randomUUID().replaceAll("-", "").slice(0, 10)}`,
@@ -39,6 +39,7 @@ export function createJob(input: { briefing: string; document?: BriefingDocument
     ...(input.document ? { document: input.document } : {}),
     kitId: getBrandKit(input.kitId).id,
     formats: input.formats,
+    ...(input.allowMissingFacts ? { allowMissingFacts: true } : {}),
     status: "queued",
     provider: process.env.FAL_KEY ? "fal" : "mock",
     steps,
@@ -130,7 +131,8 @@ const STEP_FNS: Record<StepName, (job: Job, kit: BrandKit, p: P) => Promise<unkn
   async route(job, _kit, p) {
     const route: Route = await p.llm.json({ role: "router", messages: routerMessages(briefingInput(job)), schema: RouteSchema, schemaName: "route" });
     if (job.formats?.length) route.formats = job.formats;
-    if (!route.facts.date || !route.facts.place) throw new Error(job.document ? "Datum oder Ort fehlen im Briefing und im Dokument" : "Datum oder Ort fehlen im Briefing");
+    route.facts = cleanFacts(route.facts);
+    if ((!route.facts.date || !route.facts.place) && !job.allowMissingFacts) throw new Error(job.document ? "Datum oder Ort fehlen im Briefing und im Dokument" : "Datum oder Ort fehlen im Briefing");
     route.sources = factSources(route.facts, job.briefing, job.document);
     return route;
   },
@@ -299,6 +301,22 @@ function finish(job: Job) {
 }
 
 /** Texte je Slot. Fakten kommen direkt aus dem Router, nie aus dem Planner. */
+/** Modelle schreiben manchmal „null“ oder „unbekannt“ als Text: das ist kein Fakt. */
+const EMPTY_FACT = /^\s*(null|none|n\/?a|-+|–|unbekannt|keine? angabe|nicht angegeben|tbd|tba)?\s*$/i;
+export function cleanFacts(f: Route["facts"]): Route["facts"] {
+  const clean = (v: string | null | undefined) => (v == null || EMPTY_FACT.test(v) ? null : v.trim());
+  return { ...f, date: clean(f.date), place: clean(f.place), deadline: clean(f.deadline), contact: clean(f.contact) };
+}
+
+/** Welche Pflichtangaben fehlen (für die Rückfrage vor dem Start). Uhrzeit zählt mit. */
+export function missingFacts(f: Route["facts"]): ("Datum" | "Uhrzeit" | "Ort")[] {
+  const out: ("Datum" | "Uhrzeit" | "Ort")[] = [];
+  if (!f.date) out.push("Datum", "Uhrzeit");
+  else if (!/\d{1,2}([:.]\d{2})?\s*(uhr|h\b|am\b|pm\b)|\d{1,2}:\d{2}|\b(ab|von|bis|um)\s+\d{1,2}\b|mittag|abend|morgen|ganztägig|all day/i.test(f.date)) out.push("Uhrzeit");
+  if (!f.place) out.push("Ort");
+  return out;
+}
+
 export function slotTexts(route: Route, plan: Plan): Partial<Record<SlotId, string>> {
   const en = route.language === "en";
   const f = route.facts;
@@ -306,8 +324,8 @@ export function slotTexts(route: Route, plan: Plan): Partial<Record<SlotId, stri
     eyebrow: plan.slots.eyebrow,
     headline: plan.slots.headline,
     program: plan.slots.program ?? undefined,
-    date: f.date,
-    place: f.place,
+    date: f.date ?? undefined,
+    place: f.place ?? undefined,
     cta: f.deadline && plan.slots.ctaText ? `${plan.slots.ctaText} ${en ? "by" : "bis"} ${f.deadline} →` : undefined,
     contact: f.contact ? `${en ? "Questions?" : "Fragen?"} ${f.contact}` : undefined,
   };

@@ -245,7 +245,7 @@ function usePrintResolution(design: Design, pageIds: string[], open: boolean, on
       row = {
         state: "warn",
         label: job?.state === "error" ? "Hochrechnen fehlgeschlagen" : "Bilder für den Druck zu klein",
-        detail: job?.state === "error" ? job.error : `${low.map((i) => `${i.layers[0].name}: ${Math.round(i.ppi)} ppi`).join(" · ")}. Für A4 sind ${PRINT_PPI} ppi gut, ab ${MIN_PRINT_PPI} sieht man keinen Unterschied.`,
+        detail: job?.state === "error" ? job.error : `${low.map((i) => `${i.layers[0].name}: ${Math.round(i.ppi)} ppi`).join(" · ")}. Für den Druck sind ${PRINT_PPI} ppi gut, ab ${MIN_PRINT_PPI} sieht man keinen Unterschied.`,
         action: `Für Druck hochrechnen${live ? ` (etwa ${fmtUsd(low.length * UPSCALE_USD)})` : live === false ? " (Testbetrieb, kostenlos)" : ""}`,
       };
   }

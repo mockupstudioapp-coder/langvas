@@ -1,5 +1,5 @@
 import { layerChange, type Change } from "@/contract/changes";
-import type { Design, ImageLayer } from "@/contract/design";
+import type { Design, ImageLayer, Layer, Page } from "@/contract/design";
 
 /**
  * Bilder im Design Space. Wie bei Texten gilt: Inhalt geteilt, Layout pro Format.
@@ -63,4 +63,27 @@ export async function downscaleImage(file: File, max = 1600): Promise<string> {
   bitmap.close();
   const isPng = file.type === "image/png";
   return canvas.toDataURL(isPng ? "image/png" : "image/jpeg", 0.86);
+}
+
+/**
+ * Hintergrundbild: deckt die ganze Seite (bis in den Beschnitt). Verschieben bewegt dann
+ * das Bild im Rahmen (Ausschnitt), nicht den Rahmen, sonst entstehen Lücken am Rand.
+ */
+export function isBackdropImage(page: Pick<Page, "width" | "height">, layer: Layer): layer is ImageLayer {
+  const EPS = 0.5;
+  return layer.type === "image" && layer.x <= EPS && layer.y <= EPS && layer.x + layer.w >= page.width - EPS && layer.y + layer.h >= page.height - EPS;
+}
+
+/**
+ * Neuer Ausschnitt beim Ziehen eines Hintergrundbilds um (dx, dy) Seiteneinheiten. Mit
+ * object-fit: cover und Zoom um den Fokuspunkt liegt die linke Bildkante bei -x · Überstand;
+ * also verschiebt sich der Fokuspunkt um -dx / Überstand. Ohne Überstand bleibt er stehen.
+ */
+export function panCrop(layer: Pick<ImageLayer, "w" | "h" | "crop">, natural: { width: number; height: number }, dx: number, dy: number): { x: number; y: number; zoom: number } {
+  const c = layer.crop ?? { x: 0.5, y: 0.5, zoom: 1 };
+  const s = Math.max(layer.w / natural.width, layer.h / natural.height) * c.zoom;
+  const ox = natural.width * s - layer.w;
+  const oy = natural.height * s - layer.h;
+  const clamp = (n: number) => Math.min(1, Math.max(0, n));
+  return { x: ox > 0.5 ? clamp(c.x - dx / ox) : c.x, y: oy > 0.5 ? clamp(c.y - dy / oy) : c.y, zoom: c.zoom };
 }

@@ -21,7 +21,7 @@ import { ExportPanel } from "./ExportPanel";
 import type { PrintVersionInput } from "@/design-space/export/print-res";
 import { Icon } from "./icons";
 import { ImagePanel, ImageToolbar, swapImageChanges, type Crop } from "./ImageTools";
-import { cropChange } from "@/design-space/image-ops";
+import { cropChange, isBackdropImage, panCrop } from "@/design-space/image-ops";
 import { SYNC_LABEL, useDesignSync, type Snapshot, type SyncStatus } from "./sync";
 import { HintCard, layerLabel, OpenSpotCard, SpotMarkers } from "./Review";
 import { initialState, reducer, type Selection } from "./store";
@@ -37,6 +37,8 @@ interface DragState {
   scale: number;
   orig: { x: number; y: number; w: number; h: number };
   moved: boolean;
+  /** Hintergrundbild: Ziehen verschiebt das Bild im Rahmen (Pixelmaße des Bildes). */
+  pan?: { width: number; height: number };
 }
 
 export interface EditorContext {
@@ -100,6 +102,10 @@ export function Editor({ seed, context, seedStamp, variants, formatSource }: {
     if (drag.handle.includes("w")) { x = o.x + Math.min(dx, o.w - 4); w = o.w - Math.min(dx, o.w - 4); }
     if (drag.handle.includes("n")) { y = o.y + Math.min(dy, o.h - 4); h = o.h - Math.min(dy, o.h - 4); }
     const r = (n: number) => Math.round(n * 10) / 10;
+    if (drag.pan) {
+      const layer = findLayer(state.design, drag.pageId, drag.layerId);
+      if (layer.type === "image") return cropChange(state.design, drag.pageId, drag.layerId, panCrop(layer, drag.pan, dx, dy));
+    }
     return layerChange(state.design, drag.pageId, drag.layerId, { x: r(x), y: r(y), w: r(w), h: r(h), pinned: true });
   }, [drag, dragDelta, state.design]);
 
@@ -132,7 +138,7 @@ export function Editor({ seed, context, seedStamp, variants, formatSource }: {
         const change = layerChange(state.design, drag.pageId, drag.layerId, dragChange.after);
         dispatch({
           type: "commit",
-          label: drag.handle === "move" ? `${layer.name} verschoben` : `${layer.name} skaliert`,
+          label: drag.pan ? `${layer.name}: Ausschnitt verschoben` : drag.handle === "move" ? `${layer.name} verschoben` : `${layer.name} skaliert`,
           changes: [change],
         });
       }
@@ -282,7 +288,10 @@ export function Editor({ seed, context, seedStamp, variants, formatSource }: {
       e.stopPropagation();
       e.preventDefault();
       dispatch({ type: "select", selection: { pageId: page.id, layerId: layer.id } });
+      // Hintergrundbild bleibt randlos: Ziehen verschiebt nur den Ausschnitt
+      const img = handle === "move" && isBackdropImage(page, layer) ? (e.currentTarget as HTMLElement).querySelector("img") : null;
       setDrag({
+        pan: img && img.naturalWidth > 0 ? { width: img.naturalWidth, height: img.naturalHeight } : undefined,
         pageId: page.id,
         layerId: layer.id,
         handle,
@@ -496,6 +505,7 @@ export function Editor({ seed, context, seedStamp, variants, formatSource }: {
                               <SelectionBox
                                 layer={selected.layer}
                                 scale={scale}
+                                fixed={isBackdropImage(page, selected.layer)}
                                 onHandle={(h, e) => startDrag(page, selected.layer, h, e)}
                               />
                             )}
@@ -618,9 +628,10 @@ function findLayerSafe(design: Design, s: Selection) {
   return page && layer ? { page, layer } : null;
 }
 
-function SelectionBox({ layer, scale, onHandle }: { layer: Layer; scale: number; onHandle: (h: Handle, e: React.PointerEvent) => void }) {
+function SelectionBox({ layer, scale, fixed, onHandle }: { layer: Layer; scale: number; fixed?: boolean; onHandle: (h: Handle, e: React.PointerEvent) => void }) {
   const hs = 8 / scale;
-  const handles: Handle[] = ["nw", "ne", "sw", "se"];
+  // Hintergrundbild: keine Ecken (Größe bleibt randlos), Ausschnitt über Ziehen oder die Bildleiste
+  const handles: Handle[] = fixed ? [] : ["nw", "ne", "sw", "se"];
   return (
     <div className="lv-selection" style={{ left: layer.x, top: layer.y, width: layer.w, height: layer.h, borderWidth: 1.5 / scale }}>
       {layer.pinned && (
