@@ -27,7 +27,6 @@ export function SkillsRules({ id }: { id: string | null }) {
   const [more, setMore] = useState(false);
   const [weightFor, setWeightFor] = useState<string | null>(null);
   const [saved, setSaved] = useState<"idle" | "saving" | "saved" | "failed">("idle");
-  const [done, setDone] = useState(false);
   const dirty = useRef(false);
 
   const essence = run?.essence ?? null;
@@ -82,7 +81,6 @@ export function SkillsRules({ id }: { id: string | null }) {
 
   const update = (fn: (st: State) => State) => {
     dirty.current = true;
-    setDone(false);
     setState((st) => (st ? fn(st) : st));
   };
   const toggleSkill = (sid: string) => update((st) => ({ ...st, skills: st.skills.map((x) => (x.id === sid ? { ...x, on: !x.on } : x)) }));
@@ -209,12 +207,11 @@ export function SkillsRules({ id }: { id: string | null }) {
                   <Link href={backHref} className={s.btn}>
                     Zurück
                   </Link>
-                  <button className={s.btnPrimary} onClick={() => setDone(true)}>
+                  <Link href={`/design-system/probefahrt?id=${id}`} className={s.btnPrimary}>
                     Weiter zur Probefahrt
-                  </button>
+                  </Link>
                 </div>
               </div>
-              {done && <p className={s.doneNote}>Deine Auswahl ist gespeichert. Die Probefahrt mit Pflicht-Entwürfen kommt als Nächstes.</p>}
             </>
           )}
         </div>
