@@ -85,7 +85,7 @@ export function buildEssence(input: EssenceInput): { essence: BrandEssence | nul
 
   // Schriften
   const fontQ = choice(questions, "font");
-  const fonts = brand.fonts.map((f, i) => ({ id: `font-${i + 1}`, family: f.family, role: f.role, weights: f.weights, origin: measured(f.loaded ? undefined : fontQ === "own" ? "Laut Marke nur Ersatzschrift, eigene Schrift fehlt noch" : "Keine Webfont geladen") }));
+  const fonts = brand.fonts.map((f, i) => ({ id: `font-${i + 1}`, family: f.family, role: f.role, weights: f.weights, origin: measured(f.loaded ? (f.alias ? `Auf der Website als „${f.alias}“ eingebunden` : undefined) : fontQ === "own" ? "Laut Marke nur Ersatzschrift, eigene Schrift fehlt noch" : "Keine Webfont geladen") }));
 
   // Logos
   const logoPick = choice(questions, "logo");

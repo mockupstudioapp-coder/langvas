@@ -22,7 +22,26 @@ export const COLLECT_JS = String.raw`async (opts) => {
     const out = d[3] >= 128 ? '#' + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join('') : null;
     colorCache.set(c, out); return out;
   };
-  const fam = (s) => (s.fontFamily.split(',')[0] || '').replace(/["']/g, '').trim();
+  // Erste Schrift im Stapel, die wirklich lädt. Ein Alias wie „pk-recoleta“ zeigt oft nur
+  // auf eine lokal installierte Schrift (src: local(…)) und fällt bei Besuchern durch;
+  // gerendert wird dann die nächste Webfont im Stapel. Die nehmen wir und merken uns den Alias.
+  const faceOk = new Set(); const faceAll = new Set();
+  try { document.fonts.forEach((f) => { const n = f.family.replace(/["']/g, '').trim().toLowerCase(); faceAll.add(n); if (f.status === 'loaded' || f.status === 'loading') faceOk.add(n); }); } catch (e) {}
+  const fontAlias = {};
+  const famCache = new Map();
+  const fam = (s) => {
+    const ff = s.fontFamily || '';
+    if (famCache.has(ff)) return famCache.get(ff);
+    const list = ff.split(',').map((x) => x.replace(/["']/g, '').trim()).filter(Boolean);
+    let pick = list[0] || '';
+    const k0 = pick.toLowerCase();
+    if (faceAll.has(k0) && !faceOk.has(k0)) {
+      const hit = list.slice(1).find((n) => faceOk.has(n.toLowerCase()));
+      if (hit) { fontAlias[hit] = pick; pick = hit; }
+    }
+    famCache.set(ff, pick);
+    return pick;
+  };
   const bgCache = new WeakMap();
   const bgOf = (el) => {
     let e = el; const chain = [];
@@ -222,7 +241,7 @@ export const COLLECT_JS = String.raw`async (opts) => {
     images: images.slice(0, 20), logos,
     mainText, about,
     meta: { description: meta('meta[name="description"]'), ogImage: meta('meta[property="og:image"]'), siteName: meta('meta[property="og:site_name"]'), themeColor: meta('meta[name="theme-color"]') },
-    fontFaces, fontLinks,
+    fontFaces, fontLinks, fontAlias,
   };
 }`;
 

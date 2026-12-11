@@ -257,7 +257,7 @@ export function Board({ run, skipped, deciding, focus, onFocus }: { run: DsRun |
           <Tile state={!run ? "empty" : !done("measure") ? pending("measure") : askState(["font"], "done")} {...edit("schrift")} name="Schrift und Titelbau" sub={!run ? "wartet auf Quelle" : !done("measure") ? (isRun("measure") ? "wird erkannt …" : "wartet …") : askSub(["font"], titleSub)}>
             {done("measure") && head && (
               <>
-                <span className={s.aa} style={{ fontFamily: `"${head.family}", ${/serif|georgia|times|garamond/i.test(head.family) && !/sans/i.test(head.family) ? "serif" : "sans-serif"}`, fontWeight: t?.weight ?? 700, color: t?.colors[0] ?? "#0b1b4d" }}>
+                <span className={s.aa} style={{ fontFamily: `"${head.css ?? head.family}", "${head.family}", ${/serif|georgia|times|garamond/i.test(head.family) && !/sans/i.test(head.family) ? "serif" : "sans-serif"}`, fontWeight: t?.weight ?? 700, color: t?.colors[0] ?? "#0b1b4d" }}>
                   Aa
                 </span>
                 <span className={s.fontNote}>

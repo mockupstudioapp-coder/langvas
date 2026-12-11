@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { aggregate } from "@/design-system/extract/aggregate";
+import { aggregate, cleanFamily } from "@/design-system/extract/aggregate";
 import { measureSite } from "@/design-system/extract/measure";
 import { answer, explain, newRun, runStep, undoCorrection, type DsRun } from "@/design-system/extract/run";
 import type { LlmProvider } from "@/pipeline/providers";
@@ -31,6 +31,13 @@ beforeAll(async () => {
   server = createServer(async (req, res) => {
     const p = (req.url ?? "/").split("?")[0];
     if (files[p]) return res.writeHead(200, { "content-type": "image/jpeg" }).end(files[p]);
+    if (p.startsWith("/fonts/")) {
+      try {
+        return res.writeHead(200, { "content-type": "font/woff2" }).end(await readFile(path.join(import.meta.dirname, "../public", p)));
+      } catch {
+        return res.writeHead(404).end();
+      }
+    }
     try {
       const html = await readFile(path.join(dir, p === "/" ? "index.html" : p.slice(1)));
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(html);
@@ -73,6 +80,26 @@ describe.skipIf(!chrome)("Website messen (Kiosk am Eck)", () => {
     expect(b.button?.radius).toBe("999px");
     // Text auf Gelb ist eine echte Kombination
     expect(b.pairings.some((p) => p.bg === yellow?.id && p.fg === ink?.id)).toBe(true);
+  });
+
+  it("nimmt die Schrift, die wirklich lädt, wenn der erste Name nur ein Alias ist", () => {
+    expect(Object.keys(measure.raw.fonts).some((k) => k.startsWith("Kiosk Stempel Bold|"))).toBe(true);
+    expect(Object.keys(measure.raw.fonts).some((k) => k.startsWith("kae-stempel|"))).toBe(false);
+    expect(measure.raw.fontAlias?.["Kiosk Stempel Bold"]).toBe("kae-stempel");
+  });
+
+  it("macht aus Alias und Schnitt im Namen eine saubere Familie (wie pk-recoleta bei Pick'em)", () => {
+    const m = structuredClone(measure);
+    m.raw.fonts = { "Recoleta Bold|700|h": 1200, "Recoleta Bold|700|b": 80, "Inter|500|b": 1600, "Inter|600|b": 3700 };
+    m.raw.fontFaces = ["Inter 500", "Inter 600", "recoleta normal", "Recoleta Bold normal"];
+    m.raw.fontAlias = { "Recoleta Bold": "pk-recoleta" };
+    m.raw.heads = m.raw.heads.map((h) => ({ ...h, family: "Recoleta Bold", weight: 400 }));
+    const b = aggregate(m);
+    const head = b.fonts.find((f) => f.role === "Überschriften");
+    expect(head).toMatchObject({ family: "Recoleta", loaded: true, alias: "pk-recoleta", css: "Recoleta Bold", weights: [700] });
+    expect(b.fonts.find((f) => f.role === "Fließtext")?.family).toBe("Inter");
+    expect(b.title?.family).toBe("Recoleta");
+    expect(b.title?.weight).toBe(700);
   });
 });
 
@@ -176,5 +203,17 @@ describe.skipIf(!chrome)("Einlese-Lauf (Schritte, Karten, Modell)", () => {
     if (key) process.env.FAL_KEY = key;
     expect(run.essenceErrors).toEqual([]);
     expect(run.essence?.fixed.colors.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("Schriftnamen säubern", () => {
+  it("trennt den Schnitt vom Familiennamen", () => {
+    expect(cleanFamily("Recoleta Bold")).toEqual({ family: "Recoleta", weight: 700 });
+    expect(cleanFamily("Inter SemiBold")).toEqual({ family: "Inter", weight: 600 });
+    expect(cleanFamily("Avenir Next Demi Bold")).toEqual({ family: "Avenir Next", weight: 600 });
+    expect(cleanFamily("Playfair Display Black")).toEqual({ family: "Playfair Display", weight: 900 });
+    expect(cleanFamily("Inter")).toEqual({ family: "Inter", weight: null });
+    expect(cleanFamily("Recoletaalt")).toEqual({ family: "Recoletaalt", weight: null });
+    expect(cleanFamily("pk-recoleta")).toEqual({ family: "pk-recoleta", weight: null });
   });
 });

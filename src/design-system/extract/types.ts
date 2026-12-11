@@ -49,6 +49,8 @@ export interface RawPage {
   meta: { description: string; ogImage: string; siteName: string; themeColor: string };
   fontFaces: string[];
   fontLinks: string[];
+  /** Echte Schrift → Name, unter dem die Website sie zuerst anfordert (z. B. „Recoleta Bold“ → „pk-recoleta“). */
+  fontAlias?: Record<string, string>;
 }
 
 /** Ein gespeichertes Bild (Website-Bild, Upload oder Logo). src zeigt auf /api/assets/… */
@@ -121,7 +123,7 @@ export interface MeasuredBrand {
   colors: PaletteColor[];
   imageShare: number;
   pairings: { bg: string; fg: string; share: number }[];
-  fonts: { family: string; role: "Überschriften" | "Fließtext" | "Buttons"; weights: number[]; share: number; loaded: boolean }[];
+  fonts: { family: string; role: "Überschriften" | "Fließtext" | "Buttons"; weights: number[]; share: number; loaded: boolean; alias?: string; css?: string }[];
   title: MeasuredTitle | null;
   button: { radius: string; bg: string; color: string | null } | null;
   fontCss: string[];

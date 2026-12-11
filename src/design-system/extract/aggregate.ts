@@ -191,21 +191,26 @@ export function aggregate(m: SiteMeasure): MeasuredBrand {
 
   // Schriften
   // Schlüssel „Familie Gewicht [italic]“; Gewicht kann auch „bold“, „normal“ oder „100 900“ sein
-  const loaded = new Set(raw.fontFaces.map((f) => f.replace(/\s+(\d+|normal|bold|bolder|lighter)(\s.*)?$/i, "").trim().toLowerCase()));
-  const famAcc = new Map<string, { h: number; b: number; weights: Set<number> }>();
+  const loaded = new Set(raw.fontFaces.map((f) => f.replace(/\s+(\d+(\s+\d+)?|normal|bold|bolder|lighter)(\s+(italic|oblique.*))?$/i, "").trim().toLowerCase()));
+  const famAcc = new Map<string, { h: number; b: number; weights: Set<number>; loaded: boolean; alias?: string; css?: string }>();
   for (const [k, n] of Object.entries(raw.fonts)) {
-    const [family, weight, role] = k.split("|");
-    if (!family) continue;
-    const e = famAcc.get(family) ?? { h: 0, b: 0, weights: new Set<number>() };
+    const [rawFamily, weight, role] = k.split("|");
+    if (!rawFamily) continue;
+    const { family, weight: implied } = cleanFamily(rawFamily);
+    const e = famAcc.get(family) ?? { h: 0, b: 0, weights: new Set<number>(), loaded: false };
     if (role === "h") e.h += n;
     else e.b += n;
-    e.weights.add(Number(weight));
+    const css = Number(weight) || 400;
+    e.weights.add(implied !== null && css <= 400 ? implied : css);
+    e.loaded ||= loaded.has(rawFamily.toLowerCase());
+    e.alias ??= raw.fontAlias?.[rawFamily];
+    if (rawFamily !== family) e.css ??= rawFamily;
     famAcc.set(family, e);
   }
   const fontTotal = Math.max(1, [...famAcc.values()].reduce((a, e) => a + e.h + e.b, 0));
   const headFam = [...famAcc].sort((a, b) => b[1].h - a[1].h)[0]?.[0];
   const bodyFam = [...famAcc].sort((a, b) => b[1].b - a[1].b)[0]?.[0];
-  const btnFam = mode(raw.buttons.map((b) => b.family));
+  const btnFam = mode(raw.buttons.map((b) => cleanFamily(b.family).family));
   const fonts: MeasuredBrand["fonts"] = [];
   for (const [family, e] of famAcc) {
     const roles: MeasuredBrand["fonts"][number]["role"][] = [];
@@ -214,7 +219,7 @@ export function aggregate(m: SiteMeasure): MeasuredBrand {
     if (!roles.length && family === btnFam) roles.push("Buttons");
     if (!roles.length) continue;
     for (const role of roles) {
-      fonts.push({ family, role, weights: [...e.weights].sort((a, b) => a - b), share: round((e.h + e.b) / fontTotal), loaded: loaded.has(family.toLowerCase()) });
+      fonts.push({ family, role, weights: [...e.weights].sort((a, b) => a - b), share: round((e.h + e.b) / fontTotal), loaded: e.loaded, ...(e.alias ? { alias: e.alias } : {}), ...(e.css ? { css: e.css } : {}) });
     }
   }
 
@@ -241,8 +246,10 @@ function measureTitle(heads: SiteMeasure["raw"]["heads"], bodyPx: number, nameOf
   const big = heads.filter((h) => h.tag === "h1" || h.tag === "h2" || h.size >= bodyPx * 1.6);
   if (!big.length) return null;
   const weighted = big.flatMap((h) => Array(Math.max(1, Math.round(h.size / 8))).fill(h));
-  const family = mode(weighted.map((h) => h.family)) ?? big[0].family;
-  const weight = Number(mode(weighted.filter((h) => h.family === family).map((h) => String(h.weight)))) || big[0].weight;
+  const fam = (h: (typeof heads)[number]) => cleanFamily(h.family);
+  const family = mode(weighted.map((h) => fam(h).family)) ?? fam(big[0]).family;
+  const weight =
+    Number(mode(weighted.filter((h) => fam(h).family === family).map((h) => { const w = fam(h).weight; return String(w !== null && h.weight <= 400 ? w : h.weight); }))) || big[0].weight;
   const sizes = big.map((h) => h.size).sort((a, b) => b - a);
   const h1 = big.find((h) => h.tag === "h1");
   const sizePx = Math.round(h1?.size ?? sizes[0]);
@@ -314,4 +321,28 @@ function mode<T extends string | number>(xs: (T | null | undefined)[]): T | unde
 
 function round(x: number) {
   return Math.round(x * 1000) / 1000;
+}
+
+const STYLE_WORDS: [RegExp, number][] = [
+  [/(thin|hairline)/, 100],
+  [/(extra|ultra)\s?light/, 200],
+  [/light/, 300],
+  [/(regular|book|normal|roman)/, 400],
+  [/medium/, 500],
+  [/(semi|demi)\s?bold/, 600],
+  [/(extra|ultra)\s?bold/, 800],
+  [/bold/, 700],
+  [/(black|heavy)/, 900],
+];
+
+/**
+ * Webfont-Namen tragen oft den Schnitt im Namen („Recoleta Bold“, „Inter SemiBold“).
+ * Für das Modell zählt die Familie; der Schnitt wird zum Gewicht.
+ */
+export function cleanFamily(name: string): { family: string; weight: number | null } {
+  const m = name.trim().match(/^(.*?\S)[\s_-]+((?:extra|ultra|semi|demi)?[\s_-]?(?:thin|hairline|light|regular|book|normal|roman|medium|bold|black|heavy))$/i);
+  if (!m || m[1].length < 2) return { family: name.trim(), weight: null };
+  const word = m[2].toLowerCase().replace(/[_-]/g, " ");
+  const hit = STYLE_WORDS.find(([re]) => re.test(word));
+  return { family: m[1], weight: hit ? hit[1] : null };
 }

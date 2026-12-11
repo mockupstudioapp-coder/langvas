@@ -19,6 +19,10 @@
   .grid img { width: 100%; height: 360px; object-fit: cover; display: block; }
   footer { background: #1a1a1a; color: #ffffff; padding: 48px; }
   p { max-width: 720px; line-height: 1.5; }
+  /* Alias wie bei vielen Shops: zeigt nur auf eine lokal installierte Schrift, gerendert wird die Webfont dahinter */
+  @font-face { font-family: kae-stempel; src: local("Kiosk Stempel Nirgends"); font-weight: 700; }
+  @font-face { font-family: "Kiosk Stempel Bold"; src: url(/fonts/SpaceGrotesk-Bold.woff2) format("woff2"); }
+  .stempel { font-family: kae-stempel, "Kiosk Stempel Bold", Georgia, serif; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -44,6 +48,6 @@
   <p>Ob Paket abholen, Lotto oder nur kurz Hallo sagen: Bei uns ist jeder willkommen. Ohne Schnickschnack, mit Herz.</p>
   <a class="btn" href="/ueber-uns.html">Mehr über uns</a>
 </section>
-<footer><p>Kiosk am Eck · Eckstraße 1 · täglich 6–22 Uhr</p></footer>
+<footer><p class="stempel">Seit 1987</p><p>Kiosk am Eck · Eckstraße 1 · täglich 6–22 Uhr</p></footer>
 </body>
 </html>

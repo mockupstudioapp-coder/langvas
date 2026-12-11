@@ -104,7 +104,7 @@ export function measuredSummary(b: MeasuredBrand): string {
   lines.push("Farben (gemessen, Anteil an Fläche ohne Bilder / an Textzeichen):");
   for (const c of b.colors) lines.push(`- ${c.hex} (${c.name}): Fläche ${pct(c.surface)}, Text ${pct(c.text)}, Rollen: ${c.roles.join(", ")}`);
   lines.push(`Bilder bedecken ${pct(b.imageShare)} der Seite.`);
-  for (const f of b.fonts) lines.push(`Schrift ${f.role}: ${f.family} (${f.weights.join("/")})${f.loaded ? "" : ", keine Webfont geladen"}`);
+  for (const f of b.fonts) lines.push(`Schrift ${f.role}: ${f.family} (${f.weights.join("/")})${f.loaded ? "" : ", keine Webfont geladen"}${f.alias ? `, im CSS als ${f.alias}` : ""}`);
   if (b.title) {
     const t = b.title;
     lines.push(

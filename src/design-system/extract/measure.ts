@@ -53,6 +53,8 @@ export async function measureSite(input: string, store: Store, runId: string): P
     }
     const dismissed = await page.evaluate(`(${DISMISS_JS})()`).catch(() => null);
     if (dismissed) await new Promise((r) => setTimeout(r, 600));
+    // Schriften fertig laden lassen, sonst steht ein Alias noch auf „loading“ statt „error“.
+    await page.evaluate(`Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))])`).catch(() => null);
     const raw = (await page.evaluate(`(${COLLECT_JS})(${JSON.stringify({ maxScreens: 8 })})`)) as RawPage;
     if (raw.mainText.trim().length < 60 && raw.heads.length === 0) throw new Error("Auf der Seite war kaum etwas zu lesen. Vielleicht blockt sie automatische Besucher.");
     const shot = await page.screenshot({ type: "jpeg", quality: 72 });
