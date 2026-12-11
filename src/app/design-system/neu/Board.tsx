@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import type { DsQuestion } from "@/design-system/extract/decide";
 import type { DsRun } from "@/design-system/extract/run";
+import type { FocusKind } from "./Correct";
 import s from "./ds.module.css";
 
 /**
@@ -43,11 +44,20 @@ function host(url: string) {
   }
 }
 
-function Tile({ state, name, sub, children, wide }: { state: TileState; name: string; sub: string; children?: React.ReactNode; wide?: boolean }) {
-  const cls = [s.tile, state === "empty" ? s.tileEmpty : "", state === "ask" ? s.tileAsk : "", wide ? s.tileWide : ""].join(" ");
-  if (wide) return <div className={cls}>{children}</div>;
+function Tile({ state, name, sub, children, wide, onClick, focused }: { state: TileState; name: string; sub: string; children?: React.ReactNode; wide?: boolean; onClick?: () => void; focused?: boolean }) {
+  const cls = [s.tile, state === "empty" ? s.tileEmpty : "", state === "ask" ? s.tileAsk : "", wide ? s.tileWide : "", onClick ? s.tileClick : "", focused ? s.tileFocus : ""].join(" ");
+  const click = onClick ? { onClick, role: "button", tabIndex: 0, title: "Korrigieren oder erklären", onKeyDown: (e: React.KeyboardEvent) => (e.key === "Enter" ? onClick() : undefined) } : {};
+  const hint = onClick ? <span className={s.editHint}>Korrigieren</span> : null;
+  if (wide)
+    return (
+      <div className={cls} {...click}>
+        {children}
+        {hint}
+      </div>
+    );
   return (
-    <div className={cls}>
+    <div className={cls} {...click}>
+      {hint}
       <div className={s.visual}>{state === "empty" ? <span className={s.visualPlus}>+</span> : state === "run" && !children ? <span className={s.spinner} /> : state === "wait" ? null : children}</div>
       <div className={s.tileName}>{name}</div>
       <div className={`${s.tileSub} ${state === "ask" ? s.tileSubAmber : ""}`}>{sub}</div>
@@ -57,7 +67,7 @@ function Tile({ state, name, sub, children, wide }: { state: TileState; name: st
   );
 }
 
-export function Board({ run, skipped, deciding }: { run: DsRun | null; skipped: Set<string>; deciding: boolean }) {
+export function Board({ run, skipped, deciding, focus, onFocus }: { run: DsRun | null; skipped: Set<string>; deciding: boolean; focus: FocusKind | null; onFocus: (k: FocusKind) => void }) {
   const b = run?.brand ?? null;
   const m = run?.measure ?? null;
   const steps = run?.steps;
@@ -74,6 +84,8 @@ export function Board({ run, skipped, deciding }: { run: DsRun | null; skipped: 
     return n ? `${n} Entscheidung${n > 1 ? "en" : ""} offen` : sub;
   };
   const ess = run?.essence ?? null;
+  /** Kacheln sind anklickbar, sobald das Modell steht. */
+  const edit = (k: FocusKind) => (ess ? { onClick: () => onFocus(k), focused: focus === k } : {});
 
   // Hausschrift für das „Aa“ laden, aber nur von bekannten Schrift-Diensten
   const fontCss = (b?.fontCss ?? []).filter((u) => FONT_HOSTS.test(u)).slice(0, 3);
@@ -92,7 +104,7 @@ export function Board({ run, skipped, deciding }: { run: DsRun | null; skipped: 
   }, [fontCss.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stage = !run ? "empty" : deciding ? "deciding" : Object.values(run.steps).every((x) => x.status === "done") ? "ready" : "growing";
-  const name = b?.name ?? null;
+  const name = ess?.name ?? b?.name ?? null;
 
   // Logos
   const uploadLogos = (run?.input.uploads ?? []).filter((u) => /logo/i.test(u.origin) || u.src.endsWith(".png"));
@@ -107,13 +119,17 @@ export function Board({ run, skipped, deciding }: { run: DsRun | null; skipped: 
   // Schrift
   const head = b?.fonts.find((f) => f.role === "Überschriften");
   const body = b?.fonts.find((f) => f.role === "Fließtext");
+  // Angezeigte Namen aus dem Modell (nach Korrektur), gezeichnet wird mit der Website-Schrift
+  const headName = ess?.fixed.fonts.find((f) => f.role === "Überschriften")?.family ?? head?.family;
+  const bodyName = ess?.fixed.fonts.find((f) => f.role === "Fließtext")?.family ?? body?.family;
   const t = b?.title;
   const titleSub = t ? `Titel: ${weightName(t.weight)}, ${t.sizePx >= t.bodyPx * 3 ? "groß" : t.sizePx >= t.bodyPx * 2 ? "mittel" : "klein"}, ${t.case === "upper" ? "Versalien" : { left: "links", center: "mittig", right: "rechts", mixed: "gemischt" }[t.align]}` : head ? `${head.family}` : "keine Überschriften gefunden";
 
   // Bildstil
   const pics = [...(m?.images ?? []), ...(run?.input.uploads ?? []).filter((u) => !/logo/i.test(u.origin) && !u.src.endsWith(".png"))];
-  const worlds = run?.look?.imageWorlds ?? [];
-  const cover = worlds[0]?.images?.[0] != null ? (pics[worlds[0].images[0]] ?? pics[0]) : pics[0];
+  const rawWorlds = run?.look?.imageWorlds ?? [];
+  const worlds = ess ? ess.imageWorlds.filter((w) => w.name !== "Noch offen") : rawWorlds;
+  const cover = rawWorlds[0]?.images?.[0] != null ? (pics[rawWorlds[0].images[0]] ?? pics[0]) : pics[0];
 
   // Haltung
   const texts = run?.texts ?? null;
@@ -122,6 +138,11 @@ export function Board({ run, skipped, deciding }: { run: DsRun | null; skipped: 
   const dark = [...(b?.colors ?? [])].filter((c) => c.surface + c.text + c.buttons * 0.05 > 0.01).sort((x, y) => lum(x.hex) - lum(y.hex))[0];
   const boxBg = dark && lum(dark.hex) < 0.12 ? dark.hex : "#1c1c1e";
 
+  const stanceText: string | null = ess ? (ess.stance?.statement ?? null) : stanceDropped ? null : (texts?.stance?.statement ?? null);
+  const stanceSrc = ess?.stance?.origin.source === "Erklärt in der Einrichtung" ? "von euch formuliert" : `${run?.checks?.stance ? `aus ${host(texts?.stance?.source ?? "")}` : "abgeleitet, ohne wörtlichen Beleg"}${stanceQ?.answer === "yes" ? " · bestätigt" : ""}`;
+  const princ = ess ? ess.principles.map((p) => ({ name: p.name, unsure: p.origin.method === "inferred" })) : (texts?.principles ?? []).map((p, i) => ({ name: p.name, unsure: run?.checks?.principles[i] === false }));
+  const voiceAddr = ess?.voice.address ?? texts?.voice.address ?? "";
+  const voiceTone = ess?.voice.tone ?? texts?.voice.tone ?? [];
   const haltState: TileState = !run ? "empty" : !done("texts") ? pending("texts") : askState(["stance"], "done");
   const pillCls = stage === "ready" ? s.pillOk : stage === "empty" ? "" : s.pillBlue;
   const pill = stage === "empty" ? "wartet auf Quelle" : stage === "growing" ? "entsteht …" : stage === "deciding" ? "fast fertig" : "fertig";
@@ -133,12 +154,21 @@ export function Board({ run, skipped, deciding }: { run: DsRun | null; skipped: 
     <div className={s.preview}>
       <div className={s.board}>
         <div className={s.boardHead}>
-          <span className={s.boardTitle}>{name ? `${name} Design System` : "Dein Design System"}</span>
+          <span className={s.boardTitle}>
+            {ess ? (
+              <button className={s.nameBtn} onClick={() => onFocus("name")} title="Namen korrigieren">
+                {name}
+              </button>
+            ) : (
+              (name ?? "Dein")
+            )}{" "}
+            Design System
+          </span>
           <span className={`${s.pill} ${pillCls}`}>{pill}</span>
         </div>
         <div className={s.grid}>
           {/* Haltung und Prinzipien */}
-          <Tile wide state={haltState} name="Haltung und Prinzipien" sub="">
+          <Tile wide state={haltState} name="Haltung und Prinzipien" sub="" {...edit("haltung")}>
             {haltState === "empty" ? (
               <>
                 <div className={s.stanceBox} style={{ background: "#f4f3f0", display: "grid", placeItems: "center" }}>
@@ -170,15 +200,12 @@ export function Board({ run, skipped, deciding }: { run: DsRun | null; skipped: 
               </>
             ) : (
               <>
-                <div className={s.stanceBox} style={{ background: texts?.stance && !stanceDropped ? boxBg : "#f4f3f0", color: texts?.stance && !stanceDropped ? "#fff" : "var(--muted)" }}>
+                <div className={s.stanceBox} style={{ background: stanceText ? boxBg : "#f4f3f0", color: stanceText ? "#fff" : "var(--muted)" }}>
                   <span className={s.stanceCap}>HALTUNG</span>
-                  {texts?.stance && !stanceDropped ? (
+                  {stanceText ? (
                     <>
-                      <span className={s.stanceText}>„{texts.stance.statement.replace(/^„|“$/g, "")}“</span>
-                      <span className={s.stanceSrc}>
-                        {run?.checks?.stance ? `aus ${host(texts.stance.source)}` : "abgeleitet, ohne wörtlichen Beleg"}
-                        {stanceQ?.answer === "yes" ? " · bestätigt" : ""}
-                      </span>
+                      <span className={s.stanceText}>„{stanceText.replace(/^„|“$/g, "")}“</span>
+                      <span className={s.stanceSrc}>{stanceSrc}</span>
                     </>
                   ) : (
                     <span style={{ fontSize: 12, lineHeight: 1.4 }}>{stanceDropped ? "Bewusst ohne Haltung. Prinzipien und Ausdruck entscheiden." : "Keine klare Haltung in den Texten gefunden."}</span>
@@ -188,16 +215,16 @@ export function Board({ run, skipped, deciding }: { run: DsRun | null; skipped: 
                   <div className={s.tileName} style={{ margin: 0 }}>Haltung und Prinzipien</div>
                   {haltState === "ask" && <div className={`${s.tileSub} ${s.tileSubAmber}`} style={{ margin: "2px 0 0" }}>1 Entscheidung offen</div>}
                   <ul className={s.principles}>
-                    {(texts?.principles ?? []).slice(0, 4).map((p, i) => (
+                    {princ.slice(0, 4).map((p, i) => (
                       <li key={i}>
                         <span>{i + 1}</span>
                         <span>
                           {p.name}
-                          {run?.checks?.principles[i] === false && <span className={s.unsure}> · abgeleitet</span>}
+                          {p.unsure && <span className={s.unsure}> · abgeleitet</span>}
                         </span>
                       </li>
                     ))}
-                    {!texts?.principles.length && <li className={s.wideHint}>Keine Prinzipien gefunden, die man im Material sieht.</li>}
+                    {!princ.length && <li className={s.wideHint}>Keine Prinzipien gefunden, die man im Material sieht.</li>}
                   </ul>
                   {haltState === "done" && <span className={s.badgeDone} style={{ top: 6, bottom: "auto", right: 6 }}>✓</span>}
                 </div>
@@ -206,7 +233,7 @@ export function Board({ run, skipped, deciding }: { run: DsRun | null; skipped: 
           </Tile>
 
           {/* Logos */}
-          <Tile state={!run ? "empty" : !done("measure") ? pending("measure") : askState(["logo"], "done")} name="Logos" sub={!run ? "wartet auf Quelle" : !done("measure") ? (isRun("measure") ? "wird gesucht …" : "wartet …") : askSub(["logo"], logos.length > 1 ? `${logos.length} Varianten` : logos.length ? "1 Logo" : "kein Logo gefunden")}>
+          <Tile state={!run ? "empty" : !done("measure") ? pending("measure") : askState(["logo"], "done")} {...edit("logos")} name="Logos" sub={!run ? "wartet auf Quelle" : !done("measure") ? (isRun("measure") ? "wird gesucht …" : "wartet …") : askSub(["logo"], logos.length > 1 ? `${logos.length} Varianten` : logos.length ? "1 Logo" : "kein Logo gefunden")}>
             {done("measure") && (
               <div style={{ position: "absolute", inset: 0, background: logoBg, display: "grid", placeItems: "center" }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -216,7 +243,7 @@ export function Board({ run, skipped, deciding }: { run: DsRun | null; skipped: 
           </Tile>
 
           {/* Farben */}
-          <Tile state={!run ? "empty" : !done("measure") ? pending("measure") : askState(["color"], "done")} name="Farben" sub={!run ? "wartet auf Quelle" : !done("measure") ? (isRun("measure") ? "wird gemessen …" : "wartet …") : askSub(["color"], `${colors.length} Tokens`)}>
+          <Tile state={!run ? "empty" : !done("measure") ? pending("measure") : askState(["color"], "done")} {...edit("farben")} name="Farben" sub={!run ? "wartet auf Quelle" : !done("measure") ? (isRun("measure") ? "wird gemessen …" : "wartet …") : askSub(["color"], `${colors.length} Tokens`)}>
             {done("measure") && (
               <div className={s.stripes} style={{ position: "absolute", inset: 0 }}>
                 {colors.map((c) => (
@@ -227,33 +254,33 @@ export function Board({ run, skipped, deciding }: { run: DsRun | null; skipped: 
           </Tile>
 
           {/* Schrift und Titelbau */}
-          <Tile state={!run ? "empty" : !done("measure") ? pending("measure") : askState(["font"], "done")} name="Schrift und Titelbau" sub={!run ? "wartet auf Quelle" : !done("measure") ? (isRun("measure") ? "wird erkannt …" : "wartet …") : askSub(["font"], titleSub)}>
+          <Tile state={!run ? "empty" : !done("measure") ? pending("measure") : askState(["font"], "done")} {...edit("schrift")} name="Schrift und Titelbau" sub={!run ? "wartet auf Quelle" : !done("measure") ? (isRun("measure") ? "wird erkannt …" : "wartet …") : askSub(["font"], titleSub)}>
             {done("measure") && head && (
               <>
                 <span className={s.aa} style={{ fontFamily: `"${head.family}", ${/serif|georgia|times|garamond/i.test(head.family) && !/sans/i.test(head.family) ? "serif" : "sans-serif"}`, fontWeight: t?.weight ?? 700, color: t?.colors[0] ?? "#0b1b4d" }}>
                   Aa
                 </span>
                 <span className={s.fontNote}>
-                  {head.family} {weightName(t?.weight ?? head.weights[0] ?? 400)}
-                  {body && body.family !== head.family ? ` / ${body.family}` : body ? ` / ${weightName(body.weights[0] ?? 400)}` : ""}
+                  {headName} {weightName(t?.weight ?? head.weights[0] ?? 400)}
+                  {body && bodyName !== headName ? ` / ${bodyName}` : body ? ` / ${weightName(body.weights[0] ?? 400)}` : ""}
                 </span>
               </>
             )}
           </Tile>
 
           {/* Bildstil */}
-          <Tile state={!run ? "empty" : !done("look") ? (done("measure") ? "run" : "wait") : "done"} name="Bildstil" sub={!run ? "wartet auf Quelle" : !done("look") ? (done("measure") ? "wird angesehen …" : "wartet …") : `aus ${pics.length} Bild${pics.length === 1 ? "" : "ern"}${worlds.length > 1 ? ` · ${worlds.length} Welten` : ""}`}>
+          <Tile state={!run ? "empty" : !done("look") ? (done("measure") ? "run" : "wait") : "done"} {...edit("bildstil")} name="Bildstil" sub={!run ? "wartet auf Quelle" : !done("look") ? (done("measure") ? "wird angesehen …" : "wartet …") : `aus ${pics.length} Bild${pics.length === 1 ? "" : "ern"}${worlds.length > 1 ? ` · ${worlds.length} Welten` : ""}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {done("measure") && cover && <img className={s.cover} src={cover.src} alt="" style={{ position: "absolute", inset: 0, opacity: done("look") ? 1 : 0.35 }} />}
           </Tile>
 
           {/* Tonalität */}
-          <Tile state={!run ? "empty" : !done("texts") ? pending("texts") : "done"} name="Tonalität" sub={!run ? "wartet auf Quelle" : !done("texts") ? (isRun("texts") ? "wird gelesen …" : "wartet …") : [texts?.voice.address, ...(texts?.voice.tone ?? [])].filter(Boolean).slice(0, 3).join(", ")}>
+          <Tile state={!run ? "empty" : !done("texts") ? pending("texts") : "done"} {...edit("ton")} name="Tonalität" sub={!run ? "wartet auf Quelle" : !done("texts") ? (isRun("texts") ? "wird gelesen …" : "wartet …") : [voiceAddr, ...voiceTone].filter(Boolean).slice(0, 3).join(", ")}>
             {done("texts") && texts && (
               <>
                 <span className={s.voiceQuote} style={{ color: boxBg }}>„{(texts.voice.sample || texts.voice.houseMove).replace(/^„|“$/g, "").slice(0, 70)}“</span>
                 <span className={s.toneChips}>
-                  {[texts.voice.address, ...texts.voice.tone].filter(Boolean).slice(0, 3).map((x) => (
+                  {[voiceAddr, ...voiceTone].filter(Boolean).slice(0, 3).map((x) => (
                     <span key={x} className={s.tone}>
                       {x}
                     </span>
@@ -264,7 +291,7 @@ export function Board({ run, skipped, deciding }: { run: DsRun | null; skipped: 
           </Tile>
 
           {/* Skills */}
-          <Tile state={!run ? "empty" : !ess ? pending("decide") : "done"} name="Skills" sub={!run ? "wartet auf Quelle" : !ess ? (isRun("decide") ? "wird zugeordnet …" : "wartet …") : `${ess.media.filter((x) => x.status !== "missing").length} Formate`}>
+          <Tile state={!run ? "empty" : !ess ? pending("decide") : "done"} {...edit("skills")} name="Skills" sub={!run ? "wartet auf Quelle" : !ess ? (isRun("decide") ? "wird zugeordnet …" : "wartet …") : `${ess.media.filter((x) => x.status !== "missing").length} Formate`}>
             {ess && (
               <span className={s.media}>
                 {ess.media.map((x) => (

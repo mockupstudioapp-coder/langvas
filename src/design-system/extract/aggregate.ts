@@ -190,7 +190,8 @@ export function aggregate(m: SiteMeasure): MeasuredBrand {
     .sort((a, b) => b.share - a.share);
 
   // Schriften
-  const loaded = new Set(raw.fontFaces.map((f) => f.replace(/\s+\d+.*$/, "").toLowerCase()));
+  // Schlüssel „Familie Gewicht [italic]“; Gewicht kann auch „bold“, „normal“ oder „100 900“ sein
+  const loaded = new Set(raw.fontFaces.map((f) => f.replace(/\s+(\d+|normal|bold|bolder|lighter)(\s.*)?$/i, "").trim().toLowerCase()));
   const famAcc = new Map<string, { h: number; b: number; weights: Set<number> }>();
   for (const [k, n] of Object.entries(raw.fonts)) {
     const [family, weight, role] = k.split("|");
@@ -294,7 +295,8 @@ function measureTitle(heads: SiteMeasure["raw"]["heads"], bodyPx: number, nameOf
 
 export function brandName(m: SiteMeasure): string {
   const site = m.raw.meta.siteName?.trim();
-  if (site) return site.slice(0, 60);
+  // „pickem.store“ ist ein Domainname, kein Markenname: dann lieber den Seitentitel nehmen
+  if (site && !/^[\w-]+(\.[\w-]+)*\.[a-z]{2,}$/i.test(site)) return site.slice(0, 60);
   const t = m.title.split(/\s[|–—·-]\s/).map((s) => s.trim()).filter(Boolean);
   const host = new URL(m.finalUrl || m.url).hostname.replace(/^www\./, "");
   const short = t.sort((a, b) => a.length - b.length)[0];

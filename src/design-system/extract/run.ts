@@ -5,6 +5,7 @@ import type { Store } from "@/storage/store";
 import { aggregate } from "./aggregate";
 import { buildQuestions, type DsQuestion } from "./decide";
 import { buildEssence } from "./essence";
+import { describeTarget, mockFeedback, readFeedback, type DsCorrection, type DsTarget, type FeedbackOut } from "./feedback";
 import { measureSite } from "./measure";
 import { mockLook, mockTexts, readLook, readTexts, type LookOut, type QuoteCheck, type TextsOut } from "./read";
 import type { DsImage, MeasuredBrand, SiteMeasure } from "./types";
@@ -35,6 +36,8 @@ export interface DsRun {
   questions: DsQuestion[];
   essence: BrandEssence | null;
   essenceErrors: string[];
+  /** Erklärungen der Marke (Korrigieren). Fehlt bei älteren Läufen. */
+  corrections?: DsCorrection[];
   costUsd: number;
 }
 
@@ -119,7 +122,7 @@ export async function runStep(run: DsRun, step: DsStep, store: Store, deps: { ll
 
 export function rebuild(r: DsRun) {
   if (!r.measure || !r.brand) return;
-  const out = buildEssence({ id: r.id, measure: r.measure, brand: r.brand, uploads: r.input.uploads, look: r.look, texts: r.texts, checks: r.checks, questions: r.questions });
+  const out = buildEssence({ id: r.id, measure: r.measure, brand: r.brand, uploads: r.input.uploads, look: r.look, texts: r.texts, checks: r.checks, questions: r.questions, corrections: r.corrections ?? [] });
   r.essence = out.essence;
   r.essenceErrors = out.errors;
 }
@@ -133,4 +136,80 @@ export function answer(run: DsRun, questionId: string, optionId: string): DsRun 
   rebuild(r);
   r.updatedAt = new Date().toISOString();
   return r;
+}
+
+const sameTarget = (a: DsTarget, b: DsTarget) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Eine Erklärung übernehmen. Gibt bei einer Rückfrage den Lauf unverändert und die Frage zurück.
+ * replaceId: „Nicht ganz“ ersetzt eine frühere Korrektur derselben Angabe.
+ */
+export async function explain(
+  run: DsRun,
+  input: { target: DsTarget; text: string; replaceId?: string | null },
+  deps: { llm?: LlmProvider } = {},
+): Promise<{ run: DsRun; correction: DsCorrection | null; question: string | null }> {
+  if (!run.essence) throw new Error("Erst fertig einlesen");
+  const questionId = input.target.kind === "question" ? input.target.id : undefined;
+  const target = questionId ? questionTarget(run, questionId) : input.target;
+  const d = describeTarget(run.essence, target, run.questions);
+  if (!d) throw new Error("Diese Angabe gibt es nicht mehr");
+  const key = process.env.FAL_KEY;
+  let cost = 0;
+  const llm = deps.llm ?? (key ? new FalLlm(key, (u) => void (cost += u.costUsd ?? 0)) : null);
+  const earlier = (run.corrections ?? []).filter((c) => sameTarget(c.target, target) && c.id !== input.replaceId).map((c) => c.text);
+  const patch: FeedbackOut = llm
+    ? await readFeedback(llm, { brand: run.essence.name, label: d.label, current: d.current, text: input.text, earlier, kind: target.kind })
+    : mockFeedback({ label: d.label, text: input.text, kind: target.kind });
+  const r: DsRun = structuredClone(run);
+  r.costUsd = Math.round((r.costUsd + cost) * 10000) / 10000;
+  if (!patch.understood && patch.question) return { run: r, correction: null, question: patch.question };
+  const correction: DsCorrection = { id: `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, target, label: d.label, text: input.text, patch, ...(questionId ? { questionId } : {}), at: new Date().toISOString() };
+  r.corrections = [...(r.corrections ?? []).filter((c) => c.id !== input.replaceId), correction];
+  if (questionId) {
+    const qid = questionId;
+    const q = r.questions.find((x) => x.id === qid);
+    if (q) {
+      if (!q.options.some((o) => o.id === "explained")) q.options.push({ id: "explained", label: "Eigene Erklärung", detail: input.text.slice(0, 160) });
+      q.answer = "explained";
+    }
+  }
+  rebuild(r);
+  r.updatedAt = new Date().toISOString();
+  return { run: r, correction, question: null };
+}
+
+export function undoCorrection(run: DsRun, id: string): DsRun {
+  const r: DsRun = structuredClone(run);
+  const c = (r.corrections ?? []).find((x) => x.id === id);
+  r.corrections = (r.corrections ?? []).filter((x) => x.id !== id);
+  const qid = c?.questionId ?? (c?.target.kind === "question" ? c.target.id : undefined);
+  if (qid) {
+    const q = r.questions.find((x) => x.id === qid);
+    if (q && q.answer === "explained" && !r.corrections.some((x) => x.questionId === qid || (x.target.kind === "question" && x.target.id === qid))) q.answer = null;
+  }
+  rebuild(r);
+  r.updatedAt = new Date().toISOString();
+  return r;
+}
+
+/**
+ * Eine Erklärung auf einer Entscheidungskarte betrifft meist eine bestimmte Angabe:
+ * Haltung → Haltung, „Ist X eure Schrift?“ → diese Schrift, Frage mit Hexwert → diese Farbe.
+ */
+function questionTarget(run: DsRun, qid: string): DsTarget {
+  const q = run.questions.find((x) => x.id === qid);
+  const e = run.essence;
+  if (!q || !e) return { kind: "question", id: qid };
+  if (q.kind === "stance") return { kind: "stance" };
+  if (q.kind === "font") {
+    const f = e.fixed.fonts.find((x) => x.role === "Überschriften");
+    if (f?.id) return { kind: "font", id: f.id };
+  }
+  if (q.kind === "open" || q.kind === "color") {
+    const hexes = [q.title, ...q.evidence, ...q.options.map((o) => o.detail)].join(" ").match(/#[0-9a-f]{6}/gi) ?? [];
+    const hit = e.fixed.colors.find((c) => hexes.some((h) => h.toLowerCase() === c.hex.toLowerCase()));
+    if (hit && (q.kind === "open" || new Set(hexes.map((h) => h.toLowerCase())).size === 1)) return { kind: "color", id: hit.id };
+  }
+  return { kind: "question", id: qid };
 }

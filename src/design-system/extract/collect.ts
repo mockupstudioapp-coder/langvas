@@ -211,7 +211,7 @@ export const COLLECT_JS = String.raw`async (opts) => {
   }
   const meta = (sel) => { const m = document.querySelector(sel); return m ? (m.getAttribute('content') || '').slice(0, 300) : ''; };
   const fontFaces = [];
-  try { document.fonts.forEach((f) => { if (f.status === 'loaded') { const k = f.family.replace(/["']/g, '') + ' ' + f.weight + (f.style === 'italic' ? ' italic' : ''); if (fontFaces.indexOf(k) < 0 && fontFaces.length < 40) fontFaces.push(k); } }); } catch (e) {}
+  try { document.fonts.forEach((f) => { if (f.status !== 'error') { const k = f.family.replace(/["']/g, '') + ' ' + f.weight + (f.style === 'italic' ? ' italic' : ''); if (fontFaces.indexOf(k) < 0 && fontFaces.length < 40) fontFaces.push(k); } }); } catch (e) {}
   const fontLinks = Array.from(document.querySelectorAll('link[href*="fonts.googleapis.com"], link[href*="use.typekit.net"], link[href*="fonts.bunny.net"]')).map((l) => l.href).slice(0, 5);
 
   return {

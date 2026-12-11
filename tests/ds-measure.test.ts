@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { aggregate } from "@/design-system/extract/aggregate";
 import { measureSite } from "@/design-system/extract/measure";
-import { answer, newRun, runStep, type DsRun } from "@/design-system/extract/run";
+import { answer, explain, newRun, runStep, undoCorrection, type DsRun } from "@/design-system/extract/run";
 import type { LlmProvider } from "@/pipeline/providers";
 import type { SiteMeasure } from "@/design-system/extract/types";
 import { createMemoryStore } from "@/storage/store";
@@ -127,6 +127,43 @@ describe.skipIf(!chrome)("Einlese-Lauf (Schritte, Karten, Modell)", () => {
     expect(without.essence?.stance).toBeNull();
     const confirmed = answer(run, "stance", "yes");
     expect(confirmed.essence?.stance?.origin.method).toBe("confirmed");
+  });
+
+  it("übernimmt eigene Erklärungen: saisonale Farbe, Schriftname, Markenname, Rückfrage, Rückgängig", async () => {
+    const store = createMemoryStore();
+    let run: DsRun = newRun("ds-korr", base, []);
+    run = { ...run, measure, steps: { ...run.steps, measure: { status: "done" } }, brand: aggregate(measure) };
+    for (const step of ["look", "texts", "decide"] as const) run = await runStep(run, step, store, { llm: fakeLlm });
+    // Erklärung → Änderung, wie sie das Modell liefern würde
+    const reply = (patch: object): LlmProvider => ({ name: "fake", json: async () => ({ understood: true, question: null, action: "change", name: null, weight: null, context: null, text: null, learned: "x", ...patch }) as never });
+    const yellow = run.essence!.fixed.colors.find((c) => c.hex === "#F5C400")!.id;
+    let out = await explain(run, { target: { kind: "color", id: yellow }, text: "Das Gelb nutzen wir nur im Sommer." }, { llm: reply({ weight: "rarely", context: "nur im Sommer", learned: "Kioskgelb nur im Sommer, sonst selten." }) });
+    const use = out.run.essence!.color.uses.find((u) => u.color === yellow)!;
+    expect(use.context).toBe("nur im Sommer");
+    expect(use.uses.every((u) => u.weight === "rarely")).toBe(true);
+    expect(use.origin.method).toBe("confirmed");
+    expect(out.run.essence!.notes.at(-1)?.text).toBe("Kioskgelb nur im Sommer, sonst selten.");
+    // Schrift umbenennen: auch der Titelbau zieht nach
+    const head = out.run.essence!.fixed.fonts.find((f) => f.role === "Überschriften")!;
+    out = await explain(out.run, { target: { kind: "font", id: head.id! }, text: "Heißt bei uns Kiosk Serif." }, { llm: reply({ name: "Kiosk Serif" }) });
+    expect(out.run.essence!.fixed.fonts.find((f) => f.id === head.id)?.family).toBe("Kiosk Serif");
+    expect(out.run.essence!.title.font.family).toBe("Kiosk Serif");
+    // Markenname
+    out = await explain(out.run, { target: { kind: "name" }, text: "Wir schreiben uns KIOSK am Eck." }, { llm: reply({ name: "KIOSK am Eck" }) });
+    expect(out.run.essence!.name).toBe("KIOSK am Eck");
+    // Rückfrage ändert nichts
+    const asked = await explain(out.run, { target: { kind: "voice" }, text: "anders" }, { llm: reply({ understood: false, question: "Was genau klingt anders?" }) });
+    expect(asked.question).toBe("Was genau klingt anders?");
+    expect(asked.correction).toBeNull();
+    expect(asked.run.corrections?.length).toBe(3);
+    // Rückgängig stellt den gemessenen Stand wieder her
+    const undone = undoCorrection(out.run, out.run.corrections![0].id);
+    expect(undone.essence!.color.uses.find((u) => u.color === yellow)!.context).toBeUndefined();
+    // Entscheidungskarte mit eigener Erklärung beantworten
+    const q = run.questions[0];
+    const viaQ = await explain(run, { target: { kind: "question", id: q.id }, text: "Keins davon, wir sind einfach der Kiosk." }, { llm: reply({ learned: "Der Kiosk will einfach Kiosk sein." }) });
+    expect(viaQ.run.questions[0].answer).toBe("explained");
+    expect(viaQ.run.essenceErrors).toEqual([]);
   });
 
   it("Testbetrieb ohne Modelle liefert trotzdem ein gültiges Modell", async () => {

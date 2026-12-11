@@ -6,6 +6,7 @@ import type { DsQuestion } from "@/design-system/extract/decide";
 import type { DsRun, DsStep } from "@/design-system/extract/run";
 import type { DsImage } from "@/design-system/extract/types";
 import { Board, lum, weightName } from "./Board";
+import { CorrectPanel, Explainer, Learned, type FocusKind } from "./Correct";
 import s from "./ds.module.css";
 
 /**
@@ -62,6 +63,9 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
   const [tick, setTick] = useState(0);
   const [last, setLast] = useState<{ id: string; host: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [focus, setFocus] = useState<FocusKind | null>(null);
+  const [explainQ, setExplainQ] = useState<string | null>(null);
+  const [generalOpen, setGeneralOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const urlRef = useRef<HTMLInputElement>(null);
   const driving = useRef(false);
@@ -230,6 +234,7 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
     setHalted(false);
     setPicked({});
     setSkipped(new Set());
+    setFocus(null);
   };
 
   // Fortschritt in Prozent: fertige Schritte voll, laufender nach erwarteter Dauer (höchstens 90 %)
@@ -277,7 +282,9 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
 
       <div className={s.body}>
         <section className={s.left}>
-          {!run && !initialId && (
+          {run && focus && run.essence && <CorrectPanel run={run} focus={focus} onRun={setRun} onBack={() => setFocus(null)} />}
+
+          {!focus && !run && !initialId && (
             <>
               <span className={s.badge}>Schritt 1 von 5 · ca. 3 Minuten</span>
               <h1 className={s.h1}>Wo lebt deine Marke?</h1>
@@ -353,7 +360,7 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
 
           {!run && initialId && !error && <span className={s.spinner} />}
 
-          {run && (reading || (halted && !allDone)) && (
+          {!focus && run && (reading || (halted && !allDone)) && (
             <>
               <h1 className={s.h1}>
                 Open Canvas lernt
@@ -398,7 +405,7 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
             </>
           )}
 
-          {run && deciding && q && (
+          {!focus && run && deciding && q && (
             <>
               <span className={s.badge}>
                 Entscheidung {qIndex + 1} von {run.questions.length}
@@ -420,9 +427,21 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
                     </button>
                   );
                 })}
+                <button className={`${s.option} ${explainQ === q.id ? s.optionOn : ""}`} onClick={() => setExplainQ(explainQ === q.id ? null : q.id)} style={{ gridColumn: "1 / -1" }}>
+                  <div className={s.optionBody}>
+                    <div className={s.optionLabel}>Anders, ich erkläre es</div>
+                    <div className={s.optionDetail}>Keine Antwort passt? Sag in eigenen Worten, wie es bei euch ist.</div>
+                  </div>
+                  <span className={s.radio}>{explainQ === q.id ? "✓" : ""}</span>
+                </button>
               </div>
+              {explainQ === q.id && (
+                <div style={{ marginBottom: 18 }}>
+                  <Explainer key={q.id} run={run} target={{ kind: "question", id: q.id }} onRun={setRun} cta="Übernehmen und weiter" onDone={() => setExplainQ(null)} />
+                </div>
+              )}
               {q.evidence.length > 0 && <div className={s.evidence}>Beleg: {q.evidence.join(" · ")}</div>}
-              <div className={s.actions}>
+              <div className={s.actions} style={explainQ === q.id ? { display: "none" } : undefined}>
                 <button className={s.btnPrimary} onClick={() => void choose(q)} disabled={!!busy}>
                   {busy === `answer:${q.id}` ? "Speichert …" : "Weiter"}
                 </button>
@@ -431,10 +450,11 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
                 </button>
               </div>
               {open[1] && <div className={s.next}>Nächste: {open[1].title}</div>}
+              <p className={s.next}>Stimmt im Board rechts etwas nicht? Klick auf die Kachel und erklär es.</p>
             </>
           )}
 
-          {run && allDone && !deciding && (
+          {!focus && run && allDone && !deciding && (
             <>
               <span className={`${s.badge} ${run.essenceErrors.length ? s.badgeAmber : ""}`}>Eingelesen · {Math.round(totalMs(run) / 1000)} Sekunden</span>
               <h1 className={s.h1}>{name} ist eingelesen</h1>
@@ -447,6 +467,24 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
                   </div>
                 ))}
               </div>
+              <p className={s.boardHint}>Stimmt etwas nicht? Klick rechts auf eine Kachel und erklär es in eigenen Worten, z. B. dass eine Farbe nur saisonal ist.</p>
+              {(run.corrections ?? []).length > 0 && (
+                <div className={s.notes}>
+                  <div className={s.label} style={{ margin: 0 }}>Von euch erklärt ({(run.corrections ?? []).length})</div>
+                  {(run.corrections ?? []).map((c) => (
+                    <Learned key={c.id} run={run} c={c} onRun={setRun} onRedo={() => setGeneralOpen(true)} />
+                  ))}
+                </div>
+              )}
+              {generalOpen ? (
+                <div style={{ marginBottom: 20 }}>
+                  <Explainer run={run} target={{ kind: "general", about: "Allgemein" }} onRun={setRun} onDone={() => setGeneralOpen(false)} />
+                </div>
+              ) : (
+                <button className={s.rowBtn} style={{ marginBottom: 20, alignSelf: "flex-start" }} onClick={() => setGeneralOpen(true)}>
+                  Etwas anderes erklären
+                </button>
+              )}
               <div className={s.actions}>
                 <button className={s.btnPrimary} disabled title="Kommt als Nächstes">
                   Weiter: Skills & Regeln
@@ -484,7 +522,7 @@ export function DsSetup({ initialId }: { initialId: string | null }) {
           )}
         </section>
 
-        <Board run={run} skipped={skipped} deciding={deciding} />
+        <Board run={run} skipped={skipped} deciding={deciding} focus={focus} onFocus={(k) => setFocus((f) => (f === k ? null : k))} />
       </div>
     </div>
   );

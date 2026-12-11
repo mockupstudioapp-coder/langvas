@@ -80,6 +80,8 @@ export const FixedColorSchema = z.object({
 });
 
 export const FixedFontSchema = z.object({
+  /** Feste Kennung, bleibt auch nach einer Umbenennung gleich. */
+  id: z.string().optional(),
   family: z.string(),
   role: z.string(),
   weights: z.array(z.number()).default([]),
@@ -103,6 +105,8 @@ export const ColorUseSchema = z.object({
   role: z.string(),
   share: z.enum(["dominant", "supporting", "accent", "rare"]),
   uses: z.array(z.object({ as: z.string(), weight: WeightSchema })).min(1),
+  /** Wann die Farbe gilt, z. B. „nur saisonal, für Sommer-Sorten“. Fehlt = immer. */
+  context: z.string().optional(),
   ...withOrigin,
 });
 
@@ -216,6 +220,14 @@ export const SubBrandSchema = z.object({
   ...withOrigin,
 });
 
+/** Ein Satz, den die Marke selbst erklärt hat, mit Bezug. */
+export const NoteSchema = z.object({
+  about: z.string(),
+  text: z.string(),
+  weight: WeightSchema.optional(),
+  ...withOrigin,
+});
+
 export const BrandEssenceSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -241,6 +253,8 @@ export const BrandEssenceSchema = z.object({
   openQuestions: z.array(OpenQuestionSchema).default([]),
   /** Was das Modell ausdrücklich nicht abdeckt. Ehrlich statt vollständig. */
   notCovered: z.array(z.string()).default([]),
+  /** Was die Marke selbst erklärt hat („Gemerkt“-Sätze). Geht als Hinweis in jede Generierung. */
+  notes: z.array(NoteSchema).default([]),
 });
 export type BrandEssence = z.infer<typeof BrandEssenceSchema>;
 export type Principle = z.infer<typeof PrincipleSchema>;

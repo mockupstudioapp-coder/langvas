@@ -1,6 +1,7 @@
 import { BrandEssenceSchema, checkEssence, type BrandEssence, type Provenance, type Weight } from "@/contract/brand-essence";
 import { contrast } from "./aggregate";
 import type { DsQuestion } from "./decide";
+import { applyCorrections, type DsCorrection } from "./feedback";
 import type { LookOut, QuoteCheck, TextsOut } from "./read";
 import type { DsImage, DsLogo, MeasuredBrand, SiteMeasure } from "./types";
 
@@ -19,6 +20,7 @@ export interface EssenceInput {
   texts: TextsOut | null;
   checks: QuoteCheck | null;
   questions: DsQuestion[];
+  corrections?: DsCorrection[];
 }
 
 const choice = (qs: DsQuestion[], id: string) => {
@@ -38,7 +40,7 @@ export function buildEssence(input: EssenceInput): { essence: BrandEssence | nul
   let colors = brand.colors;
   for (const q of questions.filter((x) => x.kind === "color")) {
     const pick = q.answer ?? q.recommended;
-    if (pick === "both") continue;
+    if (pick === "both" || pick === "explained") continue;
     const drop = q.options.find((o) => o.id !== pick && o.id !== "both")?.id;
     colors = colors.filter((c) => c.id !== drop);
   }
@@ -83,7 +85,7 @@ export function buildEssence(input: EssenceInput): { essence: BrandEssence | nul
 
   // Schriften
   const fontQ = choice(questions, "font");
-  const fonts = brand.fonts.map((f) => ({ family: f.family, role: f.role, weights: f.weights, origin: measured(f.loaded ? undefined : fontQ === "own" ? "Laut Marke nur Ersatzschrift, eigene Schrift fehlt noch" : "Keine Webfont geladen") }));
+  const fonts = brand.fonts.map((f, i) => ({ id: `font-${i + 1}`, family: f.family, role: f.role, weights: f.weights, origin: measured(f.loaded ? undefined : fontQ === "own" ? "Laut Marke nur Ersatzschrift, eigene Schrift fehlt noch" : "Keine Webfont geladen") }));
 
   // Logos
   const logoPick = choice(questions, "logo");
@@ -186,5 +188,7 @@ export function buildEssence(input: EssenceInput): { essence: BrandEssence | nul
   };
   const parsed = BrandEssenceSchema.safeParse(draft);
   if (!parsed.success) return { essence: null, errors: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) };
-  return { essence: parsed.data, errors: checkEssence(parsed.data) };
+  const corrected = BrandEssenceSchema.safeParse(applyCorrections(parsed.data, input.corrections ?? []));
+  if (!corrected.success) return { essence: parsed.data, errors: corrected.error.issues.map((i) => `Korrektur: ${i.path.join(".")}: ${i.message}`) };
+  return { essence: corrected.data, errors: checkEssence(corrected.data) };
 }
