@@ -165,6 +165,21 @@ describe("MCP über HTTP", () => {
     expect((await post("tools/list", {}, agent, "https://example.org")).status).toBe(403);
   });
 
+  it("bietet Figma-Analyse über HTTP ohne persönlichen Figma-Zugang an", async () => {
+    const { result } = await (await post("tools/list", {})).json();
+    const names = result.tools.map((t: { name: string }) => t.name);
+    expect(names).toEqual(expect.arrayContaining(["inspect_figma_sources", "analyze_visual_grammar"]));
+    expect(names).not.toContain("read_figma_index");
+    const prompt = await (await post("prompts/get", { name: "onboard_figma", arguments: {
+      url: "https://www.figma.com/design/Example/File",
+    } })).json();
+    expect(prompt.result.messages[0].content.text).toContain("inspect_figma_sources");
+    const response = await (await post("tools/call", { name: "inspect_figma_sources", arguments: {
+      pages: [{ id: "p", name: "Archive" }],
+    } })).json();
+    expect(response.result.structuredContent.counts.pages).toEqual({ legacy: 1 });
+  });
+
   it("handelt MCP aus und trennt Freigaberechte bei jedem Aufruf", async () => {
     const init = await post("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } });
     expect((await init.json()).result.serverInfo.name).toBe("langvas");
