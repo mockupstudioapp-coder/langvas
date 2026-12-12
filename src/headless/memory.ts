@@ -52,7 +52,14 @@ export const variantReview = feedback.pick({brandId:true, designId:true, version
 const reviewEvent = z.strictObject({ kind:z.literal("review"), at:z.iso.datetime(), data:variantReview });
 type Review = z.infer<typeof variantReview> & { id:string; createdAt:string };
 
-const storedFeedback = feedback.extend({ review:reviewLink.optional(), why:z.string().trim().min(1).max(500), learning:learning.optional() });
+export const rememberedImage = z.strictObject({
+  sourceScope:z.string().optional(),
+  digest: z.string().regex(/^[a-f0-9]{64}$/),
+  avoid: z.string().trim().min(1).max(320),
+  allowModel: z.boolean(),
+  source: z.enum(["reference","project","job"]),
+});
+const storedFeedback = feedback.extend({ visual: rememberedImage.optional(), review:reviewLink.optional(), why:z.string().trim().min(1).max(500), learning:learning.optional() });
 export const eventSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("propose"), at: z.iso.datetime(), data: storedFeedback }),
   z.strictObject({ kind: z.literal("decide"), at: z.iso.datetime(), data: decision }),
@@ -62,6 +69,8 @@ export type JournalEvent = Event | z.infer<typeof reviewEvent>;
 
 /** Separate events per brand. An append must fail if another client claimed the same revision. */
 export interface Journal {
+  saveImage?(brand:string, digest:string, bytes:Buffer): Promise<unknown>;
+  readImage?(brand:string, digest:string): Promise<Buffer|null>;
   read(brand: string): Promise<JournalEvent[]>;
   append(brand: string, revision: number, event: JournalEvent): Promise<boolean>;
 }
@@ -127,7 +136,7 @@ function scopeKey(s: Entry["scope"]) {
 
 export function relevant(entries: Entry[], job: Assignment) {
   return entries.filter(e => {
-    if (e.brandId !== job.brandId || e.status !== "approved") return false;
+    if (e.visual || e.brandId !== job.brandId || e.status !== "approved") return false;
     const s = e.scope;
     if (e.replacedBy || (s.productId && s.productId !== job.productId)) return false;
     // The A4 path only knows print. Medium-bound decisions for other media stay out.
@@ -150,6 +159,20 @@ function reviewOf(event: z.infer<typeof reviewEvent>): Review {
 
 export class BrandMemory {
   constructor(private journal: Journal) {}
+
+  async freeze(brand:string, bytes:Buffer) {
+    if(!this.journal.saveImage)throw new DirectionError("Kein Bildspeicher eingerichtet.");
+    const digest=createHash("sha256").update(bytes).digest("hex");
+    await this.journal.saveImage(brandId.parse(brand),digest,bytes);
+    return digest;
+  }
+
+  async picture(brand:string, digest:string){
+    const bytes=await this.journal.readImage?.(brandId.parse(brand),rememberedImage.shape.digest.parse(digest));
+    if(!bytes || createHash("sha256").update(bytes).digest("hex")!==digest)
+      throw new DirectionError("Gespeichertes Vorbild fehlt oder wurde verändert.");
+    return bytes;
+  }
 
   async load(brand: string) {
     const events = await this.journal.read(brandId.parse(brand));

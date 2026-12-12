@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { link, mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { brandId, type JournalEvent, type Journal } from "./memory";
+import { rememberedImage, brandId, type JournalEvent, type Journal } from "./memory";
 import { stage, visualKey, visualRecord, type VisualKey, type VisualStore } from "./visual-store";
 
 /** Publish a complete file exclusively, including when two stdio clients share a home. */
@@ -46,6 +46,13 @@ export function localVisualStore(home: string): VisualStore {
 export function localJournal(home: string): Journal {
   const dir = (brand: string) => join(home, "memory", brandId.parse(brand));
   return {
+    saveImage:(brand,digest,bytes)=>publishBytes(dir(brand),rememberedImage.shape.digest.parse(digest)+".jpg",bytes),
+    async readImage(brand,digest){
+      return readFile(join(dir(brand),rememberedImage.shape.digest.parse(digest)+".jpg")).catch(e=>{
+        if(e.code==="ENOENT")return null;
+        throw e;
+      });
+    },
     async read(brand) {
       const root = dir(brand);
       const files = await readdir(root).catch(e => {
