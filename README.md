@@ -1,5 +1,7 @@
 # Langvas · Open Canvas (MVP)
 
+[Produktstruktur und Designsprache](docs/brand-architecture.md) beschreibt die Zuordnung von Unterprodukten und den Import gemischter Quellen.
+
 [Von Messdaten zur Creative Direction](docs/studies.md) zeigt, wie ein Agent Typografie, Farbpaare und Produktanordnung für ein neues Briefing zusammenführt.
 
 [Eine Figma-Datei als Markenquelle prüfen](docs/visual-grammar.md) erklärt, wie der MCP Altstände, Vorlagen und Schriftrollen in einer gemischten Datei unterscheidet.

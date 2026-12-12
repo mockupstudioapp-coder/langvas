@@ -11,7 +11,7 @@ import { visualId } from "./visual-store";
 export const visualSpec = z.strictObject({
   assignment: assignment.extend({ brandId: brandId.optional() }),
   creativeMode: z.enum(["free", "explore", "on-brand"]).optional()
-    .describe("Ohne brandId standardmäßig free, mit brandId on-brand. Explore nutzt die Marke als Ausgangspunkt für Varianten."),
+    .describe("Standard ist on-brand. Free nur ausdrücklich und ohne Markenbezug wählen. Explore nutzt die Marke als Ausgangspunkt für Varianten."),
   scene: z.string().trim().min(3).max(1200).describe("Konkretes Motiv und Komposition. Ausschließlich für das Bildmodell bestimmte Inhalte."),
   layer: z.enum(["background", "cutout"]).describe("Hintergrund mit Freiraum oder freigestelltes Dekorelement."),
   referenceIds: z.array(z.string().regex(/^[\w.-]{1,120}$/)).max(3).default([])
@@ -40,11 +40,16 @@ const hash = (x: string | Buffer) => createHash("sha256").update(x).digest("hex"
 export async function planVisual(core: CreativeDirection, raw: z.infer<typeof visualSpec>, mode: Mode) {
   const request = visualSpec.parse(raw);
   const { assignment: job, scene, layer, referenceIds } = request;
-  const creativeMode = request.creativeMode ?? (job.brandId ? "on-brand" : "free");
-  if (creativeMode === "free" && (job.brandId || referenceIds.length)) {
+  const creativeMode = request.creativeMode ?? "on-brand";
+  if (creativeMode === "free" && (job.brandId || job.productId || referenceIds.length)) {
     throw new DirectionError("Free benötigt einen Auftrag ohne Marke und ohne Markenreferenzen.");
   }
-  if (creativeMode !== "free" && !job.brandId) throw new DirectionError("Für diesen Modus fehlt die Marke.");
+  if (creativeMode !== "free" && !job.brandId) {
+    const route = core.identities.resolve(job.brief, job.productId);
+    if (!route.brandId) throw new DirectionError("Die Marke ist offen. Zielprodukt oder Designprofil auswählen.");
+    // Parse created a fresh request. Bind the resolved identity before hashing the preview.
+    job.brandId = route.brandId;
+  }
   const branded = job.brandId ? await core.direct({ ...job, brandId: job.brandId }) : undefined;
   const exemplars = branded?.exemplars ?? [];
   if (new Set(referenceIds).size !== referenceIds.length) throw new DirectionError("Jedes Vorbild nur einmal auswählen.");
@@ -94,7 +99,8 @@ export async function planVisual(core: CreativeDirection, raw: z.infer<typeof vi
     background: background ? "opaque" : "transparent", enable_web_search: false, enable_image_search: false,
   };
   // An explicit default is the same purchase as an inferred default. Preserve existing branded job IDs.
-  const canonical = { ...request, creativeMode: creativeMode === "explore" ? creativeMode : undefined };
+  // Normalize key order after inferring a previously missing brandId.
+  const canonical = visualSpec.parse({ ...request, creativeMode: creativeMode === "explore" ? creativeMode : undefined });
   const jobId = hash(JSON.stringify({ mode, request: canonical, endpoint, settings, references }));
   const preview = {
     jobId, mode, creativeMode, request, endpoint, settings, references, sources: signals.map(d => d.source),

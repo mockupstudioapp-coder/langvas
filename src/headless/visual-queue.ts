@@ -71,7 +71,7 @@ export class VisualQueue {
     if (this.mode === "fal" && !allowPaid) throw new DirectionError("Die Zustimmung zum kostenpflichtigen Auftrag fehlt.");
     const { preview, payload } = await planVisual(core, request, this.mode);
     if (preview.jobId !== jobId) throw new DirectionError("Auftrag oder Vorbilder geändert. Bitte mit prepare_visual neu prüfen.");
-    const key = { brandId: request.assignment.brandId ?? freeScope, jobId, mode: this.mode };
+    const key = { brandId: preview.request.assignment.brandId ?? freeScope, jobId, mode: this.mode };
     if (!await this.store.putOnce(key, { status: "submitting", at: Date.now() })) {
       return output(key, await this.current(key));
     }

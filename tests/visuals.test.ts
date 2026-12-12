@@ -36,7 +36,8 @@ describe("Nano-Bildaufträge", () => {
   it("plant freie Entwürfe ohne Abruf von Markenwissen oder Referenzen", async () => {
     const core = await localCore(root);
     const direct = vi.spyOn(core, "direct");
-    const free = { ...request, assignment: { ...request.assignment, brandId: undefined } };
+    const free = { ...request, creativeMode: "free" as const, assignment: { ...request.assignment, brandId: undefined } };
+    await expect(planVisual(core, { ...free, creativeMode: undefined }, "preview")).rejects.toThrow("Marke");
     const plan = await planVisual(core, free, "preview");
     expect(plan.preview).toMatchObject({ creativeMode: "free", references: [], sources: [] });
     expect(plan.payload.prompt).toBe(request.scene);
@@ -184,7 +185,7 @@ it("trennt MCP-Vorschau und Simulation und kann PNGs über mehrere HTTP-Sitzunge
     expect(await list(false)).not.toContain("generate_visual");
     expect(await list(true)).toContain("get_visual");
     const call = (name: string, args: object, mock = true) => post("tools/call", { name, arguments: args }, mock);
-    const free = { ...request, assignment: { application: "Test", brief: "Neue Richtung" } };
+    const free = { ...request, creativeMode: "free" as const, assignment: { application: "Test", brief: "Neue Richtung" } };
     const freePlan = (await call("prepare_visual", free)).structuredContent;
     expect(freePlan.creativeMode).toBe("free");
     await call("generate_visual", { request: freePlan.request, jobId: freePlan.jobId });

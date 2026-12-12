@@ -9,7 +9,7 @@ const context = {
   campaign: label.optional().describe("Stabile Kampagnenkennung, falls bekannt."),
 };
 export const assignment = z.strictObject({
-  brandId, ...context, brief: z.string().trim().min(3).max(4000),
+  brandId, productId: brandId.optional().describe("Eindeutiges Zielprodukt im konfigurierten Portfolio."), ...context, brief: z.string().trim().min(3).max(4000),
   format: z.literal("poster-a4").default("poster-a4"),
 });
 export type Assignment = z.infer<typeof assignment>;

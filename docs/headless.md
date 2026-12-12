@@ -94,11 +94,11 @@ Der Server zeigt den vollständigen Bildprompt, die Einstellungen, die ausgewäh
 
 | creativeMode | Eingabe | Verhalten |
 | --- | --- | --- |
-| `free` | Ohne `assignment.brandId` und ohne Markenreferenzen | Nur die Szene und die technischen Vorgaben für die Bildebene |
+| `free` | Ausdrücklich ohne Profil, Produkt und Markenreferenzen | Nur die Szene und die technischen Vorgaben für die Bildebene |
 | `explore` | Mit Marke | Die Palette bleibt Anker. Der Prompt lädt ausdrücklich zu einer neuen Perspektive oder Komposition ein. |
 | `on-brand` | Mit Marke | Die vorhandenen Gestaltungshinweise und ausgewählten Vorbilder fließen wie bisher ein. |
 
-Ohne `creativeMode` gilt mit Marke `on-brand` und ohne Marke `free`. Für eine freie Variante kann der Agent so starten.
+Ohne `creativeMode` gilt immer `on-brand`. Die Marke muss angegeben oder eindeutig aus dem [Produktverzeichnis](brand-architecture.md) auflösbar sein. Bei ungeklärtem Profil fragt der Agent nach. Für eine freie Variante kann der Agent so starten.
 
 ```json
 {

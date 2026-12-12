@@ -1,3 +1,4 @@
+import { configuredIdentities } from "./identity";
 import { z } from "zod";
 import { findAsset, listAssets, type BrandKit } from "@/contract/brand-kit";
 import { mmToPt } from "@/contract/design";
@@ -13,7 +14,7 @@ export interface Catalog {
 }
 
 export class CreativeDirection {
-  constructor(readonly catalog: Catalog, readonly memory: BrandMemory) {}
+  constructor(readonly catalog: Catalog, readonly memory: BrandMemory, readonly identities = configuredIdentities()) {}
 
   async brand(id: string) {
     const kit = await this.catalog.get(id);
@@ -22,6 +23,7 @@ export class CreativeDirection {
   }
 
   async direct(job: Assignment) {
+    this.identities.check(job);
     const base = await this.brand(job.brandId);
     const selection = selectDirection(base.directionProfile, asExemplars(base), "print", job.brief, job.application);
     const kit = withDirection(base, selection);

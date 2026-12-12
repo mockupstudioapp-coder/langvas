@@ -1,0 +1,45 @@
+# Welche Designsprache gehört zu welchem Produkt?
+
+Produktstruktur und visuelle Identität sind zwei getrennte Zuordnungen. Eine Serie kann sich ein Profil mit dem Verlag teilen. Eine andere Sendung desselben Verlags kann eine eigene Designsprache haben. Eine neue Kategorie darf zunächst offenbleiben. Format, Kampagne und Zielgruppe allein belegen keine neue Marke.
+
+## Mit gemischten Quellen beginnen
+
+Nutze mit einem verbundenen Agenten den MCP-Prompt `onboard_brand`. Übergib in `sources` Links und Hinweise auf die zugänglichen Dateien. Der Agent liest mit seinen Clients, prüft sichtbare Gestaltungsmerkmale und schlägt eine Zuordnung vor. Über `inspect_brand_sources` kann er einen vorläufigen Strukturvorschlag mit einzelnen Quellenausschnitten prüfen. Die Vorschau verändert weder die aktive Konfiguration noch das Markengedächtnis.
+
+Für den lokalen Import kann auch der folgende Befehl genutzt werden.
+
+```sh
+npm run --silent brand:inspect -- Handbuch.pdf Motiv.ai https://example.com https://www.figma.com/design/FILEKEY/demo
+```
+
+Der Befehl liest die angegebenen Dateien und Links und gibt JSON mit Auszügen auf der Konsole aus. Die Auszüge können vertraulich sein. Er startet keine Bildgenerierung. Fehlende Zugriffe sind pro Eingabe sichtbar. Bei einem Fehler bleiben die übrigen Ergebnisse erhalten.
+
+| Quelle | Lokaler Import | Offene Prüfung |
+| --- | --- | --- |
+| PDF | Text pro Seite | Scans, in Pfade umgewandelte Inhalte und gekürzte Texte visuell prüfen |
+| Illustrator | Text aus der PDF-kompatiblen Ansicht einer AI-Datei | Ohne diese Ansicht ist eine Vorschau erforderlich. Keine nativen Illustrator-Ebenen |
+| Website | Überschriften der gerenderten Seite mit Seitentitel | Navigation, eingebettete Produkte und Abschnitte mit gemischten Inhalten am Original prüfen |
+| Figma | Namen und Pfade bis Tiefe 3 mit lokalem `LANGVAS_FIGMA_TOKEN` | Detaillierte Ebenen und visuelle Messungen über den verbundenen Figma-Client lesen |
+
+Für Dateien gilt im lokalen Import eine Obergrenze von 64 MiB pro Datei. Für Websites wird der vorhandene Browser der Website-Analyse benötigt. Das CLI verarbeitet höchstens 2.000 Teile pro Gruppe. Die HTTP-Werkzeuge öffnen keine lokalen Dateipfade. Sie akzeptieren vorab gelesene Abschnitte im Feld `parts`. Beachte das HTTP-Limit von 256 KiB pro Anfrage.
+
+## Zuordnungen im Betrieb
+
+Als optionale Serverkonfiguration enthält `LANGVAS_BRAND_MAP` eine JSON-Liste. Die Produkte dürfen beliebig tief verschachtelt sein. Die Liste enthält höchstens 250 Einträge.
+
+```json
+[
+  { "id": "verlag", "name": "Verlag am Fluss", "brandId": "verlag" },
+  { "id": "journal", "name": "Flussjournal", "parentId": "verlag", "brandId": "verlag" },
+  { "id": "serie", "name": "Hafen Radio", "aliases": ["Hafenfunk"], "parentId": "verlag", "brandId": "radio" },
+  { "id": "fest", "name": "Sommerbühne", "parentId": "serie" }
+]
+```
+
+- `id` und `parentId` beschreiben die Zugehörigkeit. Die optionale `brandId` verweist auf das Designprofil. Diese Zuordnung legt kein Kit an. Ein eigenes Profil verwendet eigene Vorbilder, Studien und Feedback. Produkte mit derselben ID des Designprofils teilen dessen Markenwissen.
+- `resolve_brand_identity` sucht bekannte Bezeichnungen und Aliasse im Briefing. Ein Produkt ist spezifischer als seine ebenfalls erwähnte Dachmarke. Bei mehreren passenden Profilen oder einer offenen Zuordnung bleibt die Auswahl offen. Ein explizites `productId` legt bei Kooperationen das gestalterisch führende Produkt fest.
+- `prepare_visual` verwendet standardmäßig On Brand. Ohne Profil-ID kann ein eindeutiger Treffer aus der konfigurierten Liste die ID liefern. Bei einer offenen Zuordnung muss der Agent das Ziel klären. Der freie Modus erfordert ausdrücklich `creativeMode: "free"` ohne Produkt, Profil und Referenzbilder.
+- `get_art_direction`, `evaluate_design` und `synthesize_direction` prüfen das angegebene Profil gegen die Produktzuordnung. Eine Kombination aus fremdem Profil und eindeutig zugeordnetem Produkt wird abgewiesen.
+- Bei `inspect_brand_sources` sind die Indizes in `groups`, `review` und `excluded` nullbasiert. Bezeichnungen sind Hinweise für eine Vorauswahl. Ein Name im Footer kann täuschen. Gehe die Vorschläge vor der [Studie](studies.md) visuell durch und trenne Quellen verschiedener Profile. Ohne bekannte Namen ist die Zuordnung Aufgabe des Agenten und der Markenverantwortlichen.
+
+Ein geteilter Grundstil mit einzelnen Ausnahmen lässt sich innerhalb eines Profils über kontextbezogene Hinweise beschreiben. Die automatische Vererbung einzelner Farben, Schriften oder Assets zwischen getrennten Profilen ist nicht implementiert.
