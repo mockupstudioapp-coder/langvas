@@ -1,5 +1,7 @@
 # Langvas als Creative Direction Layer
 
+[Offene Entwürfe und Projektstände](creative-projects.md) beschreibt die Arbeit mit generierten Assets, gemeinsamen Ressourcen und editierbaren Ansichten.
+
 [Universelle Creative Direction für jedes Medium](universal-direction-api.md) beschreibt `get_creative_direction`. Die A4-Werkzeuge unten sind der bisherige Sonderfall.
 
 [Von Messdaten zur Creative Direction](studies.md) zeigt, wie ein Agent Typografie, Farbpaare und Produktanordnung für ein neues Briefing zusammenführt.

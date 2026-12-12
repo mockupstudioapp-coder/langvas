@@ -46,6 +46,7 @@ export async function composeDirection(core: Core, raw: unknown) {
   let references: ReturnType<typeof selectReferences> = [];
   let memory = { revision: 0, applied: [] as string[], skipped: [] as { id: string; why: string }[] };
   let notApplied: { ref: string; why: string }[] = [];
+  let explored: Dimension[] = [];
   let nearest;
   const assumptions = [...review.assumptions];
 
@@ -68,7 +69,8 @@ export async function composeDirection(core: Core, raw: unknown) {
     nearest = own.nearest;
     for (const q of own.brandQuestions) assumptions.push({ field: "brand", value: q.assumedMeanwhile, why: "Offene Frage der Marke: " + q.question, confidence: "low" });
     const text = [b.brief, b.context?.application, b.context?.occasion, b.context?.environment].filter(Boolean).join(" ");
-    references = selectReferences(kit, families, text, b.context?.application);
+    if (b.mode === "explore") explored = exploreDimensions(b, decisions, relevant);
+    references = selectReferences(kit, families, text, b.context?.application, explored);
     memory = { revision, applied: learned.applied.map(d => d.evidence[0].ref), skipped: learned.skipped };
     brand = { id: kit.id, ...(productId ? { productId } : {}), name: kit.name, palette: own.palette, fonts: { display: kit.fonts.display.family, body: kit.fonts.body.family } };
   } else {
@@ -77,9 +79,7 @@ export async function composeDirection(core: Core, raw: unknown) {
       rationale: "Modus free wurde ausdrücklich gewählt. Markenwissen, Vorbilder und Gedächtnis wurden nicht gelesen.", evidence: [{ kind: "mode", ref: "free" }] });
   }
 
-  let explored: Dimension[] = [];
   if (b.mode === "explore") {
-    explored = exploreDimensions(b, decisions, relevant);
     for (const d of decisions) {
       if (!explored.includes(d.dimension) || d.layer !== "brand" || d.strength === "fixed" || d.strength === "avoid" || d.significance === "signature") continue;
       d.latitude = "Bewusst neu interpretieren. Ausgangspunkt: " + d.statement;
@@ -167,8 +167,8 @@ export async function composeDirection(core: Core, raw: unknown) {
         "Behandle die Richtung als Entscheidungsgrundlage, nicht als Vorlage. Entscheidungen mit strength open oder option sind Einladungen.",
         "Nenne bei Abweichungen von strong oder fixed die ID und den Grund.",
         "Kennzeichne eigene Annahmen. Erfinde keine Fakten, Preise oder Termine.",
-        "Logos, Produktverpackungen und Markendateien nur als Original einsetzen, nie generieren oder nachzeichnen. Fehlende Dateien als Platzhalter markieren.",
-        "Bildmodelle bekommen eine modellneutrale Beschreibung aus den Entscheidungen der Dimension Bildwelt. Produkte, Logos und Texte als eigene Ebenen.",
+        "Freigegebene Markenassets als Original einsetzen. Fehlende Originale kennzeichnen. Neue Assets dürfen als ausdrücklich vorläufiger Projektentwurf entstehen.",
+        "Offene Bildstudien und Gesamtkompositionen dürfen der Layoutentscheidung vorausgehen. In der Übergabe Originale und Texte als eigene Ebenen.",
         ...(review.questions.some(q => q.priority === "blocking") ? ["Vor der Umsetzung die blockierende Frage klären."] : []),
       ],
     },

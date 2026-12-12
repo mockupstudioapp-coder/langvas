@@ -8,6 +8,7 @@ import nordlicht from "@/design-system/kits/nordlicht.json";
 import kiosk from "../../examples/kiosk.json";
 import { fixedCatalog } from "@/headless/brands";
 import { CreativeDirection } from "@/headless/creative";
+import { localProjects } from "@/headless/projects";
 import { localJournal } from "@/headless/local-journal";
 import { BrandMemory } from "@/headless/memory";
 
@@ -43,5 +44,5 @@ export async function localCore(home = localHome()) {
     if (!/^[\w-]+\.(jpg|jpeg|png|webp)$/i.test(src)) return null;
     return readFile(join(root, "references", id, src));
   };
-  return new CreativeDirection(catalog, new BrandMemory(localJournal(root)));
+  return new CreativeDirection(catalog, new BrandMemory(localJournal(root)), undefined, localProjects(root));
 }

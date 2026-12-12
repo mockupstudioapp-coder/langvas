@@ -1,3 +1,4 @@
+import { conceptPurchase, planConcept } from "./concept";
 import sharp from "sharp";
 import type { z } from "zod";
 import { falClient, FalFailure, type FalClient, type FalImageFile, type FalPending } from "@/design-space/image-layout/fal";
@@ -71,14 +72,26 @@ export class VisualQueue {
     if (this.mode === "fal" && !allowPaid) throw new DirectionError("Die Zustimmung zum kostenpflichtigen Auftrag fehlt.");
     const { preview, payload } = await planVisual(core, request, this.mode);
     if (preview.jobId !== jobId) throw new DirectionError("Auftrag oder Vorbilder geändert. Bitte mit prepare_visual neu prüfen.");
-    const key = { brandId: preview.request.assignment.brandId ?? freeScope, jobId, mode: this.mode };
+    return this.enqueue(preview.request.assignment.brandId, jobId, preview.endpoint, payload);
+  }
+
+  async submitConcept(core: CreativeDirection, raw: z.infer<typeof conceptPurchase>) {
+    const { request, jobId, allowPaid } = conceptPurchase.parse(raw);
+    if (this.mode === "fal" && !allowPaid) throw new DirectionError("Kostenfreigabe fehlt.");
+    const { preview, payload } = await planConcept(core, request, this.mode);
+    if (preview.jobId !== jobId) throw new DirectionError("Entwurf geändert. prepare_concept erneut aufrufen.");
+    return this.enqueue(preview.request.briefing.brandId, jobId, preview.endpoint, payload);
+  }
+
+  private async enqueue(brand: string | undefined, jobId: string, endpoint:string, payload:Record<string,unknown>) {
+    const key = { brandId: brand ?? freeScope, jobId, mode: this.mode };
     if (!await this.store.putOnce(key, { status: "submitting", at: Date.now() })) {
       return output(key, await this.current(key));
     }
 
     let record: VisualRecord;
     try {
-      const ticket = await this.client.submit(preview.endpoint, payload);
+      const ticket = await this.client.submit(endpoint, payload);
       if (!safeTicket(this.mode, ticket)) throw Error("Unexpected queue origin");
       record = visualRecord.parse({ status: "pending", ticket });
     } catch (e) {

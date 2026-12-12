@@ -1,5 +1,6 @@
 import { publishedCatalog } from "@/headless/brands";
 import { CreativeDirection } from "@/headless/creative";
+import { sqlProjects } from "@/headless/projects";
 import { sqlJournal } from "@/headless/journal";
 import { BrandMemory } from "@/headless/memory";
 import { sqlVisualStore } from "@/headless/visual-store";
@@ -16,7 +17,7 @@ function workspace() {
   const brands = z.record(z.string(), z.string()).parse(JSON.parse(process.env.LANGVAS_MCP_BRANDS ?? "{}"));
   if (!db || !Object.keys(brands).length) throw Error("Keine Marken konfiguriert");
   const sql = neonSql(db.url);
-  const core = new CreativeDirection(publishedCatalog(createSqlStore(sql), new Map(Object.entries(brands))), new BrandMemory(sqlJournal(sql)));
+  const core = new CreativeDirection(publishedCatalog(createSqlStore(sql), new Map(Object.entries(brands))), new BrandMemory(sqlJournal(sql)), undefined, sqlProjects(sql));
   return { core, visuals: visualQueue(sqlVisualStore(sql)) };
 }
 

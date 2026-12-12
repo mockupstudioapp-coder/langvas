@@ -257,20 +257,20 @@ function noteDimension(about: string): Dimension {
 }
 
 /** Vorbilder: gleiches Medium direkt, fremdes Medium nur mit übertragbaren Merkmalen. */
-export function selectReferences(kit: BrandKit, families: Family[], text: string, application?: string) {
+export function selectReferences(kit: BrandKit, families: Family[], text: string, application?: string, explore: Dimension[] = []) {
   const portable = new Set(["color", "typography", "mood", "tone"]);
   return asExemplars(kit).map(r => {
     const same = r.medium === "any" || families.includes(r.medium as Family);
     const scoped = !r.scope || mentions(r.scope, text);
     const score = (r.scope && application && mentions(r.scope, application) ? 4 : r.scope && scoped ? 2 : 0) + (same ? 1 : 0);
-    const borrow = same ? r.focus : r.focus.filter(f => portable.has(f));
-    const translate = same ? [] : r.focus.filter(f => !portable.has(f));
+    const borrow = r.focus.filter(f => !explore.includes(aspectDimension[f]) && (same || portable.has(f)));
+    const translate = r.focus.filter(f => !borrow.includes(f));
     return { r, scoped, score, borrow, translate };
   }).filter(x => x.scoped && (x.borrow.length || x.translate.length)).sort((a, z) => z.score - a.score).slice(0, 3)
     .map(({ r, borrow, translate }) => ({
       id: r.id, title: r.title, medium: r.medium, why: r.why,
       borrow: borrow.map(a => aspects[a]), translate: translate.map(a => aspects[a]),
-      note: translate.length ? "Aus einem anderen Medium. " + translate.map(a => aspects[a]).join(", ") + " nur sinngemäß übertragen." : "Merkmale direkt übertragbar.",
+      note: translate.length ? translate.map(a => aspects[a]).join(", ") + " als Inspiration nutzen und neu interpretieren." : "Merkmale direkt übertragbar.",
     }));
 }
 

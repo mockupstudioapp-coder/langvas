@@ -1,0 +1,195 @@
+import { z } from "zod";
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { listAssets } from "@/contract/brand-kit";
+import type { Sql } from "@/storage/sql";
+import type { CreativeDirection } from "./creative";
+import { publishOnce } from "./local-journal";
+import { brandId, DirectionError } from "./memory";
+import { visualId } from "./visual-store";
+
+const id = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
+const label = z.string().trim().min(1).max(160);
+const note = z.string().trim().min(1).max(1000);
+const size = z.number().positive().max(100000);
+const box = { id, x: z.number().nonnegative(), y: z.number().nonnegative(), width: size, height: size };
+const color = z.string().regex(/^#[0-9a-f]{6}$/i);
+const layer = z.discriminatedUnion("kind", [
+  z.strictObject({
+    ...box,
+    kind: z.literal("text"),
+    text: note,
+    font: label,
+    style: label,
+    size,
+    color,
+    tracking: z.number().min(-20).max(100).default(0),
+    outline: z.strictObject({ color, width: size, offset: z.number().nonnegative() }).optional(),
+    align: z.enum(["left", "center", "right"]).default("left"),
+  }),
+  z.strictObject({ ...box, kind: z.literal("fill"), color }),
+  z.strictObject({
+    ...box,
+    kind: z.literal("image"),
+    resource: id,
+    fit: z.enum(["cover", "contain"]).default("contain"),
+  }),
+]);
+export const projectKey = z.strictObject({ brandId, project: id, productId: brandId.optional() });
+type Key = z.infer<typeof projectKey>;
+export const snapshot = z.strictObject({
+  intent: note,
+  decisions: z.array(note).max(24).default([]),
+  resources: z
+    .array(
+      z.strictObject({
+        id,
+        name: label,
+        source: z.enum(["original", "concept", "pending"]),
+        assetId: label.optional(),
+        jobId: visualId.optional(),
+        locator: note.optional().describe("Dauerhafte Referenz im Zielsystem, keine geheimen URLs."),
+      }),
+    )
+    .max(40)
+    .default([]),
+  views: z
+    .array(
+      z.strictObject({
+        id,
+        medium: label,
+        width: size,
+        height: size,
+        layers: z.array(layer).min(1).max(80),
+      }),
+    )
+    .max(16)
+    .default([]),
+  mandatory: z.array(note).max(32).default([]),
+  open: z.array(note).max(32).default([]),
+});
+type Snapshot = z.infer<typeof snapshot>;
+export const projectWrite = projectKey.extend({ expectedRevision: z.number().int().nonnegative(), snapshot });
+export interface Projects {
+  latest(key: Key): Promise<{ revision: number; snapshot: Snapshot } | null>;
+  insert(key: Key, revision: number, data: Snapshot): Promise<boolean>;
+}
+const scope = (key: Key) => {
+  const { brandId, productId, project } = projectKey.parse(key);
+  return [brandId, productId ?? "@brand", project].join(".");
+};
+export function localProjects(home: string): Projects {
+  const dir = (key: Key) => join(home, "projects", scope(key));
+  return {
+    async latest(key) {
+      const root = dir(key);
+      const names = await readdir(root).catch((e) => {
+        if (e.code === "ENOENT") return [] as string[];
+        throw e;
+      });
+      const name = names
+        .filter((n) => /^\d{10}\.json$/.test(n))
+        .sort()
+        .pop();
+      if (!name) return null;
+      return {
+        revision: parseInt(name, 10),
+        snapshot: snapshot.parse(JSON.parse(await readFile(join(root, name), "utf8"))),
+      };
+    },
+    insert: (key, n, data) => publishOnce(dir(key), String(n).padStart(10, "0") + ".json", data),
+  };
+}
+export function sqlProjects(sql: Sql): Projects {
+  let ready: Promise<unknown> | undefined;
+  const ensure = () =>
+    (ready ??= sql
+      .query(
+        "create table if not exists langvas_projects (scope text, revision integer, data jsonb not null, primary key(scope,revision))",
+      )
+      .catch((e) => {
+        ready = undefined;
+        throw e;
+      }));
+  return {
+    async latest(key) {
+      await ensure();
+      const [row] = await sql.query<{ revision: number; data: Snapshot }>(
+        "select revision,data from langvas_projects where scope=$1 order by revision desc limit 1",
+        [scope(key)],
+      );
+      return row ? { revision: row.revision, snapshot: snapshot.parse(row.data) } : null;
+    },
+    async insert(key, n, data) {
+      await ensure();
+      return (
+        (
+          await sql.query(
+            "insert into langvas_projects values ($1,$2,$3::jsonb) on conflict do nothing returning revision",
+            [scope(key), n, JSON.stringify(data)],
+          )
+        ).length === 1
+      );
+    },
+  };
+}
+
+function unique<T extends { id: string }>(items: T[]) {
+  if (new Set(items.map((x) => x.id)).size !== items.length) throw new DirectionError("Doppelte ID im Projekt.");
+}
+export async function inspectProject(core: CreativeDirection, key: Key, raw: Snapshot, reading = false) {
+  const kit = await core.brand(key.brandId);
+  const product = core.identities.check({ ...key, brief: raw.intent });
+  if (product && !key.productId)
+    throw new DirectionError("Dieses Projekt mit productId öffnen, damit getrennte Produktsprachen erhalten bleiben.");
+  const data = snapshot.parse(raw);
+  unique(data.resources);
+  unique(data.views);
+  const issues = [...data.open];
+  const assets = listAssets(kit);
+  for (const r of data.resources) {
+    if (r.source === "original") {
+      const available = assets.some((a) => a.id === r.assetId && a.approval === "approved" && a.src);
+      if (reading && !available) {
+        issues.push("Original nicht mehr verfügbar · " + r.name);
+        r.source = "pending";
+        delete r.assetId;
+        continue;
+      }
+      if (r.jobId || r.locator || !available)
+        throw new DirectionError("Original nur über eine verfügbare, freigegebene Markenasset-ID einbinden.");
+    } else {
+      if (r.assetId) throw new DirectionError("Entwürfe sind keine Markenassets.");
+      if (r.source === "pending" || (!r.jobId && !r.locator)) issues.push("Quelle offen · " + r.name);
+    }
+  }
+  for (const v of data.views) {
+    unique(v.layers);
+    for (const l of v.layers) {
+      if (l.kind === "image" && !data.resources.some((r) => r.id === l.resource))
+        throw new DirectionError("Unbekannte Bildreferenz.");
+      if (l.x + l.width > v.width || l.y + l.height > v.height) issues.push(v.id + " · Beschnitt prüfen · " + l.id);
+      if (l.kind === "text" && ![kit.fonts.display.family, kit.fonts.body.family].includes(l.font))
+        issues.push(v.id + " · Ersatzschrift prüfen · " + l.font);
+      const colors = l.kind === "image" ? [] : [l.color, ...(l.kind === "text" && l.outline ? [l.outline.color] : [])];
+      for (const value of colors)
+        if (!Object.values(kit.colors).some((c) => c.toLowerCase() === value.toLowerCase()))
+          issues.push(v.id + " · Farbabweichung prüfen · " + value);
+    }
+    for (const text of data.mandatory)
+      if (!v.layers.some((l) => l.kind === "text" && l.text.includes(text)))
+        issues.push(v.id + " · Pflichttext fehlt · " + text);
+  }
+  return {
+    schema: "langvas.project/v1",
+    status: "draft",
+    ...key,
+    snapshot: data,
+    issues: [...new Set(issues)],
+    checks: [
+      "Sichtprüfung am Zielort und Lesbarkeit",
+      "Originale und Quellen verifizieren",
+      "Keine automatische Markenfreigabe",
+    ],
+  };
+}
