@@ -14,6 +14,8 @@ export interface OnboardingJournal {
   append(workspace: string, revision: number, event: OnboardingEvent): Promise<boolean>;
   saveImage(workspace: string, digest: string, bytes: Buffer): Promise<unknown>;
   readImage(workspace: string, digest: string): Promise<Buffer | null>;
+  latestArchitecture?(): Promise<unknown>;
+  appendArchitecture?(revision: number, snapshot: unknown): Promise<boolean>;
   list?(): Promise<string[]>;
 }
 
@@ -25,7 +27,19 @@ function check(workspace: string, image?: string) {
 
 export function localOnboarding(home: string): OnboardingJournal {
   const dir = (ws: string) => join(home, "onboarding", ws);
+  const architecture = join(home, "architecture");
   return {
+    async latestArchitecture() {
+      const files = await readdir(architecture).catch(e => {
+        if (e.code === "ENOENT") return [] as string[];
+        throw e;
+      });
+      const latest = files.filter(f => /^\d{10}\.json$/.test(f)).sort().at(-1);
+      return latest ? JSON.parse(await readFile(join(architecture, latest), "utf8")) : null;
+    },
+    appendArchitecture(revision, snapshot) {
+      return publishOnce(architecture, String(revision).padStart(10, "0") + ".json", snapshot);
+    },
     async read(ws) {
       check(ws);
       const files = await readdir(dir(ws)).catch(e => {
@@ -72,7 +86,21 @@ export function sqlOnboarding(sql: Sql): OnboardingJournal {
     sql.query(`create table if not exists langvas_onboarding_images (
       workspace text not null, digest text not null, jpeg text not null, primary key (workspace, digest))`),
   ]).catch(e => { ready = undefined; throw e; });
+  let schema: Promise<unknown> | undefined;
+  const init = () => schema ??= sql.query(`create table if not exists langvas_architecture (
+    revision integer primary key check (revision > 0), snapshot jsonb not null)`).catch(e => { schema = undefined; throw e; });
   return {
+    async latestArchitecture() {
+      await init();
+      const [row] = await sql.query<{ snapshot: unknown }>("select snapshot from langvas_architecture order by revision desc limit 1");
+      return row?.snapshot ?? null;
+    },
+    async appendArchitecture(revision, snapshot) {
+      await init();
+      const rows = await sql.query("insert into langvas_architecture values ($1,$2::jsonb) on conflict do nothing returning revision",
+        [revision, JSON.stringify(snapshot)]);
+      return rows.length === 1;
+    },
     async read(ws) {
       check(ws);
       await ensure();

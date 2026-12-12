@@ -297,6 +297,12 @@ describe("Akte: inkrementell, korrigierbar, fortsetzbar, getrennt", () => {
     await pg.addSources({ workspaceId: "saftladen", sources: saftladenSources() });
     const a = analyze(await pg.load("saftladen"));
     expect(a.insightsFor("saftladen").some(i => i.subject === "font:kantig grotesk")).toBe(true);
+    const snap = { revision: 1, groups: [], owners: [] };
+    const storage = sqlOnboarding(sql);
+    expect(await storage.latestArchitecture!()).toBeNull();
+    expect(await storage.appendArchitecture!(1, snap)).toBe(true);
+    expect(await storage.appendArchitecture!(1, { ...snap, revision: 2 })).toBe(false);
+    expect(await sqlOnboarding(sql).latestArchitecture!()).toEqual(snap);
     await db.close();
   });
 });
@@ -377,6 +383,35 @@ describe("Ende zu Ende über MCP", () => {
       await reviewer.call("confirm_learning", { brandId: "lichtwerk-haupt", id: still[0].id, action: "revoke", reason: "Onboarding-Antwort widerrufen." });
       const after = await composeDirection(core, { brandId: "lichtwerk-haupt", brief: "Leuchtschrift über dem Eingang", deliverable: { medium: "Lichtinstallation" } } as never);
       expect(after.decisions.some(d => d.id.startsWith("m-") && d.significance === "signature" && d.statement.toLowerCase().includes(LIME))).toBe(false);
+
+      await nodes("lichtwerk", [{ id: "lichtblick", name: "Lichtblick", aliases: ["Strahlkraft"], kind: "variant", parentId: "lichtwerk-haupt" }]);
+      const tool = "publish_brand_architecture";
+      const bindings = [{ nodeId: "lichtwerk" }, { nodeId: "lichtwerk-haupt", brandId: "lichtwerk-haupt" },
+        { nodeId: "lichtblick", brandId: "lichtwerk-haupt" }, { nodeId: "kinderbande", brandId: "kiosk" }];
+      const request = { workspaceId: "lichtwerk", bindings };
+      const plan = await agent.call(tool, request);
+      const save = { ...request, previewId: plan.structuredContent.previewId, save: true };
+      await expect(agent.call(tool, save)).rejects.toThrow("Review");
+      await expect(reviewer.call(tool, { ...save, bindings: [] })).rejects.toThrow("Vorschau");
+      expect(core.identities.resolve("Strahlkraft").status).toBe("unmatched");
+      await reviewer.call(tool, save);
+      await expect(reviewer.call(tool, save)).rejects.toThrow("Vorschau");
+      expect((await agent.call("resolve_brand_identity", { brief: "Lichtwerk Strahlkraft" })).structuredContent)
+        .toMatchObject({ brandId: "lichtwerk-haupt", productIds: ["lichtblick"] });
+      const restarted = await localCore(root);
+      expect(restarted.identities.resolve("Kinderbande").brandId).toBe("kiosk");
+      expect(restarted.identities.resolve("Kinderbande und Lichtblick").status).toBe("ambiguous");
+
+      // Same observations as the parent. Approval must never cross the product boundary.
+      const target = { workspaceId: "lichtwerk", nodeId: "lichtwerk-haupt", brandId: "lichtwerk-haupt", productId: "lichtblick", save: true };
+      const variant = await agent.call("publish_brand_understanding", target);
+      const scoped = variant.structuredContent.memoryIds as string[];
+      expect(scoped.length).toBeGreaterThan(0);
+      expect(scoped.some(id => ids.includes(id))).toBe(false);
+      const entries = (await core.memory.load(target.brandId)).entries;
+      for (const id of scoped) expect(entries.get(id)).toMatchObject({ status: "pending", scope: { productId: "lichtblick" } });
+      expect((await agent.call("publish_brand_understanding", target)).structuredContent.memoryIds).toEqual(scoped);
+      await expect(agent.call("publish_brand_understanding", { ...target, productId: "kinderbande" })).rejects.toThrow("Designprofil");
     } finally { await agent.close(); await reviewer.close(); }
   });
 

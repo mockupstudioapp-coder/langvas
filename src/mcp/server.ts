@@ -37,6 +37,7 @@ import { modules } from "@/direction/modules";
 import { renderDirection } from "@/direction/render";
 import { briefingSchema, dimensions } from "@/direction/schema";
 import { traitLabels, traitValues } from "@/direction/traits";
+import { refreshArchitecture } from "@/onboarding/architecture";
 import { registerOnboarding } from "./onboarding";
 
 function result(value: Record<string, unknown>): CallToolResult {
@@ -51,7 +52,7 @@ function visualResult(out: Awaited<ReturnType<VisualQueue["get"]>>) {
   return response;
 }
 
-async function safe(operation: () => Promise<CallToolResult>): Promise<CallToolResult> {
+async function executeSafe(operation: () => Promise<CallToolResult>): Promise<CallToolResult> {
   try {
     return await operation();
   } catch (e) {
@@ -83,6 +84,10 @@ const directorInstructions = [
 ].join("\n");
 
 export function createMcp(core: CreativeDirection, review = false, visuals?: VisualQueue, figmaToken?: string, studies?: Studies, writePreview?: PreviewWriter) {
+  const safe = (operation: () => Promise<CallToolResult>) => executeSafe(async () => {
+    await refreshArchitecture(core);
+    return operation();
+  });
   const guide=agentGuide(visuals?.mode??"preview",!!core.projects);
   const server = new McpServer({ name: "langvas", version: "0.1.0" }, {
     instructions: directorInstructions + "\n" + guide.images.next,
@@ -91,7 +96,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
   server.registerTool("get_capabilities", {
     description:"Start hier. Tatsächlicher Bildmodus und Quellen für Markenwissen, Originale, Referenzbilder, Projekte und Figma. Mit den im Client sichtbaren Tools abgleichen.",
     inputSchema:z.strictObject({}), annotations:read,
-  },()=>safe(async()=>result(guide)));
+  },()=>executeSafe(async()=>result(guide)));
 
   server.registerTool("plan_creative_job", {
     description: "Start und Fortsetzung jedes kreativen Auftrags. Liest das Markenprofil und plant ohne zu speichern. Bekannte Angaben strukturiert übernehmen, auftragsspezifische offene Fragen in requirements aufnehmen. Bei ask erst klären. Bei decide selbst entscheiden. Bei ready Richtung nutzen. Mit ideas entsteht eine kostenlose Vorschau ohne Bestellung.",
@@ -101,7 +106,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
   server.registerTool("review_briefing", {
     description: "Prüft ein Briefing für ein beliebiges Medium ohne Markendaten: abgeleitete Wahrnehmungseigenschaften, passende Medienmodule, Annahmen und höchstens drei Rückfragen. Für konkrete Aufträge mit plan_creative_job klären, was vor welchem Schritt fehlt.",
     inputSchema: briefingSchema, annotations: read,
-  }, input => safe(async () => {
+  }, input => executeSafe(async () => {
     const { medium, goal, assumptions, questions } = reviewBriefing(input);
     return result({ medium, goal, assumptions, questions });
   }));
@@ -112,7 +117,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
       view: z.enum(["both", "json", "markdown"]).default("both").describe("both liefert JSON und denselben Inhalt als Text."),
       includeImages: z.boolean().default(true).describe("Verkleinerte Vorschauen der ausgewählten Markenvorbilder mitsenden."),
     }), annotations: read,
-  }, ({ view, includeImages, ...briefing }) => safe(async () => {
+  }, ({ view, includeImages, ...briefing }) => (briefing.mode === "free" ? executeSafe : safe)(async () => {
     const direction = await composeDirection(core, briefing);
     const content: CallToolResult["content"] = [];
     const previews = { delivered: [] as string[], missing: [] as string[] };
@@ -158,7 +163,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
   server.registerTool("list_medium_modules", {
     description: "Verfügbare Medienmodule und das Vokabular der Wahrnehmungseigenschaften. Module sind optionales Zusatzwissen. Jedes andere Medium lässt sich über Eigenschaften beschreiben.",
     inputSchema: z.strictObject({}), annotations: read,
-  }, () => safe(async () => result({
+  }, () => executeSafe(async () => result({
     modules: modules.map(({ id, label, family, traits }) => ({ id, label, family: family ?? null, traits })),
     traits: Object.fromEntries(Object.entries(traitValues).map(([k, v]) => [k, { label: traitLabels[k as keyof typeof traitLabels], values: v }])),
     dimensions,
@@ -205,7 +210,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
   if (figmaToken) server.registerTool("read_figma_index", {
     description: "Liest das Seiten- und Frameverzeichnis eines Figma-Links. Nur für diese Aufgabe freigegebene Dateien nutzen.",
     inputSchema: z.strictObject({ url: figmaLink }), annotations: { ...read, openWorldHint: true },
-  }, ({ url }) => safe(async () => result(await readFigmaIndex(url, figmaToken))));
+  }, ({ url }) => executeSafe(async () => result(await readFigmaIndex(url, figmaToken))));
 
   server.registerTool("inspect_figma_sources", {
     description: "Sortiert übergebene Figma-Seiten und Frames nach Herkunft. Trenner, Pfade, konkurrierende Statusangaben und mögliche Kopien bleiben sichtbar.",
@@ -215,12 +220,12 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
   server.registerTool("analyze_visual_grammar", {
     description: "Vergleicht gemessene Typografie, Textfarben und relative Textbreiten nach Rolle und Kontext. Übergib Rohdaten mit zugehörigen Seiten und Frame-IDs. Ignoriert verworfene Quellen, speichert keine Markenentscheidung.",
     inputSchema: grammarInput, annotations: read,
-  }, input => safe(async () => result(analyzeGrammar(input))));
+  }, input => executeSafe(async () => result(analyzeGrammar(input))));
 
   server.registerTool("analyze_composition", {
     description: "Vergleicht Farbrollen, konkrete Farbpaare, Größen, Positionen und Überlappungen je Kontext. Nutze das rohe Quellenverzeichnis und Ebenen in Zeichenreihenfolge. Keine automatische Freigabe.",
     inputSchema: compositionInput, annotations: read,
-  }, input => safe(async () => result(analyzeComposition(input))));
+  }, input => executeSafe(async () => result(analyzeComposition(input))));
 
   async function resolveStudy(job: Pick<Target, "brandId">, source: string | Study) {
     if (typeof source !== "string") return source;
@@ -236,7 +241,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
     server.registerTool("list_direction_studies", {
       description: "Nur lokale Messstudien, auch ohne veröffentlichtes Markenprofil. Bildvorbilder liefert get_creative_direction.",
       inputSchema: z.strictObject({ brandId: assignment.shape.brandId }), annotations: read,
-    }, ({ brandId }) => safe(async () => {
+    }, ({ brandId }) => executeSafe(async () => {
       const studyIds = await studies.list(brandId);
       const kit = await core.catalog.get(brandId);
       return result({
@@ -264,7 +269,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
   server.registerTool("check_brand_fonts",{
     description:"Prüft geforderte Schriftschnitte, lokale Dateimetadaten und optional Zielschriften sowie Glyphen. Keine Installation oder Weitergabe der Dateien.",
     inputSchema:fontQuery,annotations:read,
-  },input=>safe(async()=>result(await fontAudit(core,input))));
+  },input=>executeSafe(async()=>result(await fontAudit(core,input))));
 
   server.registerTool("list_brand_assets", {
     description: "Freigegebene Produktionsassets und Überblick zum Markenprofil. Auch bei leerer Assetliste get_creative_direction mit includeImages für Bildvorbilder nutzen.",
@@ -280,7 +285,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
 
   server.registerTool("list_brands", {
     description: "Verfügbare Marken und stabile IDs für diesen Zugang.", inputSchema: z.strictObject({}), annotations: read,
-  }, () => safe(async () => result({ brands: await core.catalog.list(), next: directionLookup })));
+  }, () => executeSafe(async () => result({ brands: await core.catalog.list(), next: directionLookup })));
 
   server.registerTool("get_art_direction", {
     description: "Sonderfall A4-Plakat (Altbestand, wird abgelöst). Für alle Medien get_creative_direction nutzen. Liefert eine begründete Richtung für A4, passende Vorbilder, bestätigte Entscheidungen und eine Figma-Übergabe. Erstellt keine Datei. Bilder nur auf Wunsch laden.",
@@ -348,7 +353,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
     if (projects.list) server.registerTool("list_projects", {
       description: "Findet gespeicherte Projekte mit letzter Revision in genau einer Marke oder Produktsprache. Ohne productId nur die Markenebene.",
       inputSchema: projectFilter, annotations: read,
-    }, key => safe(async () => {
+    }, key => executeSafe(async () => {
       await core.brand(key.brandId);
       core.identities.check({...key,brief:""});
       return result({...key,projects:await projects.list!(key)});
@@ -426,7 +431,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
     server.registerTool("get_visual", {
       description: "Fragt einen Bildauftrag anhand der jobId und bei Markenaufträgen der brandId ab. Liefert bei Erfolg Bildlink oder lokales Testbild. Löst keine neue Generierung aus.",
       inputSchema: lookupSpec, annotations: { ...read, openWorldHint: paid },
-    }, input => safe(async () => {
+    }, input => executeSafe(async () => {
       const out=await visuals.get(core,input);
       if(!("imageUrl" in out) || typeof out.imageUrl!=="string") return visualResult(out);
       const image=await resultImage(out.imageUrl);
@@ -462,7 +467,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
   server.registerTool("get_variant_reviews", {
     description: "Menschliche Bewertungen einer Marke mit Originalbegründung nachlesen. Optional nur eine reviewId. Noch keine Gestaltungsentscheidung.",
     inputSchema: reviewQuery, annotations: read,
-  }, input => safe(async () => result(await getReviews(core,input))));
+  }, input => executeSafe(async () => result(await getReviews(core,input))));
 
   server.registerTool("propose_variant_learning", {
     description: "Einen Hinweis und eine Prüffrage aus einer begründeten Bewertung vorschlagen. Geltungsbereich bleibt erhalten. Nur die Zusammenfassung für Folgeaufträge formulieren, keine privaten Angaben. Vorschau, nur auf Wunsch mit save=true zur Freigabe vorlegen.",
@@ -487,7 +492,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
   if(review)server.registerTool("inspect_visual_memory",{
     description:"Vor der Freigabe das archivierte Bild samt Geltungsbereich und Erlaubnis zur Modellweitergabe prüfen.",
     inputSchema:decision.pick({brandId:true,id:true}),annotations:read,
-  },({brandId,id})=>safe(async()=>{
+  },({brandId,id})=>executeSafe(async()=>{
     await core.brand(brandId);
     const entry=(await core.memory.load(brandId)).entries.get(id);
     if(!entry?.visual)throw new DirectionError("Kein Bildvorschlag gefunden.");
@@ -508,7 +513,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
   server.registerTool("get_brand_memory", {
     description: "Liest die Feedbackhistorie. Nur approved ohne replacedBy gilt für passende Aufträge. Grundprofil und Vorbilder sind unabhängig davon über get_creative_direction abrufbar.",
     inputSchema: query, annotations: read,
-  }, input => safe(async () => {
+  }, input => executeSafe(async () => {
     const kit = await core.brand(input.brandId);
     return result({ ...await core.memory.list(input), scope: "Feedback und Entscheidungen", profile: brandProfile(kit) });
   }));

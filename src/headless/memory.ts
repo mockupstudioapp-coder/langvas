@@ -132,7 +132,7 @@ function apply(entries: Map<string, Entry>, event: Event) {
 }
 
 const key = (s?: string) => s?.trim().toLowerCase().normalize("NFC");
-function scopeKey(s: Entry["scope"]) {
+export function scopeKey(s: Entry["scope"]) {
   return JSON.stringify([s.level, s.productId, key(s.medium), s.level !== "brand" && key(s.application),
     s.level === "campaign" && key(s.campaign)]);
 }

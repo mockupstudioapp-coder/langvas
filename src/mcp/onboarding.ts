@@ -4,6 +4,7 @@ import { z } from "zod";
 import { DirectionError } from "@/headless/memory";
 import type { CreativeDirection } from "@/headless/creative";
 import { dependents, publish, publishInput } from "@/onboarding/publish";
+import { architectureInput, publishArchitecture } from "@/onboarding/architecture";
 import { workspaceId } from "@/onboarding/schema";
 import { addInput, decideInput, Onboarding, reviewInput, revokeInput, startInput } from "@/onboarding/session";
 
@@ -86,6 +87,11 @@ export function registerOnboarding(server: McpServer, core: CreativeDirection, r
     return result({ ...out, memoryStillActive: still,
       ...(still.length ? { next: "Diese Einträge im Markengedächtnis bestehen weiter. Im Review mit confirm_learning (revoke bei approved, reject bei pending) zurücknehmen." } : {}) });
   }));
+
+  server.registerTool("publish_brand_architecture", {
+    description: "Vorschau der vollständigen Zuordnung aktiver Knoten zu Designprofilen. Knoten-ID wird Produkt-ID. Eltern mit angeben. Nur im Review mit save und previewId veröffentlichen. Ersetzt alle Zuordnungen dieses Arbeitsbereichs, [] entfernt sie. Freigaben im Gedächtnis bleiben separat.",
+    inputSchema: architectureInput, annotations: { ...write, destructiveHint: true, idempotentHint: false },
+  }, input => safe(async () => result(await publishArchitecture(onboarding, core, input, review))));
 
   server.registerTool("publish_brand_understanding", {
     description: "Überführt bestätigtes Wissen eines Knotens ins bestehende Markengedächtnis: Werte, Prinzipien, Ausnahmen, Beziehungen und Vorbilder mit übernehmen und nicht übernehmen. Standard ist eine Vorschau. save legt offene Vorschläge an, nie Freigaben. Bestehendes Wissen wird nie überschrieben.",

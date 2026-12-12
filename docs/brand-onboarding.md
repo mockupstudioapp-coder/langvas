@@ -144,9 +144,8 @@ Für die parallelen Stränge heißt das: Creative Reasoning und Visual Memory le
 ## Offene Fragen
 
 1. Sammelfreigabe im Review für alle Vorschläge eines Veröffentlichungsvorgangs?
-2. Soll die Markenarchitektur aus der Akte die Umgebungsvariable `LANGVAS_BRAND_MAP` ersetzen, damit `resolve_brand_identity` und `get_creative_direction` Teilmarken direkt aus dem Onboarding kennen?
-3. Soll eine bestätigte Vorliebe („Arbeit A zeigt die Marke besser als B“) als eigener Gedächtniseintrag erscheinen, ähnlich wie Variantenbewertungen?
-4. Wie weit soll Langvas Vorschauen selbst erzeugen (PDF-Seiten, Figma-Exporte) statt sie vom Agenten zu bekommen? Das wäre bequemer, bindet aber lokale Werkzeuge oder Zugangsdaten.
+2. Soll eine bestätigte Vorliebe („Arbeit A zeigt die Marke besser als B“) als eigener Gedächtniseintrag erscheinen, ähnlich wie Variantenbewertungen?
+3. Wie weit soll Langvas Vorschauen selbst erzeugen (PDF-Seiten, Figma-Exporte) statt sie vom Agenten zu bekommen? Das wäre bequemer, bindet aber lokale Werkzeuge oder Zugangsdaten.
 5. Ab wann reicht das Wissen für ein vollständiges Marken-Modell (`BrandEssence`) mit Titelbau, Bildwelten und Medien? Heute entsteht nur ein schmales Profil plus Gedächtniseinträge.
 
 ## Lokal ausprobieren
@@ -156,3 +155,7 @@ npm run brand:onboard -- meine-marke "Meine Marke" ~/Marke/ https://example.org
 ```
 
 Liest Ordner rekursiv, meldet nicht lesbare Formate, übernimmt Dateidaten als „file-metadata“ und zeigt Architektur und die ersten Fragen. Die Akte liegt in `~/.langvas/onboarding/` (oder `LANGVAS_HOME`). Danach im Agenten mit `start_brand_onboarding` fortsetzen.
+
+## Zuordnung im laufenden Betrieb
+
+Mit `publish_brand_architecture` kann der Review-Zugang aktive Knoten mit installierten Profilen verbinden. Diese Zuordnung ergänzt `LANGVAS_BRAND_MAP`. Eine Änderung der Akte ist noch keine Änderung der veröffentlichten Zuordnung. Nach einem Widerruf auch die Zuordnung prüfen und bei Bedarf neu veröffentlichen. [Ablauf und Beispiel](brand-onboarding-api.md#publish_brand_architecture).

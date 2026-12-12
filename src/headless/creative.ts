@@ -22,8 +22,9 @@ export interface Catalog {
 }
 
 export class CreativeDirection {
-  constructor(readonly catalog: Catalog, readonly memory: BrandMemory, readonly identities = configuredIdentities(), readonly projects?: import("./projects").Projects,
-    readonly onboarding?: import("@/onboarding/store").OnboardingJournal) {}
+  constructor(readonly catalog: Catalog, readonly memory: BrandMemory, public identities = configuredIdentities(), readonly projects?: import("./projects").Projects,
+    readonly onboarding?: import("@/onboarding/store").OnboardingJournal) { this.baseIdentities = identities; }
+  readonly baseIdentities: typeof this.identities;
 
   async brand(id: string) {
     const kit = await this.catalog.get(id);

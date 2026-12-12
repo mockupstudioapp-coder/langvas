@@ -1,8 +1,10 @@
 import { z } from "zod";
 import type { BrandKit } from "@/contract/brand-kit";
 import type { CreativeDirection } from "@/headless/creative";
-import type { InsightFact } from "@/headless/insight-schema";
-import { brandId as brandIdSchema, DirectionError, eventSchema as memoryEvent, type Entry } from "@/headless/memory";
+import { isDeepStrictEqual } from "node:util";
+import { refreshArchitecture } from "./architecture";
+import { insightFact, type InsightFact } from "@/headless/insight-schema";
+import { brandId as brandIdSchema, scopeKey, DirectionError, eventSchema as memoryEvent, type Entry } from "@/headless/memory";
 import { analyze, type Insight, type Principle } from "./analyze";
 import { nodeId, workspaceId } from "./schema";
 import type { Onboarding } from "./session";
@@ -157,15 +159,25 @@ export async function publish(onboarding: Onboarding, core: CreativeDirection, r
     else if (!proposed.kit) throw new DirectionError("Für ein Designprofil fehlt " + proposed.missing.join(" und ") + ".");
     else if (!core.catalog.install) throw new DirectionError("Dieser Zugang kann keine Profile anlegen.");
   } else if (input.installProfile) notes.push("Designprofil " + input.brandId + " existiert bereits und wird nicht überschrieben. Neues Wissen geht als Vorschlag ins Markengedächtnis.");
-  if (existing && input.productId) core.identities.check({ brandId: input.brandId, productId: input.productId, brief: "" });
+  await refreshArchitecture(core);
+  const mapped = core.identities.products.find(p => p.id === node.id);
+  if (mapped?.brandId && mapped.brandId !== input.brandId)
+    throw new DirectionError("Das veröffentlichte Designprofil dieses Knotens stimmt nicht überein.");
+  if (mapped?.brandId && mapped.parentId && core.identities.products.some(p =>
+      p.brandId === mapped.brandId && p.id === mapped.parentId) && input.productId !== mapped.id)
+    throw new DirectionError("Gemeinsam genutztes Designprofil. Für diesen Knoten productId " + mapped.id + " angeben.");
+  if (input.productId) core.identities.check({ brandId: input.brandId, productId: input.productId, brief: "" });
 
   // Compare with what the memory already holds. Approved knowledge is never replaced here.
   const memory = existing ? [...(await core.memory.load(input.brandId)).entries.values()] : [];
   const planned = items.map(i => {
     const designId = designPrefix + hash(i.key).slice(0, 16);
-    const prior = memory.filter(e => e.designId === designId);
-    const same = prior.find(e => e.proposal === i.proposal && ["pending", "approved"].includes(e.status));
-    const changes = prior.find(e => e.status === "approved" && e.proposal !== i.proposal);
+    const target = { ...scope, ...(i.medium ? { medium: i.medium } : {}) };
+    const prior = memory.filter(e => e.designId === designId && scopeKey(e.scope) === scopeKey(target));
+    const fact = insightFact.parse(i.fact);
+    const same = prior.find(e => e.proposal === i.proposal && e.why === i.why && e.observation === i.observation &&
+      isDeepStrictEqual(e.insight, fact) && ["pending", "approved"].includes(e.status));
+    const changes = !same && prior.find(e => e.status === "approved");
     return { item: i, designId, state: same ? "already-" + same.status : changes ? "changes-approved" : "new", ...(same ? { memoryId: same.id } : {}), ...(changes ? { replaces: changes.id } : {}) };
   });
   const preview = {

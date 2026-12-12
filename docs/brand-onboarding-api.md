@@ -25,6 +25,7 @@ Alle Werkzeuge stehen lokal über stdio und auf dem privaten HTTP-Server zur Ver
 | `review_brand_onboarding` | Agent | nein | Stand, Architektur, Profile, Fragen mit Bildern. |
 | `record_onboarding_decision` | Agent | Akte | Antwort eines Menschen oder Leitfadens speichern. |
 | `revoke_onboarding_decision` | Agent | Akte | Antwort widerrufen. Meldet abhängige Gedächtniseinträge. |
+| `publish_brand_architecture` | Agent (Vorschau), Review (Veröffentlichung) | Zuordnung | Aktive Knoten mit installierten Profilen verbinden. |
 | `publish_brand_understanding` | Agent (Vorschau, Vorschläge), Review (neues Profil) | Gedächtnis, Katalog | Bestätigtes Wissen als Vorschläge ins Markengedächtnis. |
 | Prompt `brand_onboarding` | Agent | | Anleitung für den gesamten Ablauf. |
 
@@ -122,6 +123,28 @@ Eigene Entscheidungen (auch zusätzlich zu einer Option), bis 10 pro Aufruf:
 ```
 
 Die Entscheidung bleibt mit Datum und Grund in der Akte und wirkt nicht mehr. Antwort `memoryStillActive[]`: Gedächtniseinträge, die noch darauf beruhen. Diese nimmt der Review-Zugang mit `confirm_learning` zurück (`revoke` für freigegebene, `reject` für offene).
+
+### publish_brand_architecture
+
+Zuerst die benötigten Designprofile installieren. Dann die gesamte gewünschte Struktur des Arbeitsbereichs als Vorschau senden.
+
+```json
+{
+  "workspaceId": "lichtwerk",
+  "bindings": [
+    {"nodeId": "gruppe"},
+    {"nodeId": "stiftung", "brandId": "stiftung"},
+    {"nodeId": "lichtblick", "brandId": "stiftung"},
+    {"nodeId": "kinderbande", "brandId": "kinderbande"}
+  ]
+}
+```
+
+Namen, Aliase und Eltern stammen aus den aktiven Knoten der Akte. Eltern müssen in der Liste stehen. Ein Knoten ohne Profil bleibt offen. Knoten-IDs werden zu produktübergreifend eindeutigen IDs und bleiben für ihre Organisation reserviert. Bei gemeinsamer Designsprache das Profil mehrfach zuordnen und Variantenwissen gezielt mit der jeweiligen `productId` veröffentlichen.
+
+Im Review `previous` und `products` vergleichen. Dieselbe Anfrage mit `save: true` und der erhaltenen `previewId` senden. Bei Änderungen der Akte oder einer konkurrierenden Veröffentlichung die Vorschau wiederholen. Die Liste ersetzt nur die Zuordnungen dieses Arbeitsbereichs. Eine leere Liste entfernt sie. Profil und Gedächtnis bleiben erhalten. Spätere Änderungen und Widerrufe in der Akte erfordern eine erneute Veröffentlichung.
+
+Mit `resolve_brand_identity` das Routing prüfen. `get_creative_direction` nutzt die veröffentlichte Zuordnung auch nach einem Neustart.
 
 ### publish_brand_understanding
 

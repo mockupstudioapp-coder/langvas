@@ -1,3 +1,4 @@
+import { refreshArchitecture } from "@/onboarding/architecture";
 import {localFaces,localPreviewFonts} from "@/headless/fonts";
 import { readFile, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -67,5 +68,7 @@ export async function localCore(home = localHome()) {
     if (!/^[\w-]+\.(jpg|jpeg|png|webp)$/i.test(src)) return null;
     return readFile(join(root, "references", id, src));
   };
-  return new CreativeDirection(catalog, new BrandMemory(localJournal(root)), undefined, localProjects(root), localOnboarding(root));
+  const core = new CreativeDirection(catalog, new BrandMemory(localJournal(root)), undefined, localProjects(root), localOnboarding(root));
+  await refreshArchitecture(core);
+  return core;
 }
