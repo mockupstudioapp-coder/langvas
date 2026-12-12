@@ -14,10 +14,12 @@ export const assignment = z.strictObject({
 });
 export type Assignment = z.infer<typeof assignment>;
 
+// Optional medium: a free label like "E-Mail" or "Messestand". Without it the scope spans all media.
+const medium = label.optional().describe("Nur angeben, wenn die Erkenntnis an ein Medium gebunden ist. Freie Bezeichnung wie im Briefing.");
 const scope = z.discriminatedUnion("level", [
-  z.strictObject({ level: z.literal("brand") }),
-  z.strictObject({ level: z.literal("application"), application: label }),
-  z.strictObject({ level: z.literal("campaign"), campaign: label, application: label.optional() }),
+  z.strictObject({ level: z.literal("brand"), medium }),
+  z.strictObject({ level: z.literal("application"), application: label, medium }),
+  z.strictObject({ level: z.literal("campaign"), campaign: label, application: label.optional(), medium }),
 ]);
 const preference = z.enum(["draft", "final", "both", "neither", "unknown"]);
 export const feedback = z.strictObject({
@@ -31,6 +33,7 @@ export const feedback = z.strictObject({
   scope,
   brandFit: preference.default("unknown").describe("Welche Version passt zur Marke?"),
   designQuality: preference.default("unknown").describe("Welche Version ist gestalterisch besser?"),
+  mode: z.enum(["on-brand", "explore"]).optional().describe("explore, wenn der Entwurf aus einer experimentellen Richtung stammt. Bleibt ein Vorschlag bis zur Freigabe."),
 });
 export const decision = z.strictObject({
   brandId, id: z.string().regex(/^[a-f0-9]{24}$/), action: z.enum(["approve", "reject", "revoke"]),
@@ -55,7 +58,7 @@ export interface Journal {
 
 export class DirectionError extends Error {}
 type Status = "pending" | "approved" | "rejected" | "revoked";
-type Entry = z.infer<typeof feedback> & {
+export type Entry = z.infer<typeof feedback> & {
   id: string; createdAt: string; status: Status;
   history: { at: string; action: z.infer<typeof decision>["action"]; reason: string }[];
 };
@@ -87,6 +90,8 @@ export function relevant(entries: Entry[], job: Assignment) {
   return entries.filter(e => {
     if (e.brandId !== job.brandId || e.status !== "approved") return false;
     const s = e.scope;
+    // The A4 path only knows print. Medium-bound decisions for other media stay out.
+    if (s.medium && !["print", "plakat", "poster", "druck"].includes(key(s.medium)!)) return false;
     if (s.level === "brand") return true;
     if (s.application && key(s.application) !== key(job.application)) return false;
     return s.level !== "campaign" || key(s.campaign) === key(job.campaign);

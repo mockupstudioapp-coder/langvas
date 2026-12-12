@@ -124,8 +124,15 @@ export function visualGroups(inputs: { visual?: Visual }[], routes: Route[], exc
       else copies.set(row.frameId,rows[same].frameId);
     }
     const trace = provenance(rows,copies);
-    const examples = new Set(rows.map(trace)).size;
-    return { indices, evidence, brandIds, productIds, sources, examples,
+    const byExample = new Map<string,number[]>();
+    for (const row of rows) {
+      const key = trace(row);
+      const list = byExample.get(key) ?? [];
+      list.push(Number(row.layerId));
+      byExample.set(key,list);
+    }
+    const exampleIndices = [...byExample.values()];
+    return { indices, evidence, brandIds, productIds, sources, examples:exampleIndices.length, exampleIndices,
       contextual: indices.filter(i => routes[i].bucket === "contextual") };
   });
   const groups = candidates.map(group => ({

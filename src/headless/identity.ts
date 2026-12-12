@@ -1,3 +1,4 @@
+import { discover, meaning, validateMeanings } from "./discovery";
 import { visualGroups, visualInput } from "./visual-groups";
 import { z } from "zod";
 import { brandId, DirectionError } from "./memory";
@@ -25,6 +26,8 @@ export const intakeInput = z.strictObject({
     text: z.string().max(4000).default(""),
     productId: brandId.optional().describe("Nur bei ausdrücklich zugeordneter Quelle."),
     visual: visualInput.optional(),
+    campaign: label.optional().describe("Explizit belegte Kampagne, begrenzt die Auswertung der Bedeutung."),
+    meanings: z.array(meaning).max(12).optional(),
     needsPreview: z.boolean().default(false),
   })).min(1).max(2000),
 });
@@ -95,7 +98,9 @@ export function inspectBrandSources(input: z.infer<typeof intakeInput>, configur
     const id = JSON.stringify([part.source, part.locator]);
     if (seen.has(id)) throw new DirectionError("Doppelter Quellenabschnitt.");
     seen.add(id);
+    validateMeanings(part);
     const origin = classify(part.path);
+    if (part.campaign && ["current","unknown","guide"].includes(origin.bucket)) origin.bucket = "contextual";
     const blocked = ["legacy","draft","conflict","external"].includes(origin.bucket);
     const route = map.resolve([...part.path,part.text].join(" "), part.productId);
     if (blocked) excluded.push(index);
@@ -108,7 +113,9 @@ export function inspectBrandSources(input: z.infer<typeof intakeInput>, configur
     return { source: part.source, locator: part.locator, kind: part.kind, ...origin, ...route,
       needsPreview: part.needsPreview };
   });
+  const visual = visualGroups(input.parts, parts, excluded);
+  const discovery = discover(input.parts,parts,visual,new Map(map.products.map(p => [p.id,p.name])));
   return { parts, groups: [...groups].map(([brandId, indices]) => ({ brandId, indices })), review, excluded,
-    visualGroups: visualGroups(input.parts, parts, excluded),
+    visualGroups: visual, discovery,
     policy: "Vorauswahl nach Bezeichnungen. Eine Erwähnung ist kein Stilbeweis. Visuelle Abweichungen und Sammelseiten prüfen. Keine automatische Übernahme." };
 }

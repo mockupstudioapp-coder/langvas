@@ -66,3 +66,34 @@ Als optionale Serverkonfiguration enthält `LANGVAS_BRAND_MAP` eine JSON-Liste. 
 - Bei `inspect_brand_sources` sind die Indizes in `groups`, `review` und `excluded` nullbasiert. Bezeichnungen sind Hinweise für eine Vorauswahl. Ein Name im Footer kann täuschen. Gehe die Vorschläge vor der [Studie](studies.md) visuell durch und trenne Quellen verschiedener Profile. Ohne bekannte Namen ist die Zuordnung Aufgabe des Agenten und der Markenverantwortlichen.
 
 Ein geteilter Grundstil mit einzelnen Ausnahmen lässt sich innerhalb eines Profils über kontextbezogene Hinweise beschreiben. Die automatische Vererbung einzelner Farben, Schriften oder Assets zwischen getrennten Profilen ist nicht implementiert.
+
+## Brand Discovery und Creative Direction
+
+`inspect_brand_sources` liefert unter `discovery` eine Vorschau. Die gleiche Auswertung steht im lokalen Import unter `comparisons[].discovery`. Der Prompt `onboard_brand` führt durch die Rückfragen.
+
+1. Lies `questions` mit bis zu drei priorisierten Fragen. Zeige die zugehörigen Motive über `indices` aus `parts`. Kläre widersprüchliche Angaben und mehrdeutige Produktnamen zuerst. Weitere Fragen stehen in `deferred`.
+2. Unterscheide in `scopes` die visuelle Gruppe (`groupIndex` in `visualGroups.groups`), Produkt, vorläufiges Profil und Kampagne. Ein Produkt kann mehrere Stile haben. Ähnliche Motive unterschiedlicher Produkte behalten getrennte Befunde. Wenn mehrere Aktionen vorkommen, gib ihre belegten Namen als `parts[].campaign` mit. Ohne Namen lassen sich verschiedene Aktionen innerhalb desselben Stils nicht zuverlässig unterscheiden.
+3. Übernimm in `parts[].meanings` nur Aussagen einer Person oder eines Leitfadens zur gemessenen Rolle. Stelle die Frage nach dem Warum. Wiederhole die Vorschau mit den ergänzten Angaben. Beispiel für einen einzelnen Abschnitt:
+
+```json
+{
+  "source": "Frühjahr.pdf",
+  "locator": "3",
+  "kind": "pdf",
+  "campaign": "Frühjahr",
+  "visual": { "family": "Alpha", "ground": "#224488", "accent": "#AAFF22" },
+  "meanings": [{
+    "role": "accent",
+    "significance": "signature",
+    "strength": "option",
+    "origin": "person",
+    "reason": "Der helle Akzent lenkt den Blick direkt zur Aktion. Ohne Aktion bleibt er weg."
+  }]
+}
+```
+
+`frequency.observed` zählt unterschiedliche Beispiele mit dem Wert, `frequency.measured` alle Beispiele mit Messung der Rolle im selben Bereich. Vorlagen zählen einmal, fehlende Werte bleiben außen vor. Mehrere Varianten derselben Vorlage können unterschiedliche Werte zeigen. Die Anteile müssen sich daher nicht auf 100 Prozent summieren. Die Häufigkeit innerhalb einer Stilgruppe sagt nichts über die Häufigkeit in der gesamten Marke aus.
+
+`significance` beschreibt die Bedeutung für die Wiedererkennung, `strength` die ausdrücklich genannte Verbindlichkeit. Beide dürfen fehlen. `observed` bedeutet gemessen, `declared` kennzeichnet eine mitgelieferte Aussage, `conflict` widersprüchliche Belege. Einzelbelege ohne Stilgruppe bleiben unter `discovery.isolated`. Rohdaten und Aussagen des Clients sind ungeprüft.
+
+Die Vorschau verändert kein Profil. `get_creative_direction` nutzt weiterhin das hinterlegte Markenmodell und zum Auftrag passende, freigegebene Hinweise. Die Geltungsprüfung gilt auch für die Ableitung der Bedeutung. Bei Medienfreigaben vergleicht Langvas die normalisierte Bezeichnung, eine Modulkennung, einen Modulnamen oder eine Medienfamilie. Für mehrere Formate desselben Kanals kann gezielt die gemeinsame Modulkennung gewählt werden, etwa `social`.

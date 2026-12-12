@@ -1,6 +1,7 @@
 import { BrandKitSchema, type BrandKit } from "@/contract/brand-kit";
 import { isDsKitId, listDsIndex, loadDsKit } from "@/design-system/extract/kit-store";
 import type { Store } from "@/storage/store";
+import type { DsRun } from "@/design-system/extract/run";
 import type { Catalog } from "./creative";
 import { brandId, DirectionError } from "./memory";
 
@@ -23,6 +24,12 @@ export function publishedCatalog(store: Store, aliases: ReadonlyMap<string, stri
       if (!id || !(await list()).some(b => b.id === alias)) return null;
       const kit = await loadDsKit(id, store, "brand");
       return kit && { ...kit, id: alias };
+    },
+    async essence(alias) {
+      const id = aliases.get(alias);
+      if (!id || !(await list()).some(b => b.id === alias)) return null;
+      const run = await store.getProbe<DsRun>(id);
+      return run?.kind === "ds-run" && run.essence ? run.essence : null;
     },
     async reference(alias, src) {
       if (!/^\/api\/assets\/[\w-]+\.(jpg|jpeg|png|webp)$/i.test(src)) return null;

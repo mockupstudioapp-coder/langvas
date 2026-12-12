@@ -12,7 +12,8 @@
     "mcp:review": "node --import tsx src/mcp/stdio.ts --review",
     "brand:inspect": "node --import tsx scripts/brand-intake.ts",
     "study:import": "node --import tsx scripts/study-import.ts",
-    "mcp:demo": "node --import tsx scripts/mcp-demo.ts"
+    "mcp:demo": "node --import tsx scripts/mcp-demo.ts",
+    "direction:demo": "node --import tsx scripts/direction-demo.ts"
   },
   "engines": {
     "node": ">=20"
