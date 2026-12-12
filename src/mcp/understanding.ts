@@ -99,7 +99,7 @@ export function registerUnderstanding(server: McpServer, core: CreativeDirection
       (localFiles ? "Lokal: Dateien, Ordner, Websites und Figma-Links in paths und urls. " : "Über HTTP nur vorab gemessene parts. ") +
       "Alles Gemessene ist eine Beobachtung, keine Regel. Liefert Rückfragen nach Wert sortiert.",
     inputSchema: z.strictObject({
-      workspace: workspaceId.describe("Kennung der Marke oder Organisation, z. B. heukelbach. Neu angelegt, falls unbekannt."),
+      workspace: workspaceId.describe("Kennung der Marke oder Organisation, z. B. hafenkaffee. Neu angelegt, falls unbekannt."),
       name: z.string().trim().min(1).max(160).optional().describe("Anzeigename beim ersten Einlesen."),
       paths: z.array(z.string().min(1).max(1024)).max(50).optional().describe("Nur lokal: Dateien oder Ordner."),
       urls: z.array(z.url().max(2000)).max(20).optional().describe("Nur lokal: Websites oder Figma-Links."),

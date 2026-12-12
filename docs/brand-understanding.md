@@ -92,19 +92,13 @@ Alle Tests laufen mit erfundenen Marken, ohne Netz und ohne Modellaufrufe.
 
 ## 7. Probelauf mit echtem Material
 
-Lokal, außerhalb des Repositorys, ohne kostenpflichtige Aufrufe.
+Lokal, außerhalb des Repositorys, ohne kostenpflichtige Aufrufe, mit einem vorhandenen Marken-Modell einer Organisation mit vier Teilmarken und mit den Seitennamen einer gewachsenen Figma-Datei. Markendaten gehören nicht in dieses öffentliche Repository, deshalb hier nur das Ergebnis:
 
-**Heukelbach** (Marken-Modell aus `langvas-ds/heukelbach-essenz.json`):
-
-- Die vier Teilmarken werden zu Bereichen: LebenPlus erbt nichts (eigene CD), grow und „Für Suchende“ erben alles, DarumOstern erbt Haltung und Ton.
-- Ein Auftrag „Newsletter von LebenPlus an Senioren“ bekommt Brucher Blau, Quincy CF und das Siezen, aber kein Neon Lime und kein Green Velvet.
-- Ein Auftrag „Plakat für das Grow-Jugendcamp“ landet bei grow, erbt die Dachmarke und bekommt die Druckvorgaben (8 mm Rand, CMYK-Aufbau). Ein Instagram-Post bekommt stattdessen die Social-Vorgaben.
-- Die drei ersten Fragen sind: Ist Neon Lime (etwa 5 % Fläche, aber immer Button) eine Signatur? Lime als Sonderfarbe drucken? Das Orange auf dem Spendenflyer: Marke oder Ausnahme? Das sind genau die bekannten Konfliktfälle.
+- Teilmarken werden zu Bereichen mit der richtigen Vererbung (eigene CD erbt nichts, Formate erben alles, Absendermarken erben Haltung und Ton). Ein Auftrag für die Teilmarke mit eigener CD bekommt deren Palette und Schrift und nichts von der Dachmarke.
+- Ein Plakat-Auftrag bekommt die Druckvorgaben des Modells, ein Social-Post die Social-Vorgaben.
+- Die ersten drei Fragen treffen die bekannten Konfliktfälle: eine kleine, aber feste Signalfarbe als mögliche Signatur, eine Sonderfarbe im Druck und eine einmalige Farbe auf einem einzelnen Flyer.
+- Figma-Seiten mit „(current)“, „(draft)“, „(old CI)“, Brandguides und Wettbewerber unter einem Abschnitt „Research“ werden richtig eingeordnet, sobald der Abschnittstrenner zum Pfad gehört (das tut der Figma-Leser bereits). Seiten ohne Hinweis im Namen bleiben „unbekannt“.
 - Gefunden und behoben: Fragen nannten interne Schlüssel statt Farbnamen, jede verbindliche Farbe erzeugte eine „Warum“-Frage, offene Fragen aus dem Modell tauchten als Philosophie auf, „Plakat“ passte nicht zu einer Druckvorgabe, Bildwelten mit „Standard für alle Medien“ galten als kontextabhängig.
-
-**pick'em Figma:** Die Seitennamen der Datei sind ein guter Härtetest. „Packs V2 (current)“, „Packs V3 (draft)“, „Package Final (old CI)“, Brandguides und die Wettbewerber unter „Research“ werden richtig eingeordnet, sobald der Abschnittstrenner zum Pfad gehört (das tut der Figma-Leser bereits). Unklar bleiben Seiten wie „Displays“ oder „Pitch Deck“; dort fragt Langvas oder behandelt sie als unbekannt. Ein vollständiger Import braucht `LANGVAS_FIGMA_TOKEN` oder den Figma-Client.
-
-Nicht möglich aus der Cloud: `heukelbach-design-system.vercel.app` und `heukelbach.org` sind vom Container aus gesperrt. Lokal liest `npm run brand:onboard -- heukelbach https://…` die Startseite.
 
 ## 8. Grenzen und nächste Schritte
 

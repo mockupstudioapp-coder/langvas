@@ -21,7 +21,7 @@ Der Prompt `get_familiar` führt durch genau diesen Ablauf.
 
 | Feld | Bedeutung |
 | --- | --- |
-| `workspace` | Kennung der Marke oder Organisation, z. B. `heukelbach`. Wird bei Bedarf angelegt. |
+| `workspace` | Kennung der Marke oder Organisation, z. B. `hafenkaffee`. Wird bei Bedarf angelegt. |
 | `name` | Anzeigename beim ersten Einlesen. |
 | `paths` | Nur lokal: Dateien oder Ordner (rekursiv). |
 | `urls` | Nur lokal: Websites oder Figma-Links (Figma braucht `LANGVAS_FIGMA_TOKEN`). |

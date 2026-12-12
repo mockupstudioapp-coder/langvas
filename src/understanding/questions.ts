@@ -37,7 +37,7 @@ function ev(state: State, p: Pattern, max = 3) {
   return out;
 }
 
-/** A readable name for a pattern: "Neon Lime #E5FE77" instead of "color:#e5fe77". */
+/** A readable name for a pattern: "Signalgrün #3DFF8A" instead of "color:#3dff8a". */
 function labelOf(state: State, p: Pattern) {
   const items = p.insights.map(id => state.insights.get(id)).filter(Boolean);
   if (p.value?.hex) {
