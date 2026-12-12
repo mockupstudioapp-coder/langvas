@@ -9,19 +9,42 @@ Nutze mit einem verbundenen Agenten den MCP-Prompt `onboard_brand`. Übergib in 
 Für den lokalen Import kann auch der folgende Befehl genutzt werden.
 
 ```sh
-npm run --silent brand:inspect -- Handbuch.pdf Motiv.ai https://example.com https://www.figma.com/design/FILEKEY/demo
+npm run --silent brand:inspect -- ./Material Handbuch.pdf Motiv.ai https://example.com https://www.figma.com/design/FILEKEY/demo
 ```
 
 Der Befehl liest die angegebenen Dateien und Links und gibt JSON mit Auszügen auf der Konsole aus. Die Auszüge können vertraulich sein. Er startet keine Bildgenerierung. Fehlende Zugriffe sind pro Eingabe sichtbar. Bei einem Fehler bleiben die übrigen Ergebnisse erhalten.
 
 | Quelle | Lokaler Import | Offene Prüfung |
 | --- | --- | --- |
-| PDF | Text pro Seite | Scans, in Pfade umgewandelte Inhalte und gekürzte Texte visuell prüfen |
-| Illustrator | Text aus der PDF-kompatiblen Ansicht einer AI-Datei | Ohne diese Ansicht ist eine Vorschau erforderlich. Keine nativen Illustrator-Ebenen |
-| Website | Überschriften der gerenderten Seite mit Seitentitel | Navigation, eingebettete Produkte und Abschnitte mit gemischten Inhalten am Original prüfen |
-| Figma | Namen und Pfade bis Tiefe 3 mit lokalem `LANGVAS_FIGMA_TOKEN` | Detaillierte Ebenen und visuelle Messungen über den verbundenen Figma-Client lesen |
+| PDF | Text pro Seite, optional lokales Rendering mit `pdftoppm` (Poppler) | Scans, in Pfade umgewandelte Inhalte und gekürzte Texte visuell prüfen |
+| Illustrator | Wie PDF, aus der PDF-kompatiblen Ansicht einer AI-Datei | Ohne diese Ansicht ist eine Vorschau erforderlich. Keine nativen Illustrator-Ebenen |
+| Website | Überschriften, gemessene Schriftwerte und Farbrollen | Navigation, eingebettete Produkte und Abschnitte mit gemischten Inhalten am Original prüfen |
+| Figma | Mit lokalem `LANGVAS_FIGMA_TOKEN` Verzeichnis bis Tiefe 3, bis zu 30 verteilte Frames in höchstens drei weiteren Anfragen bis Tiefe 4 | Detaillierte Ebenen und visuelle Messungen über den verbundenen Figma-Client lesen |
+| PNG, JPEG, WebP | Häufige Farben und Helligkeitsverteilung | Transparenz wird auf Weiß gelegt. Kleine Akzente, Text und Logos am Original prüfen |
+| Figma-Studie | Messungen aus einer Langvas-Studie als JSON | Größte gemessene Schrift als vorläufige Überschrift prüfen |
 
 Für Dateien gilt im lokalen Import eine Obergrenze von 64 MiB pro Datei. Für Websites wird der vorhandene Browser der Website-Analyse benötigt. Das CLI verarbeitet höchstens 2.000 Teile pro Gruppe. Die HTTP-Werkzeuge öffnen keine lokalen Dateipfade. Sie akzeptieren vorab gelesene Abschnitte im Feld `parts`. Beachte das HTTP-Limit von 256 KiB pro Anfrage.
+
+## Stile ohne bekannte Produktnamen finden
+
+Ordner werden rekursiv gelesen. Versteckte Einträge und symbolische Links werden übersprungen. In Ordnern werden Studien mit der Endung `.study.json` erkannt, einzeln angegebene Studien auch mit `.json`. Das CLI behält die Einzelvorschauen in `sections`. Die quellenübergreifenden Ergebnisse stehen in `comparisons`, jeweils für bis zu 2.000 eindeutige Abschnitte. Indizes beziehen sich auf `parts` desselben Ergebnisses. Zwischen diesen Blöcken wird nicht verglichen.
+
+Ein MCP-Client kann Messungen auch direkt an `inspect_brand_sources` übergeben.
+
+```json
+{
+  "parts": [
+    {"source":"A","locator":"1","kind":"figma","visual":{"family":"Alpha","ground":"#821188"}},
+    {"source":"B","locator":"2","kind":"website","visual":{"family":"Alpha","ground":"#841188"}}
+  ]
+}
+```
+
+- `visualGroups.groups` nennt pro Vorschlag die Indizes, gemeinsame Merkmale in `evidence` und Hinweise in `flags`. `missing` enthält Abschnitte ohne Messwerte, `isolated` solche ohne ausreichende Übereinstimmung. Archiv, Entwurf, Fremdmaterial und widersprüchliche Statusangaben bleiben ausgeschlossen, soweit die Beschriftung sie erkennen lässt.
+- Die Gruppierung ist eine Heuristik. Für alle Paare einer Gruppe müssen mindestens zwei Merkmale übereinstimmen. Verglichen werden Schriftfamilie, Kontur, Schriftsatz aus Gewicht, Zeilenhöhe und Laufweite, Farbe und grobe Helligkeitsverteilung im 4×4-Raster. Bekannte Farbrollen werden miteinander verglichen. Rasterbilder liefern eine unbeschriftete Palette. Unterschiedliche bekannte Schriftfamilien oder widersprüchliche Konturen trennen Gruppen. Namen und Produktstruktur fließen erst in die anschließende Einordnung ein.
+- `sources` zählt Quellen. `examples` schätzt die Anzahl unterschiedlicher Beispiele anhand von Vorlagen, Fingerabdrücken und fast identischen Rastern mit ähnlichen Hauptfarben. Kopien können unentdeckt bleiben, ähnliche Varianten zusammenfallen. `possible-copies` markiert Gruppen mit nur einem geschätzten Beispiel.
+- `multiple-products` und `multiple-profiles` weisen auf geteilte Stile hin. `product-has-other-styles` und `profile-has-other-styles` markieren weitere Gruppen zum selben Produkt oder Profil. Prüfe bei `campaign-context` die zeitliche oder kampagnenbezogene Gültigkeit. Ein Stilwechsel allein begründet kein eigenes Designprofil.
+- Fehlt Poppler oder schlägt das Rendern fehl, bleibt PDF-Text verfügbar. Fehlende Figma-Messungen bleiben im Verzeichnis. Die visuelle Vorschau ändert keine Zuordnungen, Vorbilder oder Feedbackdaten.
 
 ## Zuordnungen im Betrieb
 

@@ -1,3 +1,4 @@
+import { visualGroups, visualInput } from "./visual-groups";
 import { z } from "zod";
 import { brandId, DirectionError } from "./memory";
 import { classify } from "./sources";
@@ -18,11 +19,12 @@ export const identityQuery = z.strictObject({
 export const intakeInput = z.strictObject({
   portfolio: portfolio.optional().describe("Optionale vorläufige Zuordnung für diese Vorschau. Ändert keine Konfiguration."),
   parts: z.array(z.strictObject({
-    source: z.string().trim().min(1).max(1024), kind: z.enum(["pdf","illustrator","website","figma","other"]),
+    source: z.string().trim().min(1).max(1024), kind: z.enum(["pdf","illustrator","website","figma","image","other"]),
     locator: z.string().trim().min(1).max(512).describe("Seite, URL-Abschnitt, Frame-ID oder Zeichenfläche."),
     path: z.array(z.string().max(512)).max(24).default([]),
     text: z.string().max(4000).default(""),
     productId: brandId.optional().describe("Nur bei ausdrücklich zugeordneter Quelle."),
+    visual: visualInput.optional(),
     needsPreview: z.boolean().default(false),
   })).min(1).max(2000),
 });
@@ -107,5 +109,6 @@ export function inspectBrandSources(input: z.infer<typeof intakeInput>, configur
       needsPreview: part.needsPreview };
   });
   return { parts, groups: [...groups].map(([brandId, indices]) => ({ brandId, indices })), review, excluded,
+    visualGroups: visualGroups(input.parts, parts, excluded),
     policy: "Vorauswahl nach Bezeichnungen. Eine Erwähnung ist kein Stilbeweis. Visuelle Abweichungen und Sammelseiten prüfen. Keine automatische Übernahme." };
 }
