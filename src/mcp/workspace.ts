@@ -9,6 +9,7 @@ import { databaseUrl, neonSql, type Sql } from "@/storage/sql";
 import { createSqlStore } from "@/storage/store";
 import { publishedCatalog } from "@/headless/brands";
 import { privateCatalog } from "./private-kits";
+import { sqlOnboarding } from "@/onboarding/store";
 
 export function connection() {
   const db = databaseUrl();
@@ -28,6 +29,6 @@ export function workspace(
 ) {
   const published = publishedCatalog(createSqlStore(sql), configured);
   const catalog = privateCatalog(sql, published, configured);
-  const core = new CreativeDirection(catalog, new BrandMemory(sqlJournal(sql)), undefined, sqlProjects(sql));
+  const core = new CreativeDirection(catalog, new BrandMemory(sqlJournal(sql)), undefined, sqlProjects(sql), sqlOnboarding(sql));
   return { core, visuals: visualQueue(sqlVisualStore(sql), env) };
 }

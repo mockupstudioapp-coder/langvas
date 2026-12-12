@@ -98,5 +98,10 @@ export function privateCatalog(sql: Sql, published: Catalog, aliases: ReadonlyMa
     async essence(id) {
       return aliases.has(id) ? (published.essence?.(id) ?? null) : null;
     },
+    async install(kit) {
+      const state = await installKit(sql, aliases, await validateKit({ kit, images: {} }));
+      kits.delete(kit.id);
+      return state;
+    },
   };
 }

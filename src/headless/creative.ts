@@ -17,10 +17,13 @@ export interface Catalog {
   reference?(brand: string, src: string): Promise<Buffer | null>;
   /** Optional: das vollständige Marken-Modell, wenn die Marke aus einer Extraktion stammt. */
   essence?(brand: string): Promise<BrandEssence | null>;
+  /** Optional: ein neues Designprofil anlegen. Überschreibt nie ein bestehendes. */
+  install?(kit: BrandKit): Promise<"created" | "unchanged" | "conflict">;
 }
 
 export class CreativeDirection {
-  constructor(readonly catalog: Catalog, readonly memory: BrandMemory, readonly identities = configuredIdentities(), readonly projects?: import("./projects").Projects) {}
+  constructor(readonly catalog: Catalog, readonly memory: BrandMemory, readonly identities = configuredIdentities(), readonly projects?: import("./projects").Projects,
+    readonly onboarding?: import("@/onboarding/store").OnboardingJournal) {}
 
   async brand(id: string) {
     const kit = await this.catalog.get(id);

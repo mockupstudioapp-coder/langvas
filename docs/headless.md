@@ -1,5 +1,7 @@
 # Langvas als Creative Direction Layer
 
+[Marken einlesen und verstehen](brand-onboarding.md) beschreibt das Brand Onboarding: Quellen sortieren, Markenarchitektur, Fragen an Menschen und bestätigtes Wissen im Markengedächtnis.
+
 [Aufträge klären, Entwürfe entwickeln und prüfen](creative-workflow.md) erklärt den Einstieg mit `plan_creative_job`, die Rückfragen im Gespräch und optionale Bildrunden.
 
 [Offene Entwürfe und Projektstände](creative-projects.md) beschreibt die Arbeit mit generierten Assets, gemeinsamen Ressourcen und editierbaren Ansichten.
