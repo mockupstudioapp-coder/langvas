@@ -146,3 +146,65 @@ describe("Vom belegten Merkmal zur nächsten Creative Direction",() => {
     expect((await core.memory.load("kiosk")).revision).toBe(0);
   });
 });
+
+describe("Variantenbewertung und Freigabe", () => {
+  const variants = [
+    {id:"D", verdict:"favorite"}, {id:"E", verdict:"favorite"},
+    {id:"F", verdict:"mixed", note:"Farbe passt, Wirkung ist offen."},
+  ];
+  const context = {application:"Retail", campaign:"Sommer"};
+  const data = {
+    brandId:"kiosk", designId:"vergleich", version:"2",
+    scope:{level:"campaign",productId:"journal",medium:"Plakat",...context},
+    evidence:{source:"direct", variants, reason:"Interne Notiz vom Gestalter"},
+  };
+  const proposal = {brandId:"kiosk",aspect:"composition", proposal:"Konturen oder Muster als ruhige Fläche einsetzen.",
+    why:"So bleiben die Produkte erkennbar.", check:"Lenkt die Textur vom Produkt ab?"};
+  const get = () => direct("Journal","Plakat",{context});
+
+  it("bewahrt mehrere Favoriten und gemischte Urteile getrennt von Gestaltungsentscheidungen", async () => {
+    const saved = (await call("record_variant_review",data)).structuredContent;
+    expect(saved).toMatchObject({revision:1,duplicate:false,applied:false,review:{evidence:{variants}}});
+    const reviewId = saved.review.id;
+    const retry = await call("record_variant_review",{...data,evidence:{...data.evidence,variants:[...variants].reverse()}});
+    expect(retry.structuredContent).toMatchObject({duplicate:true,revision:1});
+    expect((await call("get_variant_reviews",{brandId:"kiosk",reviewId})).structuredContent.items).toEqual([saved.review]);
+    expect((await call("get_brand_memory",{brandId:"kiosk"})).structuredContent.total).toBe(0);
+    expect((await review(reviewId)).isError).toBe(true);
+    const args = {...proposal,reviewId};
+    expect((await call("propose_variant_learning",args)).structuredContent).toMatchObject({saved:false,preview:{scope:data.scope}});
+    expect((await get()).memory.revision).toBe(1);
+    expect((await call("propose_variant_learning",{...args,brandId:"nordlicht"})).isError).toBe(true);
+    expect((await call("propose_variant_learning",{...args,scope:{level:"brand"}})).isError).toBe(true);
+    const {entry} = (await call("propose_variant_learning",{...args,save:true})).structuredContent;
+    expect(entry.status).toBe("pending");
+    expect((await get()).memory.applied).toEqual([]);
+    expect((await review(entry.id,"approve",agent)).isError).toBe(true);
+    await review(entry.id);
+    const result = await get();
+    expect(result.memory.applied).toEqual([entry.id]);
+    expect(result.evaluation).toContainEqual({criterion:args.check,how:args.proposal,from:"m-"+entry.id});
+    expect(result.concept.mustCarry).not.toContain(args.proposal);
+    expect(JSON.stringify(result)).not.toContain(data.evidence.reason);
+    for (const other of [await direct("Funkhaus","Plakat",{context}),await direct("Journal","Newsletter",{context}),
+      await direct("Journal","Plakat",{context:{...context,campaign:"Winter"}})]) {
+      expect(JSON.stringify(other)).not.toContain(args.check);
+    }
+    await review(entry.id,"revoke");
+    expect(JSON.stringify(await get())).not.toContain(args.check);
+  });
+
+  it("erfindet weder eine Begründung noch eine Ablehnung und weist widersprüchliche Eingaben ab",async () => {
+    const evidence = {source:"direct",variants:[{id:"A",verdict:"favorite"},{id:"B"}]};
+    const res = (await call("record_variant_review",{...data,evidence})).structuredContent;
+    expect(res.questions).toHaveLength(1);
+    expect(res.review.evidence.variants[1].verdict).toBe("unrated");
+    expect((await call("propose_variant_learning",{...proposal,reviewId:res.review.id,save:true})).isError).toBe(true);
+    for (const patch of [{tie:true},{variants:[{id:"a"},{id:"A"}]},{variants:[{id:"A"},{id:"B"}]},
+      {variants:[{id:"A",scores:{patternUsage:6}},{id:"B"}]}]) {
+      expect((await call("record_variant_review",{...data,evidence:{...evidence,...patch}})).isError).toBe(true);
+    }
+    expect((await call("record_variant_review",{...data,scope:{level:"brand",productId:"foreign"}})).isError).toBe(true);
+    expect((await get()).memory.revision).toBe(1);
+  });
+});

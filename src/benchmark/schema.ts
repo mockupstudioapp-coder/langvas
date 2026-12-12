@@ -81,6 +81,7 @@ export interface RunRecord {
   materials: { id: string; sha256: string }[];
   direction?: {
     tool: "get_creative_direction"; schema: string; mode: string; scope: "marke" | "nur-medium";
+    reviewContext?: { productId?: string; application?: string; campaign?: string; medium: string };
     brandProfileSha256: string | null; memoryRevision: number; memoryApplied: string[];
     decisions: number; holdoutRemoved: string[]; sha256: string; file: string;
   };

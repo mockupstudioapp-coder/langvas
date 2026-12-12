@@ -1,5 +1,5 @@
 import type { Sql } from "@/storage/sql";
-import type { Event, Journal } from "./memory";
+import type { JournalEvent, Journal } from "./memory";
 
 /** Immutable events. Two writers at revision n compete for the same (brand, n+1) key. */
 export function sqlJournal(sql: Sql): Journal {
@@ -11,7 +11,7 @@ export function sqlJournal(sql: Sql): Journal {
   return {
     async read(brand) {
       await ensure();
-      const rows = await sql.query<{event: Event}>(`select event from langvas_brand_memory
+      const rows = await sql.query<{event: JournalEvent}>(`select event from langvas_brand_memory
         where brand_id = $1 order by revision`, [brand]);
       return rows.map(row => row.event);
     },

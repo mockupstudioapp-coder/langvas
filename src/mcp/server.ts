@@ -11,7 +11,8 @@ import { sourceInput, inspectSources } from "@/headless/sources";
 import { figmaLink, onboarding, readFigmaIndex } from "./figma";
 import { comparison, compareDesigns } from "@/headless/compare";
 import { CreativeDirection, evaluation } from "@/headless/creative";
-import { assignment, decision, DirectionError, feedback, query, relevant } from "@/headless/memory";
+import { fromReview, getReviews, proposeFromReview, recordReview, reviewQuery } from "@/headless/variants";
+import { assignment, decision, DirectionError, feedback, query, relevant, variantReview } from "@/headless/memory";
 import { generateSpec, lookupSpec, planVisual, referenceJpeg, visualSpec } from "@/headless/visual";
 import type { VisualQueue } from "@/headless/visual-queue";
 import { asExemplars } from "@/design-system/direction";
@@ -260,6 +261,21 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
     description: "Überführt eine explizite Aussage aus inspect_brand_sources in eine prüfbare Lernvorschau. Nutzt die konfigurierte Produktzuordnung. Nur auf Nutzerwunsch mit save=true als offenen Vorschlag speichern. Kein automatisches Freigeben.",
     inputSchema:proposeLearning, annotations:write,
   }, input => safe(async () => result(await proposeFromDiscovery(core,input))));
+
+  server.registerTool("record_variant_review", {
+    description: "Auf Wunsch eine menschliche Bewertung von 2–12 Varianten als Beleg speichern. Mehrere Favoriten möglich. Keine Gründe, Punkte oder Ablehnungen ergänzen. Keine Simulationen. Ändert keine Richtung.",
+    inputSchema: variantReview, annotations: write,
+  }, input => safe(async () => result(await recordReview(core,input))));
+
+  server.registerTool("get_variant_reviews", {
+    description: "Menschliche Bewertungen einer Marke mit Originalbegründung nachlesen. Optional nur eine reviewId. Noch keine Gestaltungsentscheidung.",
+    inputSchema: reviewQuery, annotations: read,
+  }, input => safe(async () => result(await getReviews(core,input))));
+
+  server.registerTool("propose_variant_learning", {
+    description: "Einen Hinweis und eine Prüffrage aus einer begründeten Bewertung vorschlagen. Geltungsbereich bleibt erhalten. Nur die Zusammenfassung für Folgeaufträge formulieren, keine privaten Angaben. Vorschau, nur auf Wunsch mit save=true zur Freigabe vorlegen.",
+    inputSchema: fromReview, annotations: write,
+  }, input => safe(async () => result(await proposeFromReview(core,input))));
 
   server.registerTool("record_feedback", {
     description: "Erfasst eine Beobachtung pro Merkmal als offenen Vorschlag. Nur mit Nutzerauftrag. Geltungsbereich eng wählen, bei medienspezifischen Erkenntnissen scope.medium setzen. Aus einer explore-Richtung mode explore angeben. Qualität und Markentreue getrennt behandeln. Keine automatische Übernahme.",

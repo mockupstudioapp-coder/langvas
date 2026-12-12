@@ -162,6 +162,10 @@ export async function runBenchmark(o: RunOptions): Promise<RunSummary> {
           await writeFile(join(o.out, file), dirJson);
           r.direction = {
             tool: "get_creative_direction", schema: clean.direction.schema, mode: clean.direction.mode, scope: branded ? "marke" : "nur-medium",
+            reviewContext: {
+              medium: clean.direction.medium.label, productId: clean.direction.brand?.productId ?? b.productId,
+              application: b.request.context?.application, campaign: b.request.context?.campaign,
+            },
             brandProfileSha256: profileHash, memoryRevision: clean.direction.memory.revision, memoryApplied: clean.direction.memory.applied,
             decisions: clean.direction.decisions.length, holdoutRemoved: clean.removed, sha256: sha256(dirJson), file,
           };

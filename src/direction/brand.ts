@@ -297,14 +297,16 @@ export function applicableLearnings(entries: Entry[], brand: string, b: Briefing
     }
     matched.push(e);
     const fact = e.learning;
-    const transfer: Transfer = s.medium || s.productId || (fact && s.level === "campaign") ? "local" : s.level === "brand" ? "portable" : "translate";
+    const transfer: Transfer = s.medium || s.productId || ((fact || e.review) && s.level === "campaign") ? "local" : s.level === "brand" ? "portable" : "translate";
     applied.push({ id: "m-" + e.id, dimension: aspectDimension[e.aspect], layer: s.level === "brand" && !s.productId ? "brand" : "context",
-      strength: fact ? fact.strength ?? "option" : "strong", transfer, significance: fact?.significance ?? "core",
+      strength: e.review ? "lean" : fact ? fact.strength ?? "option" : "strong", transfer,
+      significance: e.review ? "supporting" : fact?.significance ?? "core",
       significanceReason:fact ? e.why : "Von einem Menschen freigegeben.", confidence:"high",
       ...(fact ? {frequency:fact.frequency.observed+" von "+fact.frequency.measured+" gemessenen Beispielen",
         learning:fact} : {}),
       statement: e.proposal, rationale: e.why + (e.mode === "explore" ? " Stammt aus einer experimentellen Richtung und wurde danach freigegeben." : ""),
       latitude: transfer === "translate" ? "Aus einem früheren Auftrag. Für dieses Medium sinngemäß übertragen." : undefined,
+      ...(e.review ? { review:e.review } : {}),
       evidence: [{ kind: "memory", ref: e.id, note: (fact ? fact.source+" · "+fact.locator : e.designId) + " v" + e.version }] });
   }
   // Spezifischer vor allgemein.

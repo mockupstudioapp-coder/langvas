@@ -64,6 +64,8 @@ Der MCP-Prompt `direct_poster` bereitet diesen Ablauf für ein eigenes Briefing 
 | Entwurf prüfen | `evaluate_design` | Abweichungen bei Format, Textabstand, Schrift, Textfarbe, Kontrast bei angegebenem Hintergrund und Asset-Freigabe. Dazu Hinweise für die Sichtprüfung |
 | Überarbeitung verstehen | `compare_designs` | Änderungen an Position, Größe, Typografie und Farbe, neue und entfernte Ebenen |
 | [Aus Onboarding lernen](brand-architecture.md#von-der-antwort-zur-nächsten-creative-direction) | `propose_brand_learning` | Vorschau für einen belegten Messwert, mit `save: true` als Vorschlag speichern |
+| [Varianten bewerten](variant-learning.md) | `record_variant_review`, `get_variant_reviews` | Mehrere Favoriten, Einzelwertungen und offene Punkte als Belege |
+| [Aus Bewertungen lernen](variant-learning.md) | `propose_variant_learning` | Tendenz und Prüffrage als Vorschau oder offener Vorschlag |
 | Erkenntnis vorschlagen | `record_feedback` | Offener Vorschlag mit Entwurf, Version, Beobachtung, Begründung und Geltungsbereich |
 | Entscheidungen nachvollziehen | `get_brand_memory` | Status und Verlauf je Marke, optional nach Status gefiltert |
 | Im Review entscheiden | `confirm_learning` | Freigabe, Ablehnung oder Widerruf mit Grund |

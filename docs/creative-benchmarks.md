@@ -13,6 +13,8 @@ Die Frage: Macht dasselbe ausführende Modell mit der Creative Direction von Lan
 | Tests | `tests/creative-benchmarks.test.ts` |
 | Lokale Läufe, Materialien, Zuordnungen (nicht in git) | `.benchmarks/` |
 
+Den [Export menschlicher Bewertungen als MCP-Vorschau](variant-learning.md) startet `npm run --silent bench -- feedback --out .benchmarks/lauf`.
+
 Fehlende Schnittstellen stehen in [benchmark-schnittstellen.md](benchmark-schnittstellen.md).
 
 ## Die zwei Bedingungen
@@ -114,7 +116,7 @@ Blind heißt hier: Paar-IDs sind zufällig, A und B zufällig verteilt, beide Bi
 
 ## Grenzen
 
-- Ohne Markenprofil (pick'em, Still Human) misst der Vergleich nur Medien- und Gestaltungswissen. Für die Kernfrage zählt vor allem Heukelbach, bis pick'em ein Profil hat.
+- Ohne lokales Markenprofil misst der Vergleich nur Medien- und Gestaltungswissen. Das separate Arbeitsprofil für pick’em gehört nach `$LANGVAS_HOME/kits/pickem.json`. Es enthält keine Originalassets.
 - Heukelbachs Produktsprachen (LebenPlus, Für Suchende, grow, DarumOstern) lassen sich nicht gezielt ansteuern. Die Richtung ist die der Dachmarke. Das kann „mit“ bei diesen Briefings benachteiligen.
 - Für Heukelbach sind noch keine Referenzdesigns zurückgelegt, weil das Marken-Modell keine als optimal markierten Vorbilder hat.
 - Ein Bildmodell liefert ein Bild, keinen Newsletter-Code, kein Video, keine Stanzform. Bewertet wird ein Schlüsselbild.

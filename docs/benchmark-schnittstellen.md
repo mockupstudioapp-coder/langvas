@@ -30,11 +30,9 @@ Beim Bau des Blindvergleichs aufgefallen. Der Benchmark arbeitet um diese Lücke
 
 **Vorschlag:** `brand.revision` oder `brand.sha256` in der Ausgabe von `get_creative_direction`.
 
-## 5. Bewertung als Vorschlag, nicht als Lernen
+## 5. Bewertung als Beleg
 
-**Heute:** Bewertungen aus dem Blindvergleich bleiben bewusst außerhalb des Gedächtnisses. Es gibt keinen Weg, sie als Beleg „gesehen, nicht übernommen“ an eine Marke zu hängen, ohne `record_feedback` zu nutzen.
-
-**Vorschlag:** Mit dem Lernkreislauf abstimmen, ob Benchmark-Ergebnisse als eigene, nie automatisch wirksame Belegart gespeichert werden sollen.
+Der [Feedback-Export](variant-learning.md) liefert Vorschauen für einzelne menschliche Bewertungen. Die Speicherung, die Ableitung eines Vorschlags und dessen Freigabe bleiben getrennt.
 
 ## 6. Bildausgabe für jedes Medium
 
@@ -44,4 +42,4 @@ Beim Bau des Blindvergleichs aufgefallen. Der Benchmark arbeitet um diese Lücke
 
 ## 7. Markenprofile für pick'em und Still Human
 
-Kein Schnittstellenproblem, aber die größte Lücke für die Kernfrage: Ohne Profil misst der Vergleich nur Medienwissen. pick'em hat Pressemappe, Produktbilder und Logo lokal, das Onboarding hat sie noch nicht verarbeitet. Bei Still Human ist offen, welche Marke gemeint ist.
+Für pick’em gibt es ein separates Arbeitsprofil aus dem Figma-Guide. Es liegt außerhalb von Git und deckt bisher nur einen Teil der Sorten und Medien ab. Ohne lokale Datei bleibt der Vergleich auf Medienwissen beschränkt. Still Human bleibt für Live-Aufträge gesperrt.

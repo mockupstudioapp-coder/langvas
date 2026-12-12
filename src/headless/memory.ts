@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { reviewLink, variantEvidence } from "./variant-schema";
 import { learning } from "./learning-schema";
 import { aspectSchema } from "@/contract/exemplars";
 
@@ -46,17 +47,23 @@ export const query = z.strictObject({
   offset: z.number().int().nonnegative().default(0),
 });
 
-const storedFeedback = feedback.extend({ why:z.string().trim().min(1).max(500), learning:learning.optional() });
+export const variantReview = feedback.pick({brandId:true, designId:true, version:true, scope:true, mode:true})
+  .extend({evidence:variantEvidence});
+const reviewEvent = z.strictObject({ kind:z.literal("review"), at:z.iso.datetime(), data:variantReview });
+type Review = z.infer<typeof variantReview> & { id:string; createdAt:string };
+
+const storedFeedback = feedback.extend({ review:reviewLink.optional(), why:z.string().trim().min(1).max(500), learning:learning.optional() });
 export const eventSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("propose"), at: z.iso.datetime(), data: storedFeedback }),
   z.strictObject({ kind: z.literal("decide"), at: z.iso.datetime(), data: decision }),
 ]);
 export type Event = z.infer<typeof eventSchema>;
+export type JournalEvent = Event | z.infer<typeof reviewEvent>;
 
 /** Separate events per brand. An append must fail if another client claimed the same revision. */
 export interface Journal {
-  read(brand: string): Promise<Event[]>;
-  append(brand: string, revision: number, event: Event): Promise<boolean>;
+  read(brand: string): Promise<JournalEvent[]>;
+  append(brand: string, revision: number, event: JournalEvent): Promise<boolean>;
 }
 
 export class DirectionError extends Error {}
@@ -132,19 +139,35 @@ export function relevant(entries: Entry[], job: Assignment) {
     ({ id, aspect, proposal, why, scope, designId, version, ...(learning ? {learning} : {}), approvedAt: history.at(-1)?.at }));
 }
 
+// Keep the evidence out of the approval state machine. An identical retry is one vote.
+function reviewOf(event: z.infer<typeof reviewEvent>): Review {
+  const { evidence, ...rest } = event.data;
+  const variants = [...evidence.variants].sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const data = { ...rest, evidence:{ ...evidence, variants } };
+  const id = createHash("sha256").update("review:"+JSON.stringify(data)).digest("hex").slice(0,24);
+  return { ...data, id, createdAt:event.at };
+}
+
 export class BrandMemory {
   constructor(private journal: Journal) {}
 
   async load(brand: string) {
     const events = await this.journal.read(brandId.parse(brand));
     const entries = new Map<string, Entry>();
+    const reviews = new Map<string, Review>();
     for (const raw of events) {
+      if (raw.kind === "review") {
+        const review = reviewOf(reviewEvent.parse(raw));
+        if (review.brandId !== brand) throw new Error("Falsches Markenjournal");
+        reviews.set(review.id, review);
+        continue;
+      }
       // Parsing also restores deterministic key order after Postgres JSONB normalization.
       const event = eventSchema.parse(raw);
       if (event.data.brandId !== brand) throw new Error("Falsches Markenjournal");
       apply(entries, event);
     }
-    return { entries, revision: events.length };
+    return { entries, reviews, revision: events.length };
   }
 
   async list(input: z.infer<typeof query>) {
@@ -152,6 +175,19 @@ export class BrandMemory {
     const matches = [...entries.values()].reverse().filter(e => input.status === "all" || e.status === input.status);
     const end = input.offset + 20;
     return { revision, total: matches.length, nextOffset: end < matches.length ? end : null, items: matches.slice(input.offset, end) };
+  }
+
+  async recordReview(input: z.infer<typeof variantReview>) {
+    const event = reviewEvent.parse({kind:"review", at:new Date().toISOString(), data:input});
+    const review = reviewOf(event);
+    for (let i = 0; i < 5; i++) {
+      const { reviews, revision } = await this.load(review.brandId);
+      const existing = reviews.get(review.id);
+      if (existing) return { review:existing, revision, duplicate:true };
+      if (await this.journal.append(review.brandId, revision + 1, event))
+        return { review, revision:revision + 1, duplicate:false };
+    }
+    throw new DirectionError("Parallele Änderungen. Bitte erneut versuchen.");
   }
 
   async record(raw: Event) {

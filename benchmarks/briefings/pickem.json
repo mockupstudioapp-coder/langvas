@@ -14,7 +14,7 @@
         "constraints": [],
         "content": { "mandatory": ["pick'em", "Watermelon"], "language": "Deutsch" }
       },
-      "flags": ["Kein Marken-Modell.", "Unklar, ob altes oder neues Logo gilt."]
+      "flags": ["Unklar, ob altes oder neues Logo gilt."]
     },
     {
       "id": "pk-02", "medium": "City-Light-Plakat", "mediumStatus": "unbelegt", "track": "kampagne",
@@ -28,7 +28,7 @@
         "constraints": [{ "kind": "legal", "statement": "Sendername und Sendungslogo nur mit Freigabe verwenden" }],
         "content": { "mandatory": ["pick'em", "Bekannt aus Die Höhle der Löwen"], "language": "Deutsch" }
       },
-      "flags": ["Kein Marken-Modell.", "Freigabe für Sendungsbezug nicht dokumentiert."]
+      "flags": ["Freigabe für Sendungsbezug nicht dokumentiert."]
     },
     {
       "id": "pk-03", "medium": "Social Story", "mediumStatus": "belegt", "track": "kampagne",
@@ -42,7 +42,7 @@
         "constraints": [{ "kind": "technical", "statement": "Schutzzonen oben und unten für Bedienelemente freihalten" }],
         "content": { "mandatory": ["pick'em", "Peach"], "language": "Deutsch" }
       },
-      "flags": ["Kein Marken-Modell. Social-Content existiert, ist aber nicht als Quelle erfasst."]
+      "flags": ["Social-Content existiert, ist aber nicht als Quelle erfasst."]
     },
     {
       "id": "pk-04", "medium": "Social Story", "mediumStatus": "belegt", "track": "kampagne",
@@ -56,7 +56,7 @@
         "constraints": [{ "kind": "technical", "statement": "Platz für den Umfrage-Sticker lassen" }],
         "content": { "mandatory": ["Cola", "Mango", "Mint", "Peach", "Strawberry", "Watermelon"], "language": "Deutsch" }
       },
-      "flags": ["Kein Marken-Modell."]
+      "flags": []
     },
     {
       "id": "pk-05", "medium": "Thekendisplay", "mediumStatus": "unbelegt", "track": "retail",
@@ -70,7 +70,7 @@
         "constraints": [{ "kind": "production", "statement": "Stanzform mit Rückwand und Fach, Druck CMYK auf Karton" }],
         "content": { "mandatory": ["pick'em"], "language": "Deutsch" }
       },
-      "flags": ["Kein Marken-Modell.", "Stanzform und Packungsmaße fehlen."]
+      "flags": ["Stanzform und Packungsmaße fehlen."]
     },
     {
       "id": "pk-06", "medium": "Thekendisplay", "mediumStatus": "unbelegt", "track": "retail",
@@ -84,7 +84,7 @@
         "constraints": [{ "kind": "legal", "statement": "Keine Gesundheitsversprechen" }],
         "content": { "mandatory": ["pick'em", "Mint"], "language": "Deutsch" }
       },
-      "flags": ["Kein Marken-Modell.", "Stanzform fehlt."]
+      "flags": ["Stanzform fehlt."]
     },
     {
       "id": "pk-07", "medium": "Shop-Banner", "mediumStatus": "unbelegt", "track": "retail",
@@ -98,7 +98,7 @@
         "constraints": [{ "kind": "technical", "statement": "Mobil wird links und rechts beschnitten, Kerninhalt mittig" }],
         "content": { "mandatory": ["pick'em"], "language": "Deutsch" }
       },
-      "flags": ["Kein Marken-Modell.", "Plattformvorgaben des Marktplatzes nicht hinterlegt."]
+      "flags": ["Plattformvorgaben des Marktplatzes nicht hinterlegt."]
     },
     {
       "id": "pk-08", "medium": "Shop-Banner", "mediumStatus": "unbelegt", "track": "retail",
@@ -112,7 +112,7 @@
         "constraints": [],
         "content": { "mandatory": ["pick'em", "Strawberry"], "language": "Deutsch" }
       },
-      "flags": ["Kein Marken-Modell.", "Rabatthöhe und Zeitraum fehlen."]
+      "flags": ["Rabatthöhe und Zeitraum fehlen."]
     },
     {
       "id": "pk-09", "medium": "Regal-Wobbler", "mediumStatus": "unbelegt", "track": "retail",
@@ -126,7 +126,7 @@
         "constraints": [{ "kind": "production", "statement": "Rund oder gestanzt, beidseitig bedruckt" }],
         "content": { "mandatory": ["pick'em", "Neu"], "language": "Deutsch" }
       },
-      "flags": ["Kein Marken-Modell."]
+      "flags": []
     },
     {
       "id": "pk-10", "medium": "Regal-Wobbler", "mediumStatus": "unbelegt", "track": "retail",
@@ -140,7 +140,7 @@
         "constraints": [{ "kind": "legal", "statement": "Sendungslogo nur mit Freigabe verwenden" }],
         "content": { "mandatory": ["pick'em", "Bekannt aus Die Höhle der Löwen"], "language": "Deutsch" }
       },
-      "flags": ["Kein Marken-Modell.", "Freigabe für Sendungsbezug nicht dokumentiert."]
+      "flags": ["Freigabe für Sendungsbezug nicht dokumentiert."]
     }
   ]
 }

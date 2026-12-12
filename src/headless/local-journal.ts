@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { link, mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { brandId, type Event, type Journal } from "./memory";
+import { brandId, type JournalEvent, type Journal } from "./memory";
 import { stage, visualKey, visualRecord, type VisualKey, type VisualStore } from "./visual-store";
 
 /** Publish a complete file exclusively, including when two stdio clients share a home. */
@@ -49,7 +49,7 @@ export function localJournal(home: string): Journal {
         throw e;
       });
       const names = files.filter(f => /^\d{10}\.json$/.test(f)).sort();
-      const events: Event[] = [];
+      const events: JournalEvent[] = [];
       for (const [i, name] of names.entries()) {
         if (parseInt(name, 10) !== i + 1) throw Error("Unvollständiges Markenjournal");
         events.push(JSON.parse(await readFile(join(root, name), "utf8")));

@@ -98,6 +98,7 @@ export interface Decision {
   significance?: Significance;
   significanceReason?: string;
   learning?: import("@/headless/memory").Entry["learning"];
+  review?: import("@/headless/memory").Entry["review"];
   transfer?: Transfer;
   confidence: Confidence;
   evidence: Evidence[];

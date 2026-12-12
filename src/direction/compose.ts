@@ -42,7 +42,7 @@ export async function composeDirection(core: Core, raw: unknown) {
     statement: [f.name, f.width && f.height && f.width + " × " + f.height + " " + (f.unit ?? ""), f.aspectRatio && "Seitenverhältnis " + f.aspectRatio,
       f.durationSeconds && f.durationSeconds + " Sekunden", f.pages && f.pages + " Seiten", f.variants?.length && "auch als " + f.variants.join(", ")].filter(Boolean).join(", ") + "." });
 
-  let brand: { id: string; name: string; palette: unknown[]; fonts: { display: string; body: string } } | null = null;
+  let brand: { id: string; productId?: string; name: string; palette: unknown[]; fonts: { display: string; body: string } } | null = null;
   let references: ReturnType<typeof selectReferences> = [];
   let memory = { revision: 0, applied: [] as string[], skipped: [] as { id: string; why: string }[] };
   let notApplied: { ref: string; why: string }[] = [];
@@ -62,7 +62,7 @@ export async function composeDirection(core: Core, raw: unknown) {
     const essence = (await core.catalog.essence?.(brandId)) ?? null;
     const { entries, revision } = await core.memory.load(brandId);
     const learned = applicableLearnings([...entries.values()], brandId, { ...b, productId }, medium, families);
-    const own = brandDecisions({ kit, essence, briefing: b, medium, families, learnings: learned.matched.filter(e => !e.learning) });
+    const own = brandDecisions({ kit, essence, briefing: b, medium, families, learnings: learned.matched.filter(e => !e.learning && !e.review) });
     decisions.push(...learned.applied, ...own.decisions);
     notApplied = own.notApplied;
     nearest = own.nearest;
@@ -70,7 +70,7 @@ export async function composeDirection(core: Core, raw: unknown) {
     const text = [b.brief, b.context?.application, b.context?.occasion, b.context?.environment].filter(Boolean).join(" ");
     references = selectReferences(kit, families, text, b.context?.application);
     memory = { revision, applied: learned.applied.map(d => d.evidence[0].ref), skipped: learned.skipped };
-    brand = { id: kit.id, name: kit.name, palette: own.palette, fonts: { display: kit.fonts.display.family, body: kit.fonts.body.family } };
+    brand = { id: kit.id, ...(productId ? { productId } : {}), name: kit.name, palette: own.palette, fonts: { display: kit.fonts.display.family, body: kit.fonts.body.family } };
   } else {
     decisions.push({ id: "f-free", dimension: "philosophy", layer: "freedom", strength: "open", confidence: "high",
       statement: "Keine Markenvorgaben. Eine eigene visuelle Sprache aus Briefing, Zielgruppe und Medium entwickeln.",
@@ -107,6 +107,7 @@ export async function composeDirection(core: Core, raw: unknown) {
 
   const evaluation = [
     { criterion: "Ziel: Wird " + goalLabels[goal] + " erreicht?", how: b.objective?.success ?? "Mit drei Personen aus der Zielgruppe prüfen, was sie wiedergeben.", from: "objective" },
+    ...kept.flatMap(d => d.review ? [{ criterion:d.review.check, how:d.statement, from:d.id }] : []),
     ...review.modules.flatMap(m => m.evaluation.map(c => ({ criterion: c, how: "Am Entwurf im Zielmedium prüfen.", from: "module:" + m.id }))),
     ...(medium.traits.attention === "glance" ? [{ criterion: "Kann jemand nach drei Sekunden die Kernaussage wiedergeben?", how: "Kurz zeigen, abdecken, nachfragen.", from: "trait:attention" }] : []),
     ...(brand ? [

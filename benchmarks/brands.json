@@ -31,7 +31,7 @@
       "name": "pick'em",
       "identity": "bestätigt",
       "liveAllowed": true,
-      "profile": { "file": "pickem.json", "status": "fehlt", "note": "Kein Marken-Modell. Die Bedingung mit Langvas erhält dann nur Medien- und Gestaltungswissen (mode free) und wird im Bericht getrennt ausgewiesen." },
+      "profile": { "file": "pickem.json", "status": "lokal", "note": "Separates Arbeitsprofil aus dem Figma-Guide. Maßgeblich ist die lokal geladene Datei in LANGVAS_HOME/kits." },
       "sources": [
         { "what": "Öffentliche Pressemappe (Presskit, One-Pager, Pressemitteilung April 2025)", "status": "lokal" },
         { "what": "Produktbilder je Geschmack (Cola, Mango, Mint, Peach, Strawberry, Watermelon)", "status": "lokal" },
@@ -39,7 +39,7 @@
         { "what": "Kampagnen- und Retail-Vorbilder (POS, Display, Plakat)", "status": "fehlt" }
       ],
       "gaps": [
-        "Marken-Modell fehlt. Es müsste aus Pressemappe, Logo, Produktbildern und Social-Content per Onboarding entstehen.",
+        "Das Arbeitsprofil deckt noch nicht alle Sorten, Medien und Originalassets ab.",
         "Unklar, ob altes oder neues Logo (Rebrand) gilt.",
         "Keine zurückgelegten Referenzdesigns ausgewählt."
       ]

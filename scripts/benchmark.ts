@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { createPairs } from "@/benchmark/blind";
 import { brandOf, loadBriefings, loadManifest, repoRoot } from "@/benchmark/catalog";
 import { falExecutor, mockExecutor } from "@/benchmark/executors";
+import { reviewDrafts } from "@/benchmark/feedback";
 import { importResults } from "@/benchmark/importer";
 import { buildReport, simulateRatings } from "@/benchmark/report";
 import { runBenchmark } from "@/benchmark/run";
@@ -18,6 +19,7 @@ import { runBenchmark } from "@/benchmark/run";
  *   importieren --quelle DIR       externe Ergebnisse übernehmen
  *   paare [--runde r]              neutrale A/B-Paare und Bewertungsseite erzeugen
  *   simulieren [--runde r]         simulierte Bewertungen (nur Testdaten)
+ *   feedback [--runde r]        Vorschau der menschlichen Bewertungen als MCP-Eingaben (JSON)
  *   bericht [--runde r]            Auswertung nach Marke und Medium
  *   pilot [--ja-kostenpflichtig]   kleiner Live-Pilot mit fal, ohne Bestätigung nur Plan und Kosten
  *
@@ -98,6 +100,9 @@ async function main() {
       return;
     }
     case "simulieren": return simulateRatings(out(opt("lauf") ?? "lauf"), round, Number(opt("bewertende") ?? 2), opt("seed") ?? "simulation");
+    case "feedback":
+      say(JSON.stringify(await reviewDrafts(out(opt("lauf") ?? "lauf"), round), null, 2));
+      return;
     case "bericht": {
       const r = await buildReport(out(opt("lauf") ?? "lauf"), round);
       say(r.markdown);
