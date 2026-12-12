@@ -76,6 +76,11 @@ export const snapshot = z.strictObject({
         name: label,
         source: z.enum(["original", "concept", "pending"]),
         assetId: label.optional(),
+        previewId: label
+          .optional()
+          .describe(
+            "Nur für pending. ID eines Bildvorbilds aus get_creative_direction für die Skizze. Keine Originalfreigabe.",
+          ),
         jobId: visualId.optional(),
         layerIndex: z.number().int().min(0).max(5).optional(),
         locator: note.optional().describe("Dauerhafte Referenz im Zielsystem, keine geheimen URLs."),
@@ -88,6 +93,9 @@ export const snapshot = z.strictObject({
       z.strictObject({
         id,
         medium: label,
+        colorContext: id
+          .optional()
+          .describe("Optionale ID aus dem Markenprofil unter colorContexts. Gilt nur für diese Ansicht."),
         width: size,
         height: size,
         layers: z.array(layer).min(1).max(80),
@@ -167,6 +175,19 @@ export function sqlProjects(sql: Sql): Projects {
 function unique<T extends { id: string }>(items: T[]) {
   if (new Set(items.map((x) => x.id)).size !== items.length) throw new DirectionError("Doppelte ID im Projekt.");
 }
+// Coordinates are anchored at the top left. Positive angles rotate counterclockwise, as in outlineText.
+export function crossesFrame(l: z.infer<typeof layer>, v: { width: number; height: number }) {
+  const rad = (-(l.rotation ?? 0) * Math.PI) / 180;
+  const cos = Math.cos(rad),
+    sin = Math.sin(rad);
+  return [0, l.width].some((x) =>
+    [0, l.height].some((y) => {
+      const px = l.x + x * cos - y * sin,
+        py = l.y + x * sin + y * cos;
+      return px < -1e-6 || py < -1e-6 || px > v.width + 1e-6 || py > v.height + 1e-6;
+    }),
+  );
+}
 export async function inspectProject(core: CreativeDirection, key: Key, raw: Snapshot, reading = false) {
   const kit = await core.brand(key.brandId);
   const product = core.identities.check({ ...key, brief: raw.intent });
@@ -186,6 +207,8 @@ export async function inspectProject(core: CreativeDirection, key: Key, raw: Sna
   const issues = [...data.open];
   const assets = listAssets(kit);
   for (const r of data.resources) {
+    if (r.previewId && (r.source !== "pending" || r.jobId || r.locator))
+      throw new DirectionError("Vorschau nur für eine offene Ressource ohne eigene Bildquelle verwenden.");
     if (r.layerIndex !== undefined && (!r.jobId || r.source !== "concept"))
       throw new DirectionError("Ebenenindex braucht einen Konzeptauftrag.");
     if (r.source === "original") {
@@ -205,11 +228,15 @@ export async function inspectProject(core: CreativeDirection, key: Key, raw: Sna
   }
   for (const v of data.views) {
     unique(v.layers);
+    const context = kit.colorContexts?.find((c) => c.id === v.colorContext);
+    if (v.colorContext && !context) issues.push(v.id + " · Farbkontext unbekannt · " + v.colorContext);
+    const palette = new Set(
+      [...Object.values(kit.colors), ...Object.values(context?.colors ?? {})].map((c) => c.toLowerCase()),
+    );
     for (const l of v.layers) {
       if (l.kind === "image" && !data.resources.some((r) => r.id === l.resource))
         throw new DirectionError("Unbekannte Bildreferenz.");
-      if (l.rotation || l.x < 0 || l.y < 0 || l.x + l.width > v.width || l.y + l.height > v.height)
-        issues.push(v.id + " · Beschnitt prüfen · " + l.id);
+      if (crossesFrame(l, v)) issues.push(v.id + " · Beschnitt prüfen · " + l.id);
       if (l.kind === "text" && ![kit.fonts.display.family, kit.fonts.body.family].includes(l.font))
         issues.push(v.id + " · Ersatzschrift prüfen · " + l.font);
       if (l.kind === "text") {
@@ -233,8 +260,7 @@ export async function inspectProject(core: CreativeDirection, key: Key, raw: Sna
       }
       const colors = l.kind === "image" ? [] : [l.color, ...(l.kind === "text" && l.outline ? [l.outline.color] : [])];
       for (const value of colors)
-        if (!Object.values(kit.colors).some((c) => c.toLowerCase() === value.toLowerCase()))
-          issues.push(v.id + " · Farbabweichung prüfen · " + value);
+        if (!palette.has(value.toLowerCase())) issues.push(v.id + " · Farbabweichung prüfen · " + value);
     }
     for (const text of data.mandatory)
       if (!v.layers.some((l) => l.kind === "text" && l.text.includes(text)))

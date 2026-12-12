@@ -13,6 +13,7 @@ export function brandProfile(kit: BrandKit) {
     name: kit.name,
     essence: kit.essence.trim().slice(0, 600),
     colors: kit.colors,
+    colorContexts: kit.colorContexts,
     fonts: kit.fonts,
     referenceCount: count,
     next: count

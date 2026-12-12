@@ -121,6 +121,12 @@ export const BrandKitSchema = z.object({
   /** false = neutrales Fallback-Kit ("ohne Design System"). */
   isDesignSystem: z.boolean().default(true),
   colors: z.record(z.string(), z.string()),
+  // An additional palette is selected on a single view. It never expands the global palette.
+  colorContexts: z.array(z.strictObject({
+    id: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
+    name: z.string().trim().min(1).max(160),
+    colors: z.record(z.string(), z.string().regex(/^#[0-9a-f]{6}$/i)),
+  })).max(128).refine(rows=>new Set(rows.map(r=>r.id)).size===rows.length).optional(),
   /** Erlaubte Farbkombinationen Fläche → Text/Akzent, z. B. primary → white/accent. */
   pairings: z.array(z.object({ background: z.string(), foreground: z.array(z.string()) })).default([]),
   fonts: z.object({

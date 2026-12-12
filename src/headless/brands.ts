@@ -1,4 +1,4 @@
-import { BrandKitSchema, type BrandKit } from "@/contract/brand-kit";
+import { BrandKitSchema, listAssets, type BrandKit } from "@/contract/brand-kit";
 import { isDsKitId, listDsIndex, loadDsKit } from "@/design-system/extract/kit-store";
 import type { Store } from "@/storage/store";
 import type { DsRun } from "@/design-system/extract/run";
@@ -30,6 +30,12 @@ export function publishedCatalog(store: Store, aliases: ReadonlyMap<string, stri
       if (!id || !(await list()).some(b => b.id === alias)) return null;
       const run = await store.getProbe<DsRun>(id);
       return run?.kind === "ds-run" && run.essence ? run.essence : null;
+    },
+    async assetImage(alias, src) {
+      if (!/^\/api\/assets\/[\w-]+\.(jpg|jpeg|png|webp)$/i.test(src)) return null;
+      const kit = await this.get(alias);
+      if (!kit || !listAssets(kit).some(a => a.approval === "approved" && a.src === src)) return null;
+      return (await store.getAsset(src.slice("/api/assets/".length)))?.bytes ?? null;
     },
     async reference(alias, src) {
       if (!/^\/api\/assets\/[\w-]+\.(jpg|jpeg|png|webp)$/i.test(src)) return null;

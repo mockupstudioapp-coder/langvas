@@ -1,10 +1,10 @@
-import {localFaces} from "@/headless/fonts";
+import {localFaces,localPreviewFonts} from "@/headless/fonts";
 import { readFile, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { BrandEssenceSchema, checkEssence, type BrandEssence } from "@/contract/brand-essence";
 import { essenceToKit } from "@/design-system/extract/to-kit";
-import { BrandKitSchema } from "@/contract/brand-kit";
+import { BrandKitSchema, listAssets } from "@/contract/brand-kit";
 import nordlicht from "@/design-system/kits/nordlicht.json";
 import kiosk from "../../examples/kiosk.json";
 import { fixedCatalog } from "@/headless/brands";
@@ -34,6 +34,12 @@ export async function localCore(home = localHome()) {
     } else kits.push(BrandKitSchema.parse(value));
   }
   const catalog = fixedCatalog(kits);
+  catalog.previewFonts = id=>localPreviewFonts(root,id);
+  catalog.assetImage = async (id,src) => {
+    const kit = await catalog.get(id);
+    if (!/^[\w-]+\.(jpg|jpeg|png|webp)$/i.test(src) || !kit || !listAssets(kit).some(a=>a.src===src && a.approval==="approved")) return null;
+    return readFile(join(root,"assets",id,src));
+  };
   catalog.fonts = (id,sample)=>localFaces(root,id,sample);
   catalog.essence = async id => essences.get(id) ?? null;
   catalog.reference = async (id, src) => {

@@ -42,7 +42,7 @@ export async function composeDirection(core: Core, raw: unknown) {
     statement: [f.name, f.width && f.height && f.width + " × " + f.height + " " + (f.unit ?? ""), f.aspectRatio && "Seitenverhältnis " + f.aspectRatio,
       f.durationSeconds && f.durationSeconds + " Sekunden", f.pages && f.pages + " Seiten", f.variants?.length && "auch als " + f.variants.join(", ")].filter(Boolean).join(", ") + "." });
 
-  let brand: { id: string; productId?: string; name: string; palette: unknown[]; fonts: { display: string; body: string } } | null = null;
+  let brand: { id: string; productId?: string; name: string; palette: unknown[]; colorContexts?: import("@/contract/brand-kit").BrandKit["colorContexts"]; fonts: { display: string; body: string } } | null = null;
   let references: ReturnType<typeof selectReferences> = [];
   let memory = { revision: 0, applied: [] as string[], skipped: [] as { id: string; why: string }[] };
   let notApplied: { ref: string; why: string }[] = [];
@@ -72,7 +72,7 @@ export async function composeDirection(core: Core, raw: unknown) {
     if (b.mode === "explore") explored = exploreDimensions(b, decisions, relevant);
     references = selectReferences(kit, families, text, b.context?.application, explored);
     memory = { revision, applied: learned.applied.map(d => d.evidence[0].ref), skipped: learned.skipped };
-    brand = { id: kit.id, ...(productId ? { productId } : {}), name: kit.name, palette: own.palette, fonts: { display: kit.fonts.display.family, body: kit.fonts.body.family } };
+    brand = { id: kit.id, ...(productId ? { productId } : {}), name: kit.name, palette: own.palette, ...(kit.colorContexts ? {colorContexts:kit.colorContexts} : {}), fonts: { display: kit.fonts.display.family, body: kit.fonts.body.family } };
   } else {
     decisions.push({ id: "f-free", dimension: "philosophy", layer: "freedom", strength: "open", confidence: "high",
       statement: "Keine Markenvorgaben. Eine eigene visuelle Sprache aus Briefing, Zielgruppe und Medium entwickeln.",

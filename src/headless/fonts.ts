@@ -61,7 +61,9 @@ export function readFace(bytes: Buffer, sample = "") {
   };
 }
 
-export async function localFaces(home: string, brand: string, sample?: string) {
+async function scanFaces(home: string, brand: string, sample?: string, keepBytes = false) {
+  const buffers: Buffer[] = [];
+  let total = 0;
   const dir = join(home, "fonts", brandId.parse(brand));
   const files = await readdir(dir, { withFileTypes: true }).catch((e) => {
     if (e.code === "ENOENT") return [];
@@ -75,8 +77,14 @@ export async function localFaces(home: string, brand: string, sample?: string) {
     try {
       const file = await open(join(dir, entry.name), "r");
       try {
-        if ((await file.stat()).size > maxBytes) throw Error();
-        faces.push(readFace(await file.readFile(), sample));
+        const { size } = await file.stat();
+        if (size > maxBytes || (keepBytes && total + size > 64 * 1024 * 1024)) throw Error();
+        const bytes = await file.readFile();
+        faces.push(readFace(bytes, sample));
+        if (keepBytes) {
+          buffers.push(bytes);
+          total += size;
+        }
       } finally {
         await file.close();
       }
@@ -84,7 +92,14 @@ export async function localFaces(home: string, brand: string, sample?: string) {
       invalid++;
     }
   }
+  return { faces, invalid, buffers };
+}
+export async function localFaces(home: string, brand: string, sample?: string) {
+  const { faces, invalid } = await scanFaces(home, brand, sample);
   return { faces, invalid };
+}
+export async function localPreviewFonts(home: string, brand: string) {
+  return (await scanFaces(home, brand, undefined, true)).buffers;
 }
 export async function fontAudit(core: CreativeDirection, raw: unknown) {
   const { brandId: id, target, sample } = fontQuery.parse(raw);

@@ -6,9 +6,13 @@ import { stage, visualKey, visualRecord, type VisualKey, type VisualStore } from
 
 /** Publish a complete file exclusively, including when two stdio clients share a home. */
 export async function publishOnce(root: string, name: string, value: unknown) {
+  return publishBytes(root, name, Buffer.from(JSON.stringify(value)));
+}
+
+export async function publishBytes(root: string, name: string, bytes: Buffer) {
   await mkdir(root, { recursive: true, mode: 0o700 });
   const tmp = join(root, randomUUID() + ".tmp");
-  await writeFile(tmp, JSON.stringify(value), { flag: "wx", mode: 0o600 });
+  await writeFile(tmp, bytes, { flag: "wx", mode: 0o600 });
   try {
     await link(tmp, join(root, name));
     return true;
