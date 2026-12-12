@@ -1,5 +1,7 @@
 # Langvas als Creative Direction Layer
 
+[Universelle Creative Direction für jedes Medium](universal-direction-api.md) beschreibt `get_creative_direction`. Die A4-Werkzeuge unten sind der bisherige Sonderfall.
+
 [Von Messdaten zur Creative Direction](studies.md) zeigt, wie ein Agent Typografie, Farbpaare und Produktanordnung für ein neues Briefing zusammenführt.
 
 [Eine Figma-Datei als Markenquelle prüfen](visual-grammar.md) erklärt, wie der MCP Altstände, Vorlagen und Schriftrollen in einer gemischten Datei unterscheidet.

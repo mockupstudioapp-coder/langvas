@@ -1,7 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { BrandEssenceSchema, checkEssence } from "@/contract/brand-essence";
+import { BrandEssenceSchema, checkEssence, type BrandEssence } from "@/contract/brand-essence";
 import { essenceToKit } from "@/design-system/extract/to-kit";
 import { BrandKitSchema } from "@/contract/brand-kit";
 import nordlicht from "@/design-system/kits/nordlicht.json";
@@ -20,6 +20,7 @@ export async function localCore(home = localHome()) {
     throw e;
   });
   const kits = [BrandKitSchema.parse(kiosk), BrandKitSchema.parse(nordlicht)];
+  const essences = new Map<string, BrandEssence>();
   for (const file of files) {
     if (!file.isFile() || !file.name.endsWith(".json")) continue;
     const value = JSON.parse(await readFile(join(root, "kits", file.name), "utf8"));
@@ -27,9 +28,11 @@ export async function localCore(home = localHome()) {
       const essence = BrandEssenceSchema.parse(value);
       if (checkEssence(essence).length) throw Error("Ungültige Verweise im Markenmodell");
       kits.push(essenceToKit(essence, essence.id, "brand"));
+      essences.set(essence.id, essence);
     } else kits.push(BrandKitSchema.parse(value));
   }
   const catalog = fixedCatalog(kits);
+  catalog.essence = async id => essences.get(id) ?? null;
   catalog.reference = async (id, src) => {
     const kit = await catalog.get(id);
     if (!kit?.examples.some(e => e.src === src && e.focus?.length)) return null;

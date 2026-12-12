@@ -1,5 +1,6 @@
 import { configuredIdentities } from "./identity";
 import { z } from "zod";
+import type { BrandEssence } from "@/contract/brand-essence";
 import { findAsset, listAssets, type BrandKit } from "@/contract/brand-kit";
 import { mmToPt } from "@/contract/design";
 import { aspects } from "@/contract/exemplars";
@@ -11,6 +12,8 @@ export interface Catalog {
   list(): Promise<{ id: string; name: string }[]>;
   get(id: string): Promise<BrandKit | null>;
   reference?(brand: string, src: string): Promise<Buffer | null>;
+  /** Optional: das vollständige Marken-Modell, wenn die Marke aus einer Extraktion stammt. */
+  essence?(brand: string): Promise<BrandEssence | null>;
 }
 
 export class CreativeDirection {

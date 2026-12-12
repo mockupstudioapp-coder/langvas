@@ -1,0 +1,69 @@
+{
+  "id": "hafenkaffee",
+  "name": "Hafenkaffee",
+  "version": "beispiel-1",
+  "stance": {
+    "statement": "Ehrliche Arbeit am Wasser.",
+    "meaning": "Die Rösterei zeigt Handwerk ohne Pathos: Material, Hände, Wetter. Nichts ist poliert, alles ist sorgfältig.",
+    "feels": ["ruhig", "wach", "bodenständig"],
+    "neverFeels": ["luxuriös", "verspielt"],
+    "origin": { "source": "Fiktives Beispiel", "method": "confirmed", "confidence": "high" }
+  },
+  "principles": [
+    { "id": "material", "name": "Material vor Dekoration", "visibleAs": ["Papierstruktur statt Verläufen", "Fotos mit echten Oberflächen"], "why": "Handwerk soll man sehen, nicht behaupten.", "weight": "always", "origin": { "source": "Fiktives Beispiel", "method": "read", "confidence": "high" } },
+    { "id": "kupfer", "name": "Ein Glanzpunkt", "visibleAs": ["Kupferlinie als einziger Akzent"], "why": "Ein einzelner warmer Akzent erinnert an den Röstkessel.", "weight": "mostly", "origin": { "source": "Fiktives Beispiel", "method": "read", "confidence": "medium" } }
+  ],
+  "fixed": {
+    "colors": [
+      { "id": "nebel", "name": "Nebel", "hex": "#E9E6DF", "cmyk": [6, 6, 10, 0], "origin": { "source": "Fiktives Beispiel", "method": "measured", "confidence": "high" } },
+      { "id": "tiefsee", "name": "Tiefsee", "hex": "#14304A", "cmyk": [95, 70, 35, 35], "origin": { "source": "Fiktives Beispiel", "method": "measured", "confidence": "high" } },
+      { "id": "kupfer", "name": "Kupfer", "hex": "#B5673A", "cmyk": [20, 65, 85, 8], "origin": { "source": "Fiktives Beispiel", "method": "measured", "confidence": "high" } },
+      { "id": "signal", "name": "Signalgrün", "hex": "#3DFF8A", "screenOnly": true, "origin": { "source": "Fiktives Beispiel", "method": "measured", "confidence": "medium" } }
+    ],
+    "fonts": [
+      { "family": "Fraunces", "role": "Titel", "weights": [700], "origin": { "source": "Fiktives Beispiel", "method": "measured", "confidence": "high" } },
+      { "family": "Inter", "role": "Fließtext", "weights": [400, 600], "origin": { "source": "Fiktives Beispiel", "method": "measured", "confidence": "high" } }
+    ],
+    "logos": []
+  },
+  "color": {
+    "uses": [
+      { "color": "nebel", "role": "Grund", "share": "dominant", "uses": [{ "as": "Fläche", "weight": "mostly" }], "origin": { "source": "Fiktives Beispiel", "method": "measured", "confidence": "high" } },
+      { "color": "tiefsee", "role": "Schrift und Tiefe", "share": "supporting", "uses": [{ "as": "Titel", "weight": "always" }, { "as": "Fläche", "weight": "sometimes" }], "origin": { "source": "Fiktives Beispiel", "method": "measured", "confidence": "high" } },
+      { "color": "kupfer", "role": "Glanzpunkt", "share": "rare", "uses": [{ "as": "Linie", "weight": "rarely" }, { "as": "Fläche", "weight": "never" }], "origin": { "source": "Fiktives Beispiel", "method": "measured", "confidence": "high" } },
+      { "color": "signal", "role": "Hinweis im Shop", "share": "rare", "uses": [{ "as": "Button", "weight": "sometimes" }], "context": "Shop", "origin": { "source": "Fiktives Beispiel", "method": "measured", "confidence": "medium" } }
+    ],
+    "pairings": [
+      { "background": "tiefsee", "foreground": "kupfer", "weight": "rarely", "why": "Nur für Abendmotive.", "origin": { "source": "Fiktives Beispiel", "method": "read", "confidence": "medium" } },
+      { "background": "nebel", "foreground": "tiefsee", "weight": "always", "origin": { "source": "Fiktives Beispiel", "method": "measured", "confidence": "high" } },
+      { "background": "tiefsee", "foreground": "signal", "weight": "never", "why": "Wirkt billig.", "origin": { "source": "Fiktives Beispiel", "method": "read", "confidence": "high" } }
+    ]
+  },
+  "title": {
+    "font": { "family": "Fraunces", "weight": 700 },
+    "size": "Titel nimmt rund ein Drittel der Plakatbreite",
+    "treatment": { "pure": "always", "onSurface": "rarely", "decoration": "never", "shadow": "never", "outline": "never", "gradient": "never" },
+    "accent": { "how": "Kupferlinie unter einem Wort", "weight": "rarely", "element": "kupferlinie" },
+    "setting": { "case": "sentence", "leading": "tight", "align": "left" },
+    "origin": { "source": "Fiktives Beispiel", "method": "read", "confidence": "medium" }
+  },
+  "imageWorlds": [
+    { "id": "handwerk", "name": "Hände am Werk", "kind": "photo", "weight": "mostly", "look": "Seitenlicht, raue Oberflächen, Ausschnitt nah an Händen und Material.", "when": ["immer"], "never": ["Studiohintergrund", "Lächeln in die Kamera"], "prompt": "close-up of hands working with coffee beans, side light, rough textures, muted colors", "origin": { "source": "Fiktives Beispiel", "method": "read", "confidence": "high" } },
+    { "id": "hafen", "name": "Hafen bei Nebel", "kind": "photo", "weight": "sometimes", "look": "Weite, Nebel, ein einzelnes Schiff oder Kran.", "when": ["Event", "Saison"], "never": ["Sonnenuntergang"], "origin": { "source": "Fiktives Beispiel", "method": "read", "confidence": "medium" } }
+  ],
+  "elements": [
+    { "id": "kupferlinie", "name": "Kupferlinie", "kind": "shape", "description": "Eine dünne, gerade Linie in Kupfer.", "weight": "rarely", "origin": { "source": "Fiktives Beispiel", "method": "read", "confidence": "medium" } },
+    { "id": "stempel", "name": "Röststempel", "kind": "mark", "description": "Runder Stempel mit Röstdatum.", "weight": "sometimes", "origin": { "source": "Fiktives Beispiel", "method": "read", "confidence": "low" } }
+  ],
+  "voice": { "address": "Sie", "tone": ["knapp", "sachlich", "warm"], "toneNot": ["Superlative", "Ausrufezeichen"], "houseMove": "Ein Satz über das Wetter am Hafen.", "origin": { "source": "Fiktives Beispiel", "method": "read", "confidence": "medium" } },
+  "media": [
+    { "id": "print", "status": "source", "differences": ["Viel Nebel-Fläche, ein Motiv, kurzer Titel."], "origin": { "source": "Fiktives Beispiel", "method": "read", "confidence": "high" } },
+    { "id": "web", "status": "derived", "differences": ["Kupfer nur für Linien, nie für Buttons."], "origin": { "source": "Fiktives Beispiel", "method": "inferred", "confidence": "low" } }
+  ],
+  "exemplars": [
+    { "id": "winterplakat", "title": "Winterröstung", "medium": "print", "src": "winter.jpg", "why": "Die Kupferlinie unter einem Wort reicht als Akzent, alles andere bleibt ruhig.", "focus": ["typography", "composition"], "origin": { "source": "Fiktives Beispiel", "method": "confirmed", "confidence": "high" } }
+  ],
+  "notes": [
+    { "about": "Farbe", "text": "Kupfer ist kostbar: lieber zu wenig als zu viel.", "weight": "always", "origin": { "source": "Fiktives Beispiel", "method": "confirmed", "confidence": "high" } }
+  ]
+}
