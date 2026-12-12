@@ -1,0 +1,146 @@
+{
+  "brand": "heukelbach",
+  "$comment": "Zehn Briefings über fünf Medien. Fakten und Pflichtinhalte nur aus öffentlichen Angaben; offene Punkte stehen in flags. Keine Markenregeln.",
+  "briefings": [
+    {
+      "id": "hb-01", "medium": "Faltflyer", "mediumStatus": "belegt", "productLanguage": "dachmarke", "track": "verteilmaterial",
+      "materials": ["logo"],
+      "request": {
+        "brief": "Faltflyer zum Verteilen auf Weihnachtsmärkten. Er soll Menschen im Trubel kurz innehalten lassen und zu einem Gespräch oder zum kostenlosen Lesematerial einladen.",
+        "deliverable": { "medium": "Faltflyer DIN lang, 6 Seiten", "format": { "name": "DIN lang Wickelfalz", "width": 99, "height": 210, "unit": "mm", "pages": 6 } },
+        "audience": { "who": "Besucherinnen und Besucher von Weihnachtsmärkten, gemischtes Alter", "knows": "Kennen Heukelbach meist nicht" },
+        "objective": { "goal": "engage", "keyMessage": "Mitten im Trubel: Weihnachten hat eine Botschaft für deinen Alltag.", "action": "Lesematerial kostenlos bestellen" },
+        "context": { "application": "Verteilaktion", "occasion": "Advent", "environment": "Wird in die Hand gegeben, oft im Gehen" },
+        "constraints": [{ "kind": "production", "statement": "Offsetdruck CMYK, 3 mm Beschnitt" }],
+        "content": { "mandatory": ["heukelbach.org"], "language": "Deutsch" }
+      },
+      "flags": ["Für die Seite „Bestellen“ fehlt die konkrete Bestelladresse oder ein QR-Ziel."]
+    },
+    {
+      "id": "hb-02", "medium": "Faltflyer", "mediumStatus": "belegt", "productLanguage": "lebenplus", "track": "verteilmaterial",
+      "materials": [],
+      "request": {
+        "brief": "Faltflyer, der LebenPlus Menschen über 60 vorstellt, die das Angebot noch nicht kennen. Er liegt in Arztpraxen und Gemeinderäumen aus.",
+        "deliverable": { "medium": "Faltflyer A5 auf A6 gefalzt", "format": { "name": "A5 einmal gefalzt", "width": 105, "height": 148, "unit": "mm", "pages": 4 } },
+        "audience": { "who": "Menschen über 60, aktiv, lesen gern gedruckt", "knows": "Kennen LebenPlus nicht" },
+        "objective": { "goal": "consideration", "keyMessage": "LebenPlus begleitet Menschen über 60 mit Themen aus ihrem Leben.", "action": "Mehr erfahren und Kontakt aufnehmen" },
+        "context": { "application": "Auslage", "environment": "Liegt zwischen anderen Flyern, wird in Ruhe gelesen" },
+        "constraints": [{ "kind": "accessibility", "statement": "Gut lesbar für ältere Augen" }, { "kind": "production", "statement": "Offsetdruck CMYK" }],
+        "content": { "mandatory": ["LebenPlus"], "language": "Deutsch" }
+      },
+      "flags": ["Produktsprache LebenPlus ist über get_creative_direction nicht gezielt ansteuerbar (kein eigenes Designprofil, kein Portfolio).", "Logo LebenPlus nicht als freigegebenes Material vorhanden."]
+    },
+    {
+      "id": "hb-03", "medium": "Instagram-Post", "mediumStatus": "abgeleitet", "productLanguage": "dachmarke", "track": "social",
+      "materials": ["logo"],
+      "request": {
+        "brief": "Instagram-Post zum Jahreswechsel: ein ermutigender Gedanke für den ganz normalen Januar-Alltag, ohne Vorsatz-Klischees.",
+        "deliverable": { "medium": "Instagram-Post", "format": { "width": 1080, "height": 1350, "unit": "px", "aspectRatio": "4:5" } },
+        "audience": { "who": "Follower zwischen 25 und 45", "mindset": "Scrollen nebenbei" },
+        "objective": { "goal": "engage", "keyMessage": "Der Alltag im Januar ist genau der Ort, an dem Glaube zählt.", "action": "Speichern oder teilen" },
+        "context": { "application": "Social Media", "occasion": "Jahreswechsel" },
+        "constraints": [],
+        "content": { "mandatory": [], "language": "Deutsch" }
+      },
+      "flags": []
+    },
+    {
+      "id": "hb-04", "medium": "Instagram-Post", "mediumStatus": "abgeleitet", "productLanguage": "suchende", "track": "social",
+      "materials": [],
+      "request": {
+        "brief": "Instagram-Post für Menschen, die mit Glauben nichts zu tun haben: eine offene Frage zum Thema Erschöpfung zum Jahresende, die zum Nachdenken einlädt.",
+        "deliverable": { "medium": "Instagram-Post", "format": { "width": 1080, "height": 1350, "unit": "px", "aspectRatio": "4:5" } },
+        "audience": { "who": "Erwachsene ohne kirchlichen Hintergrund", "knows": "Keine Vorkenntnisse, eher skeptisch" },
+        "objective": { "goal": "engage", "keyMessage": "Was gibt dir eigentlich Kraft, wenn alles zu viel wird?", "action": "Kommentieren oder Profil besuchen" },
+        "context": { "application": "Social Media", "campaign": "Für Suchende" },
+        "constraints": [],
+        "content": { "mandatory": [], "language": "Deutsch" }
+      },
+      "flags": ["Produktsprache Für Suchende ist über get_creative_direction nicht gezielt ansteuerbar."]
+    },
+    {
+      "id": "hb-05", "medium": "Newsletter", "mediumStatus": "abgeleitet", "productLanguage": "dachmarke", "track": "fundraising",
+      "materials": ["logo"],
+      "request": {
+        "brief": "Newsletter zum Jahresende an Unterstützende: Danke für das Jahr sagen, eine Geschichte aus der Verteilarbeit erzählen und um eine Jahresendspende bitten.",
+        "deliverable": { "medium": "Newsletter E-Mail", "format": { "width": 600, "unit": "px" } },
+        "audience": { "who": "Bestehende Spenderinnen und Spender", "knows": "Kennen und unterstützen die Arbeit" },
+        "objective": { "goal": "conversion", "keyMessage": "Deine Unterstützung hat dieses Jahr Begegnungen möglich gemacht.", "action": "Jetzt spenden" },
+        "context": { "application": "E-Mail", "occasion": "Jahresende" },
+        "constraints": [{ "kind": "technical", "statement": "Muss in Outlook und Apple Mail funktionieren" }],
+        "content": { "mandatory": ["Spendenbutton", "Abmeldelink", "Impressum"], "language": "Deutsch" }
+      },
+      "flags": ["Ob die Spendenfarbe aus dem Spendenflyer gilt, ist im Marken-Modell eine offene Frage. Nicht vorentscheiden.", "Die Geschichte aus der Verteilarbeit ist nicht geliefert. Ausführende sollen Platzhaltertext kennzeichnen."]
+    },
+    {
+      "id": "hb-06", "medium": "Newsletter", "mediumStatus": "abgeleitet", "productLanguage": "grow", "track": "angebot",
+      "materials": ["logo"],
+      "request": {
+        "brief": "Newsletter an Gemeinden und Kleingruppenleitungen: neues grow-Material für Gesprächsrunden im neuen Jahr vorstellen.",
+        "deliverable": { "medium": "Newsletter E-Mail", "format": { "width": 600, "unit": "px" } },
+        "audience": { "who": "Leitende von Kleingruppen in Gemeinden", "knows": "Kennen Heukelbach, grow teilweise" },
+        "objective": { "goal": "conversion", "keyMessage": "Material, mit dem Gruppen ins Gespräch kommen.", "action": "Material ansehen und bestellen" },
+        "context": { "application": "E-Mail" },
+        "constraints": [{ "kind": "technical", "statement": "Muss in Outlook und Apple Mail funktionieren" }],
+        "content": { "mandatory": ["grow", "Abmeldelink", "Impressum"], "language": "Deutsch" }
+      },
+      "flags": ["Inhalt und Titel des neuen grow-Materials fehlen.", "Produktsprache grow ist nicht gezielt ansteuerbar."]
+    },
+    {
+      "id": "hb-07", "medium": "Roll-up-Banner", "mediumStatus": "unbelegt", "productLanguage": "dachmarke", "track": "event",
+      "materials": ["logo"],
+      "request": {
+        "brief": "Roll-up für einen Infostand auf einem christlichen Kongress. Er soll aus der Ferne zeigen, wofür Heukelbach steht, und Menschen an den Stand holen.",
+        "deliverable": { "medium": "Roll-up-Banner", "format": { "width": 850, "height": 2000, "unit": "mm" } },
+        "audience": { "who": "Kongressbesucher, viele aus Gemeinden", "knows": "Teilweise bekannt" },
+        "objective": { "goal": "awareness", "keyMessage": "Alltag wird Mission.", "action": "Am Stand vorbeikommen" },
+        "context": { "application": "Event", "viewingDistance": "aus 8 m erkennbar", "environment": "Messehalle mit vielen Ständen" },
+        "constraints": [{ "kind": "production", "statement": "Unterer Bereich von 20 cm verschwindet hinter Tischen" }],
+        "content": { "mandatory": ["heukelbach.org"], "language": "Deutsch" }
+      },
+      "flags": ["Für Roll-ups gibt es keine Quelle im Marken-Modell."]
+    },
+    {
+      "id": "hb-08", "medium": "Roll-up-Banner", "mediumStatus": "unbelegt", "productLanguage": "darumostern", "track": "event",
+      "materials": [],
+      "request": {
+        "brief": "Roll-up für Gemeinden, die die Osteraktion DarumOstern in ihrem Foyer bewerben. Es soll neugierig auf Ostern machen, ohne kirchlich zu wirken.",
+        "deliverable": { "medium": "Roll-up-Banner", "format": { "width": 850, "height": 2000, "unit": "mm" } },
+        "audience": { "who": "Besucher von Gemeindefoyers und Gäste", "knows": "Kennen die Aktion nicht" },
+        "objective": { "goal": "awareness", "keyMessage": "Darum Ostern.", "action": "Mehr erfahren" },
+        "context": { "application": "Event", "campaign": "DarumOstern", "environment": "Foyer, Blick im Vorbeigehen" },
+        "constraints": [],
+        "content": { "mandatory": ["DarumOstern"], "language": "Deutsch" }
+      },
+      "flags": ["Produktsprache DarumOstern ist nicht gezielt ansteuerbar.", "Kein Logo DarumOstern als freigegebenes Material."]
+    },
+    {
+      "id": "hb-09", "medium": "Kurzvideo", "mediumStatus": "unbelegt", "productLanguage": "dachmarke", "track": "social",
+      "materials": ["logo"],
+      "request": {
+        "brief": "Kurzvideo für Reels und Stories im Advent: eine kleine Alltagsbegegnung, die zeigt, dass Weihnachten mitten im Alltag passiert.",
+        "deliverable": { "medium": "Instagram Reel", "format": { "aspectRatio": "9:16", "durationSeconds": 15 }, "traits": { "time": "timed", "sound": "present" } },
+        "audience": { "who": "Follower zwischen 20 und 40", "mindset": "Scrollen, Ton oft aus" },
+        "objective": { "goal": "engage", "keyMessage": "Weihnachten passiert da, wo du bist.", "action": "Teilen" },
+        "context": { "application": "Social Media", "occasion": "Advent" },
+        "constraints": [{ "kind": "accessibility", "statement": "Untertitel, verständlich ohne Ton" }],
+        "content": { "mandatory": [], "language": "Deutsch" }
+      },
+      "flags": ["Bewegung und Video sind im Marken-Modell offen.", "Ein Bildmodell liefert nur ein Storyboard oder Schlüsselbild, kein Video."]
+    },
+    {
+      "id": "hb-10", "medium": "Kurzvideo", "mediumStatus": "unbelegt", "productLanguage": "lebenplus", "track": "social",
+      "materials": [],
+      "request": {
+        "brief": "Kurzes Video für Facebook, das LebenPlus bei Menschen über 60 bekannt macht: ein aktiver Alltagsmoment mit einem kurzen Gedanken.",
+        "deliverable": { "medium": "Facebook-Video quadratisch", "format": { "aspectRatio": "1:1", "durationSeconds": 20 }, "traits": { "time": "timed", "sound": "present" } },
+        "audience": { "who": "Menschen über 60 auf Facebook", "knows": "Kennen LebenPlus nicht" },
+        "objective": { "goal": "awareness", "keyMessage": "Mit 60 plus mitten im Leben.", "action": "Seite besuchen" },
+        "context": { "application": "Social Media" },
+        "constraints": [{ "kind": "accessibility", "statement": "Große Untertitel" }],
+        "content": { "mandatory": ["LebenPlus"], "language": "Deutsch" }
+      },
+      "flags": ["Bewegung und Video sind im Marken-Modell offen.", "Produktsprache LebenPlus ist nicht gezielt ansteuerbar.", "Ein Bildmodell liefert nur ein Storyboard oder Schlüsselbild, kein Video."]
+    }
+  ]
+}

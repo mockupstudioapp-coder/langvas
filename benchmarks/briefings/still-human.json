@@ -1,0 +1,146 @@
+{
+  "brand": "still-human",
+  "$comment": "Dünne Quellenlage. Identität unbestätigt: vorläufig ein kleines Modelabel. Keine Fakten, Namen oder Regeln erfunden; fehlende Angaben stehen in flags.",
+  "briefings": [
+    {
+      "id": "sh-01", "medium": "Instagram-Post", "mediumStatus": "unbelegt", "track": "kampagne",
+      "materials": [],
+      "request": {
+        "brief": "Instagram-Post, der einen neuen Drop ankündigt. Neugier wecken, ohne schon alle Teile zu zeigen.",
+        "deliverable": { "medium": "Instagram-Post", "format": { "width": 1080, "height": 1350, "unit": "px", "aspectRatio": "4:5" } },
+        "audience": { "who": "Follower der Marke" },
+        "objective": { "goal": "awareness", "keyMessage": "Neuer Drop kommt.", "action": "Benachrichtigung aktivieren" },
+        "context": { "application": "Social Media" },
+        "constraints": [],
+        "content": { "mandatory": ["Still Human"] }
+      },
+      "flags": ["Identität unbestätigt.", "Kein Marken-Modell, keine Quellen.", "Name und Datum des Drops fehlen."]
+    },
+    {
+      "id": "sh-02", "medium": "Instagram-Post", "mediumStatus": "unbelegt", "track": "kampagne",
+      "materials": [],
+      "request": {
+        "brief": "Instagram-Post, der die Haltung hinter der Marke in einem Satz zeigt, als Einstieg für neue Follower.",
+        "deliverable": { "medium": "Instagram-Post", "format": { "width": 1080, "height": 1350, "unit": "px", "aspectRatio": "4:5" } },
+        "audience": { "who": "Menschen, die die Marke gerade entdecken" },
+        "objective": { "goal": "awareness", "action": "Profil folgen" },
+        "context": { "application": "Social Media" },
+        "constraints": [],
+        "content": { "mandatory": ["Still Human"] }
+      },
+      "flags": ["Identität unbestätigt.", "Haltung der Marke ist nicht belegt; keine Kernbotschaft vorgegeben."]
+    },
+    {
+      "id": "sh-03", "medium": "Lookbook-Doppelseite", "mediumStatus": "unbelegt", "track": "kampagne",
+      "materials": [],
+      "request": {
+        "brief": "Doppelseite für ein gedrucktes Lookbook der neuen Kollektion: ein Look, Raum für Bild und wenige Worte.",
+        "deliverable": { "medium": "Lookbook-Doppelseite", "format": { "width": 420, "height": 297, "unit": "mm", "pages": 2 } },
+        "audience": { "who": "Händler, Presse und Stammkundschaft" },
+        "objective": { "goal": "consideration", "action": "Kollektion ansehen" },
+        "context": { "application": "Print" },
+        "constraints": [{ "kind": "production", "statement": "Digitaldruck, 3 mm Beschnitt" }],
+        "content": { "mandatory": ["Still Human"] }
+      },
+      "flags": ["Identität unbestätigt.", "Keine Kollektionsfotos als Material."]
+    },
+    {
+      "id": "sh-04", "medium": "Lookbook-Doppelseite", "mediumStatus": "unbelegt", "track": "kampagne",
+      "materials": [],
+      "request": {
+        "brief": "Einstiegs-Doppelseite des Lookbooks: Titel der Kollektion und ein Stimmungsbild.",
+        "deliverable": { "medium": "Lookbook-Doppelseite", "format": { "width": 420, "height": 297, "unit": "mm", "pages": 2 } },
+        "audience": { "who": "Händler, Presse und Stammkundschaft" },
+        "objective": { "goal": "awareness" },
+        "context": { "application": "Print" },
+        "constraints": [{ "kind": "production", "statement": "Digitaldruck, 3 mm Beschnitt" }],
+        "content": { "mandatory": ["Still Human"] }
+      },
+      "flags": ["Identität unbestätigt.", "Titel der Kollektion fehlt."]
+    },
+    {
+      "id": "sh-05", "medium": "Hangtag", "mediumStatus": "unbelegt", "track": "produkt",
+      "materials": [],
+      "request": {
+        "brief": "Hangtag für T-Shirts und Hoodies: Marke erkennbar machen und auf der Rückseite Platz für Größe, Material und Pflege.",
+        "deliverable": { "medium": "Hangtag", "format": { "width": 50, "height": 90, "unit": "mm", "pages": 2 }, "traits": { "space": "object", "distance": "hand" } },
+        "audience": { "who": "Kundschaft im Laden" },
+        "objective": { "goal": "retain" },
+        "context": { "application": "Produkt" },
+        "constraints": [{ "kind": "production", "statement": "Loch für Faden, Karton mindestens 350 g" }],
+        "content": { "mandatory": ["Still Human", "Größe", "Material", "Pflegehinweise"] }
+      },
+      "flags": ["Identität unbestätigt.", "Material- und Pflegeangaben fehlen."]
+    },
+    {
+      "id": "sh-06", "medium": "Hangtag", "mediumStatus": "unbelegt", "track": "produkt",
+      "materials": [],
+      "request": {
+        "brief": "Sonder-Hangtag für eine limitierte Auflage mit Nummerierung.",
+        "deliverable": { "medium": "Hangtag", "format": { "width": 50, "height": 90, "unit": "mm", "pages": 2 }, "traits": { "space": "object", "distance": "hand" } },
+        "audience": { "who": "Sammler und Stammkundschaft" },
+        "objective": { "goal": "retain", "keyMessage": "Limitiert." },
+        "context": { "application": "Produkt" },
+        "constraints": [{ "kind": "production", "statement": "Feld für handschriftliche Nummer" }],
+        "content": { "mandatory": ["Still Human", "Nr. ___ / ___"] }
+      },
+      "flags": ["Identität unbestätigt.", "Auflagenhöhe fehlt."]
+    },
+    {
+      "id": "sh-07", "medium": "Schaufenster", "mediumStatus": "unbelegt", "track": "retail",
+      "materials": [],
+      "request": {
+        "brief": "Schaufenstergestaltung für einen zweiwöchigen Pop-up-Store in einer Einkaufsstraße.",
+        "deliverable": { "medium": "Schaufenster mit Folienbeschriftung", "format": { "width": 3, "height": 2.4, "unit": "m" }, "traits": { "space": "environment", "distance": "far" } },
+        "audience": { "who": "Passanten in der Einkaufsstraße" },
+        "objective": { "goal": "awareness", "action": "Reinkommen" },
+        "context": { "application": "Retail", "environment": "Fußgängerzone, Tageslicht und abends beleuchtet", "viewingDistance": "von der anderen Straßenseite" },
+        "constraints": [{ "kind": "production", "statement": "Folienplot, Durchsicht ins Geschäft muss bleiben" }],
+        "content": { "mandatory": ["Still Human", "Pop-up"] }
+      },
+      "flags": ["Identität unbestätigt.", "Ort, Datum und Öffnungszeiten fehlen."]
+    },
+    {
+      "id": "sh-08", "medium": "Schaufenster", "mediumStatus": "unbelegt", "track": "retail",
+      "materials": [],
+      "request": {
+        "brief": "Schaufenster für den letzten Tag des Pop-ups: Abschied und Hinweis auf den Online-Shop.",
+        "deliverable": { "medium": "Schaufenster mit Folienbeschriftung", "format": { "width": 3, "height": 2.4, "unit": "m" }, "traits": { "space": "environment", "distance": "far" } },
+        "audience": { "who": "Passanten und Stammkundschaft" },
+        "objective": { "goal": "conversion", "action": "Online-Shop besuchen" },
+        "context": { "application": "Retail" },
+        "constraints": [{ "kind": "production", "statement": "Folienplot" }],
+        "content": { "mandatory": ["Still Human"] }
+      },
+      "flags": ["Identität unbestätigt.", "Shop-Adresse fehlt."]
+    },
+    {
+      "id": "sh-09", "medium": "Newsletter", "mediumStatus": "unbelegt", "track": "kampagne",
+      "materials": [],
+      "request": {
+        "brief": "Newsletter zum Drop-Start an alle, die sich eingetragen haben: die neuen Teile zeigen und direkt zum Shop führen.",
+        "deliverable": { "medium": "Newsletter E-Mail", "format": { "width": 600, "unit": "px" } },
+        "audience": { "who": "Eingetragene Interessenten" },
+        "objective": { "goal": "conversion", "action": "Jetzt shoppen" },
+        "context": { "application": "E-Mail" },
+        "constraints": [{ "kind": "technical", "statement": "Muss in gängigen Mailprogrammen funktionieren" }],
+        "content": { "mandatory": ["Still Human", "Abmeldelink", "Impressum"] }
+      },
+      "flags": ["Identität unbestätigt.", "Produktfotos fehlen."]
+    },
+    {
+      "id": "sh-10", "medium": "Newsletter", "mediumStatus": "unbelegt", "track": "kampagne",
+      "materials": [],
+      "request": {
+        "brief": "Newsletter mit einem Blick hinter die Kulissen: wie ein Teil entsteht.",
+        "deliverable": { "medium": "Newsletter E-Mail", "format": { "width": 600, "unit": "px" } },
+        "audience": { "who": "Stammkundschaft" },
+        "objective": { "goal": "retain" },
+        "context": { "application": "E-Mail" },
+        "constraints": [],
+        "content": { "mandatory": ["Still Human", "Abmeldelink", "Impressum"] }
+      },
+      "flags": ["Identität unbestätigt.", "Keine Fotos oder Fakten zur Herstellung."]
+    }
+  ]
+}

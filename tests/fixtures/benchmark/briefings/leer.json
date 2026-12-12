@@ -1,0 +1,8 @@
+{
+  "brand": "leer",
+  "briefings": [
+    { "id": "t-03", "medium": "Hangtag", "mediumStatus": "unbelegt", "track": "produkt",
+      "request": { "brief": "Hangtag für ein Shirt.", "deliverable": { "medium": "Hangtag", "traits": { "space": "object", "distance": "hand" } }, "constraints": [] },
+      "flags": ["Kein Marken-Modell."] }
+  ]
+}
