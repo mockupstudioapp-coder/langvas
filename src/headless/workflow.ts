@@ -4,6 +4,7 @@ import { listAssets } from "@/contract/brand-kit";
 import { reviewBriefing } from "@/direction/briefing";
 import { composeDirection } from "@/direction/compose";
 import { briefingSchema } from "@/direction/schema";
+import { brandProfile } from "./brand-profile";
 import { ideaSpec, planIdeas } from "./concept";
 import type { CreativeDirection } from "./creative";
 import { brandId, DirectionError } from "./memory";
@@ -156,6 +157,8 @@ async function resolveContext(core: CreativeDirection, job: Job, questions: Ques
       resources: v.layers.flatMap((l) => (l.kind === "image" ? [l.resource] : [])),
     })) ?? [];
   return {
+    profile: brandProfile(kit),
+    projectExists: job.project && core.projects ? !!stored : undefined,
     revision: stored?.revision ?? 0,
     intent: stored?.snapshot.intent,
     views,
@@ -318,6 +321,8 @@ async function buildJob(core: CreativeDirection, raw: unknown, visuals?: VisualQ
   const maxImages = lightweight ? 0 : (job.limits.maxImages ?? (job.briefing.mode === "explore" ? 2 : 1));
   const unresolved = [...questions.map((q) => q.field), ...decide];
   const basic = {
+    operation: "plan" as const,
+    saved: false,
     job,
     context,
     mode,

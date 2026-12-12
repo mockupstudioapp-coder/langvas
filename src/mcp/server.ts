@@ -1,3 +1,4 @@
+import { brandProfile, directionLookup } from "@/headless/brand-profile";
 import { jobSpec, planJob, roundSpec, runRound, reviewRound, roundReviewSpec } from "@/headless/workflow";
 import {fontAudit,fontQuery} from "@/headless/fonts";
 import { splitOrder,splitSpec } from "@/headless/layers";
@@ -57,8 +58,10 @@ const read = { readOnlyHint: true, openWorldHint: false };
 const write = { readOnlyHint: false, idempotentHint: true, openWorldHint: false, destructiveHint: false };
 
 const directorInstructions = [
+  "Leere Listen für Produktionsassets, Feedback oder Messstudien sagen nichts über das Markenprofil aus. " + directionLookup,
+  "Planen und Lesen speichern kein Projekt. Nur eine erfolgreiche Antwort von save_project mit neuer Revision bestätigt das Speichern.",
   "Starte kreative Aufträge mit plan_creative_job. Übernimm bekannte Angaben aus Gespräch, Quellen und Projekt. Nutze bei Folgeaufträgen get_project. Frage nie nach bereits vorliegenden Informationen. Eine Antwort kann mehrere Felder klären. Trage klar erkennbare Ziele, Personen und Medien in die passenden Felder ein. Prüfe bei weiteren Wünschen erneut.",
-  "Frage dich vor jedem Schritt, welche fehlende Antwort die Idee, die Adressaten oder die Ausführung ändern würde. Prüfe offene Projektpunkte auf Relevanz. Trage zusätzliche Lücken und Widersprüche als requirements ein. Setze by auf den frühesten Schritt, der davon abhängt. Bei einer unverzichtbaren Bildvorlage also schon vor der betroffenen Studie klären. Prüfe bei Terminen, Angeboten und Handlungsaufforderungen, welche konkreten Fakten gebraucht werden. Keine Fakten erfinden.",
+  "Frage dich vor jedem Schritt, welche fehlende Antwort die Idee, die Adressaten oder die Ausführung ändern würde. Prüfe offene Projektpunkte auf Relevanz. Trage zusätzliche Lücken und Widersprüche als requirements ein. Erfrage nur Angaben, die der Auftrag tatsächlich braucht. Optionale Argumente dürfen entfallen. Unbestätigte Angaben weglassen. Für erste Entwürfe dürfen verfügbare Vorschauen als solche gekennzeichnet eingesetzt werden. Druckoriginale erst einfordern, sobald der nächste Schritt davon abhängt. Setze by auf den frühesten Schritt, der davon abhängt. Bei einer unverzichtbaren Bildvorlage also schon vor der betroffenen Studie klären. Prüfe bei Terminen, Angeboten und Handlungsaufforderungen, welche konkreten Fakten gebraucht werden. Keine Fakten erfinden.",
   "Bei ask zuerst belegte Antworten selbst eintragen. Nur verbleibende Fragen kurz in der Sprache des Nutzers stellen. Zusammengehöriges bündeln und konkrete Optionen anbieten. Antwort abwarten. Keinen abhängigen Auftrag starten. Danach job mit der Antwort aktualisieren und erneut prüfen. Spätere Punkte in later als Platzhalter kennzeichnen und vor Produktion klären.",
   "Wenn der Nutzer dir gestalterische Entscheidungen überlässt, kennzeichne sie als delegated. Bei decide selbst wählen und erneut planen. Vor der finalen Übergabe immer mit stage production und allen bisherigen Anforderungen neu prüfen. Fakten und Originaldateien bleiben prüfpflichtig. Free nur auf ausdrücklichen Wunsch. Bei Korrekturen die Vorlage erhalten.",
   "Nutze get_creative_direction für Belege und bei Bedarf includeImages für Vorbilder. Beschreibe unbekannte Medien über ihre Eigenschaften. Recherchiere bei neuen Richtungen mit plan_research und eigenen Werkzeugen. Übersetze Prinzipien in eine eigene Idee. Begründe prägende Entscheidungen und Abweichungen mit ihren Belegen.",
@@ -73,7 +76,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
   });
 
   server.registerTool("plan_creative_job", {
-    description: "Start und Fortsetzung jedes kreativen Auftrags. Bekannte Angaben strukturiert übernehmen, auftragsspezifische offene Fragen in requirements aufnehmen. Bei ask erst klären. Bei decide selbst entscheiden. Bei ready Richtung nutzen. Mit ideas entsteht eine kostenlose Vorschau ohne Bestellung.",
+    description: "Start und Fortsetzung jedes kreativen Auftrags. Liest das Markenprofil und plant ohne zu speichern. Bekannte Angaben strukturiert übernehmen, auftragsspezifische offene Fragen in requirements aufnehmen. Bei ask erst klären. Bei decide selbst entscheiden. Bei ready Richtung nutzen. Mit ideas entsteht eine kostenlose Vorschau ohne Bestellung.",
     inputSchema: jobSpec, annotations: read,
   }, input => safe(async () => result(await planJob(core, input, visuals))));
 
@@ -86,7 +89,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
   }));
 
   server.registerTool("get_creative_direction", {
-    description: "Universelle Creative Direction für jedes Medium, auch unbekannte. Jede Entscheidung mit Dimension, Schicht, Stärke, Häufigkeit, Bedeutung, Übertragbarkeit und Belegen. mode on-brand (Standard), explore oder free (nur ausdrücklich, ohne brandId). Erstellt keine Datei und schreibt nichts.",
+    description: "Markenprofil abrufen, auch bei leeren Asset- und Feedbacklisten. Liefert Farben, Schriften und mit includeImages auch passende Bildreferenzen für das Briefing. Jede Entscheidung mit Dimension, Schicht, Stärke, Häufigkeit, Bedeutung, Übertragbarkeit und Belegen. mode on-brand (Standard), explore oder free (nur ausdrücklich, ohne brandId). Erstellt keine Datei und schreibt nichts.",
     inputSchema: briefingSchema.extend({
       view: z.enum(["both", "json", "markdown"]).default("both").describe("both liefert JSON und denselben Inhalt als Text."),
       includeImages: z.boolean().default(false).describe("Verkleinerte Vorschauen der ausgewählten Markenvorbilder mitsenden."),
@@ -94,20 +97,30 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
   }, ({ view, includeImages, ...briefing }) => safe(async () => {
     const direction = await composeDirection(core, briefing);
     const content: CallToolResult["content"] = [];
-    if (view !== "markdown") content.push({ type: "text", text: JSON.stringify(direction) });
-    if (view !== "json") content.push({ type: "text", text: renderDirection(direction) });
+    const previews = { delivered: [] as string[], missing: [] as string[] };
     if (includeImages && direction.brand) {
       const kit = await core.brand(direction.brand.id);
+      const examples = asExemplars(kit);
       for (const ref of direction.references) {
-        const src = asExemplars(kit).find(e => e.id === ref.id)?.src;
-        if (!src) continue;
+        const match = examples.find(e => e.id === ref.id);
+        if (!match) {
+          previews.missing.push(ref.id);
+          continue;
+        }
         try {
-          const data = await referenceJpeg(core, direction.brand.id, src);
+          const data = await referenceJpeg(core, direction.brand.id, match.src);
           content.push({ type: "text", text: "Vorbild " + ref.id }, { type: "image", data: data.toString("base64"), mimeType: "image/jpeg" });
-        } catch { /* Fehlende Vorschau: die Richtung bleibt gültig. */ }
+          previews.delivered.push(ref.id);
+        } catch { previews.missing.push(ref.id); }
       }
     }
-    return { structuredContent: direction as unknown as Record<string, unknown>, content };
+    const response = includeImages && direction.brand ? { ...direction, previews } : direction;
+    if (view !== "json") {
+      const note = previews.missing.length ? "\nVorschau nicht lesbar für " + previews.missing.join(", ") + "." : "";
+      content.unshift({ type: "text", text: renderDirection(direction) + note });
+    }
+    if (view !== "markdown") content.unshift({ type: "text", text: JSON.stringify(response) });
+    return { structuredContent: response as unknown as Record<string, unknown>, content };
   }));
 
   server.registerTool("list_medium_modules", {
@@ -189,9 +202,16 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
       inputSchema: studyInput, annotations: write,
     }, input => safe(async () => result(await studies.save(input))));
     server.registerTool("list_direction_studies", {
-      description: "Lokal gespeicherte Studien-IDs einer Marke, auch vor der Veröffentlichung eines Brand Kits.",
+      description: "Nur lokale Messstudien, auch ohne veröffentlichtes Markenprofil. Bildvorbilder liefert get_creative_direction.",
       inputSchema: z.strictObject({ brandId: assignment.shape.brandId }), annotations: read,
-    }, ({ brandId }) => safe(async () => result({ studyIds: await studies.list(brandId) })));
+    }, ({ brandId }) => safe(async () => {
+      const studyIds = await studies.list(brandId);
+      const kit = await core.catalog.get(brandId);
+      return result({
+        studyIds, scope: "Gespeicherte Messstudien",
+        ...(kit?.isDesignSystem && kit.id === brandId ? { profile: brandProfile(kit) } : {}),
+      });
+    }));
   }
 
   server.registerTool("synthesize_direction", {
@@ -215,16 +235,20 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
   },input=>safe(async()=>result(await fontAudit(core,input))));
 
   server.registerTool("list_brand_assets", {
-    description: "Freigegebene Markenassets nach ID und Art mit Verfügbarkeit. Fehlende Dateien offen markieren. Keine privaten Pfade.",
+    description: "Freigegebene Produktionsassets und Überblick zum Markenprofil. Auch bei leerer Assetliste get_creative_direction mit includeImages für Bildvorbilder nutzen.",
     inputSchema: z.strictObject({brandId:assignment.shape.brandId}), annotations: read,
   }, ({brandId}) => safe(async () => {
-    const assets = listAssets(await core.brand(brandId)).filter(a=>a.approval==="approved");
-    return result({brandId,assets:assets.map(({kind,id,name,src})=>({kind,id,name,available:!!src}))});
+    const kit = await core.brand(brandId);
+    const assets = listAssets(kit).filter(a => a.approval === "approved");
+    return result({
+      brandId, profile: brandProfile(kit), scope: "Freigegebene Produktionsassets",
+      assets: assets.map(({kind,id,name,src}) => ({kind,id,name,available:!!src})),
+    });
   }));
 
   server.registerTool("list_brands", {
     description: "Verfügbare Marken und stabile IDs für diesen Zugang.", inputSchema: z.strictObject({}), annotations: read,
-  }, () => safe(async () => result({ brands: await core.catalog.list() })));
+  }, () => safe(async () => result({ brands: await core.catalog.list(), next: directionLookup })));
 
   server.registerTool("get_art_direction", {
     description: "Sonderfall A4-Plakat (Altbestand, wird abgelöst). Für alle Medien get_creative_direction nutzen. Liefert eine begründete Richtung für A4, passende Vorbilder, bestätigte Entscheidungen und eine Figma-Übergabe. Erstellt keine Datei. Bilder nur auf Wunsch laden.",
@@ -270,12 +294,16 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
   const projects = core.projects;
   if (projects) {
     server.registerTool("get_project", {
-      description: "Letzten Arbeitsstand für Marke, Produkt und Projekt laden. Revision 0 für ein neues Projekt.",
+      description: "Liest einen vorhandenen Arbeitsstand. Bei Revision 0 existiert kein gespeichertes Projekt. Der Aufruf legt keines an.",
       inputSchema: projectKey, annotations: read,
     }, key => safe(async () => {
-      await core.brand(key.brandId);
+      const kit = await core.brand(key.brandId);
       const current = await projects.latest(key);
-      return result(current ? {...await inspectProject(core,key,current.snapshot,true),revision:current.revision} : {...key,revision:0});
+      if (!current) return result({
+        ...key, revision: 0, operation: "read", exists: false, profile: brandProfile(kit),
+        note: "Kein gespeicherter Stand unter dieser Kennung. Der Abruf hat kein Projekt angelegt.",
+      });
+      return result({ ...await inspectProject(core,key,current.snapshot,true), revision: current.revision, operation: "read", exists: true });
     }));
     server.registerTool("save_project", {
       description: "Vollständigen Arbeitsstand versioniert speichern. expectedRevision aus get_project verwenden. Keine Änderung der Marke. Nur für beauftragte Projektarbeit.",
@@ -285,7 +313,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
       const revision = expectedRevision+1;
       if (((await projects.latest(key))?.revision ?? 0)!==expectedRevision || !await projects.insert(key,revision,checked.snapshot))
         throw new DirectionError("Stand geändert. get_project erneut abrufen und Änderungen abgleichen.");
-      return result({...checked,revision});
+      return result({...checked,revision,operation:"save",saved:true});
     }));
   }
 
@@ -379,11 +407,11 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
   }));
 
   server.registerTool("get_brand_memory", {
-    description: "Liest Vorschläge mit Herkunft, Status und Entscheidungshistorie. Nur approved ohne replacedBy kommt für passende Aufträge infrage.",
+    description: "Liest die Feedbackhistorie. Nur approved ohne replacedBy gilt für passende Aufträge. Grundprofil und Vorbilder sind unabhängig davon über get_creative_direction abrufbar.",
     inputSchema: query, annotations: read,
   }, input => safe(async () => {
-    await core.brand(input.brandId);
-    return result(await core.memory.list(input));
+    const kit = await core.brand(input.brandId);
+    return result({ ...await core.memory.list(input), scope: "Feedback und Entscheidungen", profile: brandProfile(kit) });
   }));
 
   if (review) server.registerTool("confirm_learning", {
