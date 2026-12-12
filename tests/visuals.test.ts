@@ -33,6 +33,36 @@ afterEach(async () => {
 });
 
 describe("Nano-Bildaufträge", () => {
+  it("plant freie Entwürfe ohne Abruf von Markenwissen oder Referenzen", async () => {
+    const core = await localCore(root);
+    const direct = vi.spyOn(core, "direct");
+    const free = { ...request, assignment: { ...request.assignment, brandId: undefined } };
+    const plan = await planVisual(core, free, "preview");
+    expect(plan.preview).toMatchObject({ creativeMode: "free", references: [], sources: [] });
+    expect(plan.payload.prompt).toBe(request.scene);
+    expect(plan.payload.image_urls).toBeUndefined();
+    await expect(planVisual(core, { ...free, referenceIds: ["limonade"] }, "preview")).rejects.toThrow("Free");
+    await expect(planVisual(core, { ...free, creativeMode: "explore" }, "preview")).rejects.toThrow("Marke");
+    await expect(planVisual(core, { ...request, creativeMode: "free" }, "preview")).rejects.toThrow("Free");
+    expect(direct).not.toHaveBeenCalled();
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it("trennt Exploration von der Markenvorgabe und schützt vor Moduswechsel nach der Vorschau", async () => {
+    const core = await localCore(root);
+    const branded = await planVisual(core, request, "mock");
+    const explicit = await planVisual(core, { ...request, creativeMode: "on-brand" }, "mock");
+    expect(branded.preview.creativeMode).toEqual("on-brand");
+    expect(branded.preview.jobId).toBe(explicit.preview.jobId);
+    const other = await planVisual(core, { ...request, creativeMode: "explore" }, "mock");
+    expect(other.payload.prompt).toContain("variiere Perspektive");
+    expect(other.payload.prompt).toContain("Palette");
+    expect(branded.payload.prompt).not.toContain("variiere Perspektive");
+    const mock = visualQueue(localVisualStore(root), mockEnv)!;
+    await expect(mock.submit(core, { request, jobId: other.preview.jobId, allowPaid: false })).rejects.toThrow("geändert");
+    expect(network).not.toHaveBeenCalled();
+  });
+
   it("bereitet Hintergrund und freigestellte Ebene ohne Netz vor und trennt Auftrag von internen Daten", async () => {
     const core = await localCore(root);
     const { preview, payload } = await planVisual(core, request, "preview");
@@ -154,6 +184,13 @@ it("trennt MCP-Vorschau und Simulation und kann PNGs über mehrere HTTP-Sitzunge
     expect(await list(false)).not.toContain("generate_visual");
     expect(await list(true)).toContain("get_visual");
     const call = (name: string, args: object, mock = true) => post("tools/call", { name, arguments: args }, mock);
+    const free = { ...request, assignment: { application: "Test", brief: "Neue Richtung" } };
+    const freePlan = (await call("prepare_visual", free)).structuredContent;
+    expect(freePlan.creativeMode).toBe("free");
+    await call("generate_visual", { request: freePlan.request, jobId: freePlan.jobId });
+    const key = { jobId: freePlan.jobId };
+    expect((await call("get_visual", { ...key, brandId: "kiosk" })).isError).toBe(true);
+    expect((await call("get_visual", key)).structuredContent.status).toBe("ready");
     const spec = { ...request, layer: "cutout" };
     expect((await call("prepare_visual", spec, false)).structuredContent.mode).toBe("preview");
     const { jobId } = (await call("prepare_visual", spec)).structuredContent;

@@ -86,3 +86,30 @@ export function inspectSources(input: z.infer<typeof sourceInput>) {
     policy: "Vorauswahl anhand von Beschriftungen. Aktuell gilt nur als Kandidat. Leitfäden gegen Anwendungen prüfen, Kampagnen und Kooperationen getrennt auswerten. Kein automatischer Eintrag ins Markengedächtnis.",
   };
 }
+
+type Trace = { frameId: string; layerId: string; originId?: string };
+// Group transitively. A variant can be both a frame copy and an instance of a shared component.
+export function provenance(rows: Trace[], copies: Map<string, string>) {
+  const parent = new Map<string, string>();
+  function root(s: string): string {
+    const next = parent.get(s);
+    return next === undefined ? s : root(next);
+  }
+  for (const o of rows) {
+    const a = root("frame/" + (copies.get(o.frameId) ?? o.frameId));
+    const b = root("source/" + sourceId(o));
+    if (a !== b) parent.set(b, a);
+  }
+  const representative = new Map<string, string>();
+  for (const o of [...rows].sort((a,b) => a.layerId.localeCompare(b.layerId))) {
+    const group = root("source/" + sourceId(o));
+    if (!representative.has(group)) representative.set(group, o.layerId);
+  }
+  return (o: Trace) => representative.get(root("source/" + sourceId(o)))!;
+}
+
+export function sourceId(o: Trace) {
+  // Instances of one master layer typically differ only in their instance prefix.
+  const instance = /^I[\d:;]+;(\d+:\d+)$/.exec(o.layerId);
+  return o.originId ?? instance?.[1] ?? o.layerId;
+}

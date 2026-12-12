@@ -168,7 +168,7 @@ describe("MCP über HTTP", () => {
   it("bietet Figma-Analyse über HTTP ohne persönlichen Figma-Zugang an", async () => {
     const { result } = await (await post("tools/list", {})).json();
     const names = result.tools.map((t: { name: string }) => t.name);
-    expect(names).toEqual(expect.arrayContaining(["inspect_figma_sources", "analyze_visual_grammar"]));
+    expect(names).toEqual(expect.arrayContaining(["inspect_figma_sources", "analyze_visual_grammar", "analyze_composition"]));
     expect(names).not.toContain("read_figma_index");
     const prompt = await (await post("prompts/get", { name: "onboard_figma", arguments: {
       url: "https://www.figma.com/design/Example/File",

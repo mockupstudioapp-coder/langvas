@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { DirectionError } from "./memory";
-import { inspectSources, sourceInput } from "./sources";
+import { inspectSources, sourceInput, provenance, sourceId } from "./sources";
 
 const label = z.string().trim().min(1).max(128);
 const length = z.number().positive().max(1e6);
@@ -43,34 +43,8 @@ function metrics(o: z.infer<typeof placement>) {
   };
 }
 
-// Group transitively. A variant can be both a frame copy and an instance of a shared component.
-function provenance(rows: Sample[], copies: Map<string, string>) {
-  const parent = new Map<string, string>();
-  function root(s: string): string {
-    const next = parent.get(s);
-    return next === undefined ? s : root(next);
-  }
-  for (const o of rows) {
-    const a = root("frame/" + (copies.get(o.frameId) ?? o.frameId));
-    const b = root("source/" + sourceId(o));
-    if (a !== b) parent.set(b, a);
-  }
-  const representative = new Map<string, string>();
-  for (const o of [...rows].sort((a,b) => a.layerId.localeCompare(b.layerId))) {
-    const group = root("source/" + sourceId(o));
-    if (!representative.has(group)) representative.set(group, o.layerId);
-  }
-  return (o: Sample) => representative.get(root("source/" + sourceId(o)))!;
-}
-
 function range(values: number[]) {
   return values.length ? { min: Math.min(...values), max: Math.max(...values), measured: values.length } : null;
-}
-
-function sourceId(o: Sample) {
-  // Instances of one master text layer typically differ only in their instance prefix.
-  const instance = /^I[\d:;]+;(\d+:\d+)$/.exec(o.layerId);
-  return o.originId ?? instance?.[1] ?? o.layerId;
 }
 
 export function analyzeGrammar(input: z.infer<typeof grammarInput>) {

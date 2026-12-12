@@ -3,7 +3,9 @@ import type { Sql } from "@/storage/sql";
 import { brandId } from "./memory";
 
 export const visualId = z.string().regex(/^[a-f0-9]{64}$/);
-export const visualKey = z.strictObject({ brandId, jobId: visualId, mode: z.enum(["mock", "fal"]) });
+// Outside the valid brand slug alphabet, even if a customer has a brand called "free".
+export const freeScope = "@free";
+export const visualKey = z.strictObject({ brandId: z.union([brandId, z.literal(freeScope)]), jobId: visualId, mode: z.enum(["mock", "fal"]) });
 export type VisualKey = z.infer<typeof visualKey>;
 
 const ticket = z.strictObject({

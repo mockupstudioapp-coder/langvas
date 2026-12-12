@@ -4,7 +4,7 @@ import { falClient, FalFailure, type FalClient, type FalImageFile, type FalPendi
 import type { CreativeDirection } from "./creative";
 import { DirectionError } from "./memory";
 import { generateSpec, lookupSpec, planVisual } from "./visual";
-import { visualRecord, type VisualKey, type VisualRecord, type VisualStore } from "./visual-store";
+import { freeScope, visualRecord, type VisualKey, type VisualRecord, type VisualStore } from "./visual-store";
 
 // A tiny deterministic PNG fixture exercises the same MCP handoff without a model or network.
 const simulated: FalClient = {
@@ -44,7 +44,7 @@ function safeTicket(mode: VisualKey["mode"], ticket: FalPending) {
 
 function output(key: VisualKey, entry: VisualRecord) {
   if (entry.status === "submitting" && Date.now() - entry.at >= 90_000) entry = { status: "uncertain" };
-  const base = { ...key, status: entry.status, simulated: key.mode === "mock" };
+  const base = { ...key, brandId: key.brandId === freeScope ? undefined : key.brandId, status: entry.status, simulated: key.mode === "mock" };
   switch (entry.status) {
     case "ready":
       return { ...base, width: entry.width, height: entry.height, costUsd: entry.costUsd,
@@ -71,7 +71,7 @@ export class VisualQueue {
     if (this.mode === "fal" && !allowPaid) throw new DirectionError("Die Zustimmung zum kostenpflichtigen Auftrag fehlt.");
     const { preview, payload } = await planVisual(core, request, this.mode);
     if (preview.jobId !== jobId) throw new DirectionError("Auftrag oder Vorbilder geändert. Bitte mit prepare_visual neu prüfen.");
-    const key = { brandId: request.assignment.brandId, jobId, mode: this.mode };
+    const key = { brandId: request.assignment.brandId ?? freeScope, jobId, mode: this.mode };
     if (!await this.store.putOnce(key, { status: "submitting", at: Date.now() })) {
       return output(key, await this.current(key));
     }
@@ -99,8 +99,9 @@ export class VisualQueue {
   }
 
   async get(core: CreativeDirection, raw: z.infer<typeof lookupSpec>) {
-    const key = { ...lookupSpec.parse(raw), mode: this.mode };
-    await core.brand(key.brandId);
+    const { brandId, jobId } = lookupSpec.parse(raw);
+    if (brandId) await core.brand(brandId);
+    const key = { brandId: brandId ?? freeScope, jobId, mode: this.mode };
     const entry = await this.current(key);
     if (entry.status !== "pending") return output(key, entry);
     let next: VisualRecord = { status: "failed" };

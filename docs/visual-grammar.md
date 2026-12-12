@@ -47,3 +47,36 @@ Die beobachteten Textboxen belegen 55 bis 60 Prozent der Frame-Breite. Der Teste
 Nur der lokale stdio-Prozess bietet mit der Umgebungsvariable `LANGVAS_FIGMA_TOKEN` zusätzlich `read_figma_index` an. Verwende dazu einen persönlichen Figma-Token mit minimalem Lesezugriff (`file_content:read`) in einem vertrauenswürdigen lokalen Client. Jeder Client dieses Prozesses kann Dateien im Berechtigungsumfang des Tokens abfragen. Keine Zugangsdaten in den Prompt oder ins Repo schreiben.
 
 Der Adapter liest die Dateimetadaten und sichtbaren Container bis Tiefe 3. Tiefer verschachtelte Sections können fehlen. Für Ebenen und inhaltliche Belege bleibt ein verbundener Figma-Client erforderlich. Der HTTP-Server stellt den persönlichen Adapter nicht bereit.
+
+## Farbrollen und Bildaufbau
+
+Rufe `analyze_composition` mit demselben rohen Quellenverzeichnis auf. Der Agent liest in Figma die tatsächlichen Füllungen und Konturen, prüft die Bedeutung der Objekte und ordnet sie von hinten nach vorn. Ein Komponentenname ist kein Farbbeleg. Für einen Ausschnitt wie den Kopf einer E-Mail müssen alle Koordinaten und Abmessungen relativ zu genau diesem Bereich angegeben werden.
+
+```json
+{
+  "pages": [{"id":"p","name":"Campaign","frames":[{"id":"f","name":"Mail"}]}],
+  "layouts": [{
+    "frameId":"f","context":"Sommeraktion Mail","width":600,"height":480,"groundId":"bg",
+    "layers":[
+      {"layerId":"bg","role":"Grundfläche","x":0,"y":0,"width":600,"height":480,"fill":"#F9F4ED"},
+      {"layerId":"a","role":"Dose","variant":"Birne","x":90,"y":30,"width":160,"height":320},
+      {"layerId":"b","role":"Dose","variant":"Birne","x":170,"y":30,"width":160,"height":320},
+      {"layerId":"btn","role":"Button","originId":"primary","x":210,"y":390,"width":180,"height":50,"fill":"#223322","on":"bg"},
+      {"layerId":"txt","role":"Label","x":230,"y":400,"width":140,"height":30,"fill":"#FFFFFF","on":"btn"}
+    ]
+  }]
+}
+```
+
+Die beiden Produktboxen überschneiden sich auf 50 % der hinteren Box. Weiß wird als Beschriftung auf Dunkelgrün erfasst, obwohl seine Box nur rund 1,46 % der Fläche einnimmt. Das sind zwei Anhaltspunkte für den nächsten Entwurf. Das Team entscheidet, ob sie beabsichtigt sind.
+
+- `profiles` trennt Rollen, Kontexte und Quellenstatus. Die Paarungen führen zurück zu den Ebenen. `colors` listet Füll- und Konturrollen getrennt auf. Verwandte Hexwerte bleiben unterscheidbar. Verläufe, Transparenz, Fotos und fehlende Messungen liefern keine einzelne Vollfarbe.
+- `on` belegt eine direkte Unterlage im selben Ausschnitt. Die umschließende Box muss dahinter liegen. Die Unterlagenkette und die optionale erste Ebene `groundId` zählen bei Überlappungen nicht mit.
+- `layouts` enthält auf die Ausschnittgrenze beschnittene, achsenparallele Rechtecke. `rotation` ist der gemessene absolute Winkel in Grad. Masken, Aussparungen, abgerundete Ecken und Transparenz können die sichtbaren Flächen verändern. Boxanteile dürfen nicht als Pixelanteile addiert werden.
+- `relations` vergleicht Paare derselben Rolle mit bekannten Varianten je Layout. Nur sich schneidende Paare bestimmen den Prozentbereich, alle vergleichbaren Paare den Nenner. Bei dichten Motiven bleiben die ersten 80 Überlappungen im Detail sichtbar. `truncated` weist auf gekürzte Listen hin. Die Zähler umfassen alle Paare. Viele Paare in einem Layout sind weiterhin eine Gestaltungsquelle.
+- Verweise mit `originId` auf gemeinsame Komponenten und mit `fingerprint` auf mögliche Kopien. Die Quellenzahl bezieht sich auf ein Rollenprofil. Provisorische Leitfadenaussagen separat als `notes` mit `frameId`, `layerId`, `kind: "provisional"` und `evidence` führen. Der Agent stellt sie den Beobachtungen gegenüber.
+- Pro Anfrage maximal 60 Layouts mit je 80 Elementen. Für HTTP zusätzlich das Limit von 256 KiB beachten. Bei Bedarf je Kontext aufteilen.
+
+## Später prüfen
+
+Bildsprache und Maskottchen bleiben eigene Themen. Für Fotografie zunächst Motiv und Inszenierung trennen, dann Licht, Perspektive, Schärfeverlauf, Textur und Farblook mit Referenzen belegen. Ein Test mit neuem Motiv soll zeigen, ob die Bildsprache im generierten Ergebnis wiedererkennbar bleibt. Technische Kameradaten nur mit einer belastbaren Quelle übernehmen.

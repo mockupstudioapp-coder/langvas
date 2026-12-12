@@ -5,11 +5,13 @@ import { aspects } from "@/contract/exemplars";
 import { NB3 } from "@/design-space/image-layout/fal";
 import { aspectFor } from "@/design-space/image-layout/geometry";
 import type { CreativeDirection } from "./creative";
-import { assignment, DirectionError } from "./memory";
-import { visualId, visualKey } from "./visual-store";
+import { assignment, brandId, DirectionError } from "./memory";
+import { visualId } from "./visual-store";
 
 export const visualSpec = z.strictObject({
-  assignment,
+  assignment: assignment.extend({ brandId: brandId.optional() }),
+  creativeMode: z.enum(["free", "explore", "on-brand"]).optional()
+    .describe("Ohne brandId standardmäßig free, mit brandId on-brand. Explore nutzt die Marke als Ausgangspunkt für Varianten."),
   scene: z.string().trim().min(3).max(1200).describe("Konkretes Motiv und Komposition. Ausschließlich für das Bildmodell bestimmte Inhalte."),
   layer: z.enum(["background", "cutout"]).describe("Hintergrund mit Freiraum oder freigestelltes Dekorelement."),
   referenceIds: z.array(z.string().regex(/^[\w.-]{1,120}$/)).max(3).default([])
@@ -20,7 +22,7 @@ export const generateSpec = z.strictObject({
   request: visualSpec, jobId: visualId,
   allowPaid: z.boolean().default(false).describe("Nur nach ausdrücklicher Zustimmung zur kostenpflichtigen Übermittlung dieses konkreten Auftrags an fal."),
 });
-export const lookupSpec = visualKey.omit({ mode: true });
+export const lookupSpec = z.strictObject({ jobId: visualId, brandId: brandId.optional() });
 
 export async function referenceJpeg(core: CreativeDirection, brand: string, src: string) {
   const bytes = await core.catalog.reference?.(brand, src);
@@ -38,13 +40,19 @@ const hash = (x: string | Buffer) => createHash("sha256").update(x).digest("hex"
 export async function planVisual(core: CreativeDirection, raw: z.infer<typeof visualSpec>, mode: Mode) {
   const request = visualSpec.parse(raw);
   const { assignment: job, scene, layer, referenceIds } = request;
-  const { direction, exemplars } = await core.direct(job);
+  const creativeMode = request.creativeMode ?? (job.brandId ? "on-brand" : "free");
+  if (creativeMode === "free" && (job.brandId || referenceIds.length)) {
+    throw new DirectionError("Free benötigt einen Auftrag ohne Marke und ohne Markenreferenzen.");
+  }
+  if (creativeMode !== "free" && !job.brandId) throw new DirectionError("Für diesen Modus fehlt die Marke.");
+  const branded = job.brandId ? await core.direct({ ...job, brandId: job.brandId }) : undefined;
+  const exemplars = branded?.exemplars ?? [];
   if (new Set(referenceIds).size !== referenceIds.length) throw new DirectionError("Jedes Vorbild nur einmal auswählen.");
   const images: string[] = [];
   const references = [];
   for (const id of referenceIds) {
     const ref = exemplars.find(e => e.id === id);
-    if (!ref) throw new DirectionError("Dieses Vorbild ist für den Auftrag nicht ausgewählt.");
+    if (!ref || !job.brandId) throw new DirectionError("Dieses Vorbild ist für den Auftrag nicht ausgewählt.");
     const focus = ref.focus.filter(visual);
     if (!focus.length) throw new DirectionError("Eine reine Text- oder Schriftreferenz bleibt im Layout.");
     const bytes = await referenceJpeg(core, job.brandId, ref.src).catch(() => {
@@ -55,14 +63,17 @@ export async function planVisual(core: CreativeDirection, raw: z.infer<typeof vi
   }
 
   const background = layer === "background";
-  const art = direction.artDirection;
+  const art = branded?.direction.artDirection;
   // Do not forward the underlying briefing, review history, brand notes or source paths.
-  const signals = art.decisions.filter(d => visual(d.aspect));
+  const signals = art?.decisions.filter(d => visual(d.aspect)) ?? [];
   const prompt = [
     scene,
-    art.visualLanguage,
-    "Palette " + Object.values(direction.brand.colors).join(", "),
-    ...art.medium.slice(1),
+    creativeMode === "explore"
+      ? "Entwirf eine neue Variante. Nutze die Palette als Anker und variiere Perspektive oder Komposition. Die folgenden Hinweise dienen zur Orientierung."
+      : undefined,
+    art?.visualLanguage,
+    branded && "Palette " + Object.values(branded.direction.brand.colors).join(", "),
+    ...(art?.medium.slice(1) ?? []),
     ...signals.map(d => (d.aspect === "product"
       ? "Für die spätere Platzierung des Originalprodukts berücksichtigen"
       : d.label) + " · " + d.direction),
@@ -82,9 +93,11 @@ export async function planVisual(core: CreativeDirection, raw: z.infer<typeof vi
     aspect_ratio: background ? aspectFor(job.format) : "1:1", output_format: "png",
     background: background ? "opaque" : "transparent", enable_web_search: false, enable_image_search: false,
   };
-  const jobId = hash(JSON.stringify({ mode, request, endpoint, settings, references }));
+  // An explicit default is the same purchase as an inferred default. Preserve existing branded job IDs.
+  const canonical = { ...request, creativeMode: creativeMode === "explore" ? creativeMode : undefined };
+  const jobId = hash(JSON.stringify({ mode, request: canonical, endpoint, settings, references }));
   const preview = {
-    jobId, mode, request, endpoint, settings, references, sources: signals.map(d => d.source),
+    jobId, mode, creativeMode, request, endpoint, settings, references, sources: signals.map(d => d.source),
     handoff: background ? "Hintergrund mittig auf A4 mit Beschnitt einpassen." : "Als eigene transparente Ebene einfügen.",
     next: mode === "preview" ? "Nur Vorschau. Die Bildproduktion ist deaktiviert."
       : mode === "mock" ? "Lokale Simulation mit Testbild. Keine Übertragung an fal."

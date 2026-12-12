@@ -86,6 +86,31 @@ Die Auswahl nutzt Einsatzort, Begriffe aus dem Briefing und bestätigte Merkmale
 
 Der Server zeigt den vollständigen Bildprompt, die Einstellungen, die ausgewählten Referenzen und die Auftrags-ID. Für `background` plant er ein deckendes PNG im Verhältnis 2:3 für den A4-Beschnitt, für `cutout` ein einzelnes freigestelltes Dekorelement im Quadrat. Beide Ausgaben sind auf ein PNG mit 2K eingestellt. Markenprodukte, Logo und Texte sollen später als eigene Ebenen hinzukommen. Am echten Ergebnis müssen Ausschnitt, Transparenz und Markenwirkung noch geprüft werden.
 
+#### Wie eng soll sich das Bild an die Marke halten?
+
+`creativeMode` steht neben `assignment` im Aufruf von `prepare_visual`. Er steuert den Bildprompt. Der Server steuert die Ausführung unabhängig davon über `mode`.
+
+| creativeMode | Eingabe | Verhalten |
+| --- | --- | --- |
+| `free` | Ohne `assignment.brandId` und ohne Markenreferenzen | Nur die Szene und die technischen Vorgaben für die Bildebene |
+| `explore` | Mit Marke | Die Palette bleibt Anker. Der Prompt lädt ausdrücklich zu einer neuen Perspektive oder Komposition ein. |
+| `on-brand` | Mit Marke | Die vorhandenen Gestaltungshinweise und ausgewählten Vorbilder fließen wie bisher ein. |
+
+Ohne `creativeMode` gilt mit Marke `on-brand` und ohne Marke `free`. Für eine freie Variante kann der Agent so starten.
+
+```json
+{
+  "creativeMode": "free",
+  "assignment": { "application": "Retail", "brief": "Frühling am Regal" },
+  "layer": "background",
+  "scene": "Helle Theke im Morgenlicht mit grünen Birnen am Rand und freier Mitte."
+}
+```
+
+Bei freien Aufträgen nur die `jobId` an `get_visual` übergeben. Bei Markenaufträgen zusätzlich die `brandId` übergeben. Kein Modus schreibt automatisch Feedback. Die Modi gelten hier für Bildaufträge. Die Figma-Analyse liefert davon unabhängige Beobachtungen. Ein Wechsel der Bildrichtung erfordert eine neue Vorschau.
+
+#### Ausführung
+
 | Modus | Konfiguration im Serverprozess | Verhalten |
 | --- | --- | --- |
 | Vorschau | Standard, auch bei vorhandenem `FAL_KEY` | Nur der Bildauftrag wird vorbereitet |
