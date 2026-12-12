@@ -1,3 +1,4 @@
+import { aspectSchema } from "./exemplars";
 import { z } from "zod";
 
 /**
@@ -19,6 +20,13 @@ import { z } from "zod";
 /** Wie stark eine Tendenz gilt. „never“ ersetzt Verbote, „always“ Pflichten. */
 export const WeightSchema = z.enum(["always", "mostly", "sometimes", "rarely", "never"]);
 export type Weight = z.infer<typeof WeightSchema>;
+
+/**
+ * Bedeutung für die Wiedererkennung, unabhängig von der Häufigkeit (Gewicht).
+ * signature = trägt die Marke, auch wenn es selten vorkommt. Optional; fehlt sie, leitet
+ * die universelle Creative Direction sie aus Belegen ab, nie aus dem Gewicht.
+ */
+export const SignificanceSchema = z.enum(["signature", "core", "supporting"]);
 
 export const WEIGHT_LABEL: Record<Weight, string> = {
   always: "immer",
@@ -65,6 +73,7 @@ export const PrincipleSchema = z.object({
   visibleAs: z.array(z.string()).min(1, "Ein Prinzip ohne sichtbare Entscheidung fliegt raus."),
   why: z.string(),
   weight: WeightSchema,
+  significance: SignificanceSchema.optional(),
   ...withOrigin,
 });
 
@@ -107,6 +116,7 @@ export const ColorUseSchema = z.object({
   uses: z.array(z.object({ as: z.string(), weight: WeightSchema })).min(1),
   /** Wann die Farbe gilt, z. B. „nur saisonal, für Sommer-Sorten“. Fehlt = immer. */
   context: z.string().optional(),
+  significance: SignificanceSchema.optional(),
   ...withOrigin,
 });
 
@@ -154,6 +164,7 @@ export const ImageWorldSchema = z.object({
   never: z.array(z.string()).default([]),
   /** Kurze Bildbeschreibung für das Bildmodell. Bewusst knapp. */
   prompt: z.string().optional(),
+  significance: SignificanceSchema.optional(),
   ...withOrigin,
 });
 
@@ -165,6 +176,7 @@ export const ElementSchema = z.object({
   weight: WeightSchema,
   /** Feste Datei: wird nie nachgezeichnet. */
   asset: z.string().nullable().default(null),
+  significance: SignificanceSchema.optional(),
   ...withOrigin,
 });
 
@@ -187,6 +199,8 @@ export const MediumSchema = z.object({
 
 /** Vorbild: ein echtes Stück, das der Nutzer als optimal markiert. */
 export const ExemplarSchema = z.object({
+  focus: z.array(aspectSchema).optional(),
+  scope: z.string().optional(),
   id: z.string(),
   title: z.string(),
   medium: z.string(),

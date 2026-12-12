@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@sparticuz/chromium", "puppeteer-core"],
   // Vercel verfolgt die gepackten Chromium-Binaries nicht automatisch: explizit mitnehmen.
   outputFileTracingIncludes: {
+    "/api/mcp": ["./public/fonts/*.woff2"],
     "/api/export": ["./node_modules/@sparticuz/chromium/bin/**"],
     "/api/jobs/step": ["./node_modules/@sparticuz/chromium/bin/**"],
     // Grundvorlagen der Design Systems liest der Probe-Schritt direkt aus public/kits
