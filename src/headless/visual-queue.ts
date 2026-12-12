@@ -167,6 +167,25 @@ export class VisualQueue {
     );
   }
 
+  // All entries are rebuilt and checked as a group before the first purchase.
+  async submitRound(plans: Awaited<ReturnType<typeof planConcept>>[], allowPaid: boolean) {
+    if (this.mode === "fal" && !allowPaid) throw new DirectionError("Kostenfreigabe fehlt.");
+    if (!plans.length || plans.length > 3 || plans.some((p) => p.preview.mode !== this.mode))
+      throw new DirectionError("Ungültige Bildrunde.");
+    return Promise.all(
+      plans.map(async ({ preview, payload }) => {
+        const brandId = preview.request.briefing.brandId;
+        try {
+          const { status } = await this.enqueue(brandId, preview.jobId, preview.endpoint, payload);
+          return { brandId, jobId: preview.jobId, status };
+        } catch {
+          // A store failure must not hide a successful sibling or cause an automatic retry.
+          return { brandId, jobId: preview.jobId, status: "uncertain" };
+        }
+      }),
+    );
+  }
+
   private async enqueue(
     brand: string | undefined,
     jobId: string,

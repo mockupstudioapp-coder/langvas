@@ -1,5 +1,7 @@
 # Langvas als Creative Direction Layer
 
+[Aufträge klären, Entwürfe entwickeln und prüfen](creative-workflow.md) erklärt den Einstieg mit `plan_creative_job`, die Rückfragen im Gespräch und optionale Bildrunden.
+
 [Offene Entwürfe und Projektstände](creative-projects.md) beschreibt die Arbeit mit generierten Assets, gemeinsamen Ressourcen und editierbaren Ansichten.
 
 [Universelle Creative Direction für jedes Medium](universal-direction-api.md) beschreibt `get_creative_direction`. Die A4-Werkzeuge unten sind der bisherige Sonderfall.

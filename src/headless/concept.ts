@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { z } from "zod";
-import { listAssets } from "@/contract/brand-kit";
+import { listAssets, type BrandKit } from "@/contract/brand-kit";
 import { briefingSchema } from "@/direction/schema";
 import { composeDirection } from "@/direction/compose";
 import { asExemplars } from "@/design-system/direction";
@@ -55,6 +55,7 @@ export const conceptSpec = z.strictObject({
     .max(32)
     .default([]),
 });
+export const ideaSpec = conceptSpec.omit({ briefing: true, project: true });
 export const conceptPurchase = z.strictObject({
   request: conceptSpec,
   jobId: visualId,
@@ -62,8 +63,49 @@ export const conceptPurchase = z.strictObject({
 });
 const hash = (v: string | Buffer) => createHash("sha256").update(v).digest("hex");
 
-export async function planConcept(core: CreativeDirection, input: unknown, mode: "preview" | "mock" | "fal") {
-  const request = conceptSpec.parse(input);
+type Mode = "preview" | "mock" | "fal";
+type Direction = Awaited<ReturnType<typeof composeDirection>>;
+
+export async function planConcept(core: CreativeDirection, input: unknown, mode: Mode) {
+  const { briefing, project, ...idea } = conceptSpec.parse(input);
+  const direction = await composeDirection(core, briefing);
+  return (await planIdeas(core, direction, project, [idea], mode))[0];
+}
+
+// Share one direction and reference load within a round, never between previews or brands.
+export async function planIdeas(
+  core: CreativeDirection,
+  direction: Direction,
+  project: string,
+  ideas: z.infer<typeof ideaSpec>[],
+  mode: Mode,
+) {
+  const kit = direction.brand ? await core.brand(direction.brand.id) : null;
+  const images = new Map<string, Promise<Buffer>>();
+  const jpeg = (brand: string, src: string) => {
+    if (!images.has(src)) images.set(src, referenceJpeg(core, brand, src));
+    return images.get(src)!;
+  };
+  return Promise.all(
+    ideas.map((idea) =>
+      buildConcept(
+        conceptSpec.parse({ ...idea, project, briefing: direction.briefing.given }),
+        direction,
+        kit,
+        mode,
+        jpeg,
+      ),
+    ),
+  );
+}
+
+async function buildConcept(
+  request: z.infer<typeof conceptSpec>,
+  direction: Direction,
+  kit: BrandKit | null,
+  mode: Mode,
+  jpeg: (brand: string, src: string) => Promise<Buffer>,
+) {
   const { briefing, references, parts, purpose } = request;
   if (
     briefing.mode === "free" &&
@@ -74,8 +116,6 @@ export async function planConcept(core: CreativeDirection, input: unknown, mode:
       briefing.content?.assets.length)
   )
     throw new DirectionError("Free ohne Markenbezug verwenden.");
-  const direction = await composeDirection(core, briefing);
-  const kit = direction.brand ? await core.brand(direction.brand.id) : null;
   if (direction.brand) {
     briefing.brandId = direction.brand.id;
     if (direction.brand.productId) briefing.productId = direction.brand.productId;
@@ -90,7 +130,7 @@ export async function planConcept(core: CreativeDirection, input: unknown, mode:
     const example = kit && asExemplars(kit).find((e) => e.id === ref.id);
     if (!kit || !example || !direction.references.some((r) => r.id === ref.id))
       throw new DirectionError("Nur Vorbilder aus der aktuellen Creative Direction wählen.");
-    let bytes = await referenceJpeg(core, kit.id, example.src);
+    let bytes = await jpeg(kit.id, example.src);
     if (ref.crop) {
       const { x, y, width, height } = ref.crop;
       const image = sharp(bytes);
