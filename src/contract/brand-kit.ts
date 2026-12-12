@@ -1,3 +1,5 @@
+import { ColorUseSchema, ImageWorldSchema, MediumSchema } from "./brand-essence";
+import { aspectSchema } from "./exemplars";
 import { z } from "zod";
 
 export const BrandRuleSchema = z.object({
@@ -82,6 +84,8 @@ export const AssetsSchema = z.object({
 });
 
 export const BrandExampleSchema = z.object({
+  focus: z.array(aspectSchema).optional(),
+  scope: z.string().optional(),
   id: z.string(),
   title: z.string(),
   format: z.string(),
@@ -117,6 +121,12 @@ export const BrandKitSchema = z.object({
   /** false = neutrales Fallback-Kit ("ohne Design System"). */
   isDesignSystem: z.boolean().default(true),
   colors: z.record(z.string(), z.string()),
+  // An additional palette is selected on a single view. It never expands the global palette.
+  colorContexts: z.array(z.strictObject({
+    id: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
+    name: z.string().trim().min(1).max(160),
+    colors: z.record(z.string(), z.string().regex(/^#[0-9a-f]{6}$/i)),
+  })).max(128).refine(rows=>new Set(rows.map(r=>r.id)).size===rows.length).optional(),
   /** Erlaubte Farbkombinationen Fläche → Text/Akzent, z. B. primary → white/accent. */
   pairings: z.array(z.object({ background: z.string(), foreground: z.array(z.string()) })).default([]),
   fonts: z.object({
@@ -127,6 +137,12 @@ export const BrandKitSchema = z.object({
   voice: z.array(z.string()),
   assets: AssetsSchema.default({ logos: [], photos: [], mascots: [], products: [], illustrations: [] }),
   examples: z.array(BrandExampleSchema),
+  /** Nur die auftragsabhängigen Teile aus dem Markenmodell. Alte Kits bleiben gültig. */
+  directionProfile: z.object({
+    worlds: z.array(ImageWorldSchema.omit({ origin: true })),
+    media: z.array(MediumSchema.omit({ origin: true })),
+    colors: z.array(ColorUseSchema.omit({ origin: true }).extend({ name: z.string(), confidence: z.string() })),
+  }).optional(),
   /** Grundvorlagen pro Format, die automatisch in die Art Direction gehen. */
   templates: z.array(BrandTemplateSchema).default([]),
   /** Bildsprache in zwei, drei Sätzen: Technik, Licht, Formen, was nie vorkommt. */

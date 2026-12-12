@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="460" viewBox="0 0 360 460" fill="#192523" font-family="Arial, sans-serif" font-weight="900">
+ <path fill="#d9ff4f" d="M0 0h360v460H0z"/>
+ <text x="18" y="46" font-size="35" letter-spacing="-2">ECK.</text>
+ <text x="342" y="28" font-size="13" text-anchor="end">KIOSK EDITION</text>
+ <text x="342" y="44" font-size="13" text-anchor="end">N° 03 / LIMETTE</text>
+ <path d="M18 60h324M18 413h324" stroke="#192523" stroke-width="3"/>
+ <ellipse cx="149" cy="380" rx="119" ry="15"/>
+ <g transform="rotate(13 180 230)" stroke="#192523" stroke-width="5">
+  <path fill="#fff9df" d="M114 101h132l10 27v207q0 12-10 21H114q-10-9-10-21V128z"/>
+  <rect x="108" y="91" width="144" height="12" rx="6" fill="#fff9df"/>
+  <rect x="108" y="352" width="144" height="10" rx="5" fill="#fff9df"/>
+  <path d="M106 127h148M106 331h148"/>
+  <text x="111" y="201" textLength="140" lengthAdjust="spacingAndGlyphs" font-size="80" stroke="none" letter-spacing="-6">ECK.</text>
+  <circle cx="181" cy="264" r="48" fill="#d9ff4f"/>
+  <path d="M181 219v90m-45-45h90m-77-32 64 64m0-64-64 64"/>
+ </g>
+ <path d="M36 162l46 18-51-3zm29-36 25 41-41-34zm218 157 48-15 1 15zm-2 12 41 13-6 14z"/>
+ <text x="18" y="441" font-size="16">LIMO AUS DEM KIEZ</text><text x="342" y="441" text-anchor="end" font-size="16">330 ML</text>
+</svg>

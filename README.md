@@ -1,5 +1,7 @@
 # Langvas · Open Canvas (MVP)
 
+[Langvas in Claude Code einbinden](docs/headless.md#auf-vercel-einrichten) · Der HTTP-Endpunkt für die Creative Direction läuft unter `/api/mcp`. Unter `/mcp` findest du die Verbindungseinstellungen.
+
 Prompt-first Design-Editor. v1-Schnitt: ein Sommerfest-Briefing → A4-Poster (Druck-PDF mit 3 mm Beschnitt) + Instagram Story, Brand Kit „Nordlicht“.
 
 **Stand:** Editor + Druck-Export, Design System „Nordlicht“ mit Assets und Skills, Generierungs-Pipeline als fortsetzbarer Job (läuft ohne FAL-Key mit Test-Provider), Testset mit 10 Weihnachtsmarkt-Briefings.
