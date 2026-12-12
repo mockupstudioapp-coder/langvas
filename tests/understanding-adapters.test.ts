@@ -222,6 +222,26 @@ describe("Lokales Einlesen", () => {
     expect(e.stance?.statement).toBe(original.stance.statement);
   });
 
+  it("übernimmt offene Fragen aus dem Modell und fragt nach kleinen, festen Farben", async () => {
+    const e = JSON.parse(await readFile(join(process.cwd(), "examples", "hafenkaffee.essence.json"), "utf8"));
+    e.id = "hafenkaffee-fragen";
+    e.color.uses.find((u: { color: string }) => u.color === "signal").uses = [{ as: "Button", weight: "always" }];
+    e.openQuestions = [{ id: "kupfer-druck", question: "Kupfer als Heißfolie drucken?", evidence: ["Leitfaden: Kupfer metallisch", "Druckdaten: nur CMYK"],
+      options: ["Ja, bei Verpackung", "Nein, CMYK reicht"], defaultChoice: "CMYK, Hinweis auf Folie", origin: { source: "Fiktiv", method: "read", confidence: "high", verifiableFrom: [] } }];
+    const file = join(root, "hafenkaffee-fragen.json");
+    await writeFile(file, JSON.stringify(e));
+    await ingestLocal(u, "fragen", [file]);
+    const { questions } = await import("@/understanding/questions");
+    const q = questions(await u.load("fragen"));
+    expect(q.ask.find(x => x.key.startsWith("open:"))).toMatchObject({ question: "Kupfer als Heißfolie drucken?", options: ["Ja, bei Verpackung", "Nein, CMYK reicht"], assumedMeanwhile: "CMYK, Hinweis auf Folie" });
+    const sig = q.ask.find(x => x.key.startsWith("signature:"));
+    expect(sig?.question).toMatch(/^„Signalgrün #3DFF8A“ hat wenig Fläche \(etwa 1 %\), ist aber fest für „Button“ gesetzt/);
+    // The open question is not knowledge: it is listed as unclear, not as philosophy.
+    const ctx = brandContext(await u.load("fragen"), {});
+    expect(JSON.stringify(ctx.philosophy)).not.toMatch(/Heißfolie/);
+    expect(ctx.uncertain.some(i => /Heißfolie/.test(i.statement))).toBe(true);
+  });
+
   it("kompiliert nicht, wenn das Minimum fehlt, und sagt was fehlt", async () => {
     const state = await u.load("hafenhaus");
     const out = compileEssence(state, "hafenhaus");

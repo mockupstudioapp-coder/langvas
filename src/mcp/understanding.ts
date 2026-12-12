@@ -64,7 +64,7 @@ function overview(state: State, scopeId?: string) {
     schema: UNDERSTANDING_SCHEMA,
     workspace: { id: state.id, name: state.name, revision: state.revision },
     architecture: scopes.map(s => ({ id: s.id, name: s.name, category: s.category, parentId: s.parentId ?? null, inherits: s.inherits, active: s.active,
-      profile: profileOf(state, s.id), published: s.profile === true, sources: sources.filter(x => x.scopeIds.includes(s.id)).length,
+      profile: profileOf(state, s.id), published: s.profile === true, sources: sources.filter(x => x.scopeIds.includes(s.id) || (!s.parentId && !x.scopeIds.length)).length,
       ...(s.parentId ? { inheritanceHints: inheritanceHints(state, s.id).filter(h => h.declared === "unknown" || h.declared !== h.suggested) } : {}) })),
     sources: {
       byStatus: count(sources, s => s.status), byKind: count(sources, s => s.kind), bySupport: count(sources, s => s.support),

@@ -38,7 +38,7 @@ export function compileEssence(state: State, scopeId: string): { ready: boolean;
   const fonts = new Map<string, Omit<Item, "insights">>();
   for (const i of items.filter(i => i.dimension === "typography" && i.value?.family)) if (!fonts.has(i.value!.family!)) fonts.set(i.value!.family!, i);
   const principles = items.filter(i => i.dimension === "principle" || (i.dimension === "philosophy" && !/^Haltung:/.test(i.statement) && usableKinds.includes(i.kind)));
-  const worlds = items.filter(i => ["imagery", "photography", "illustration", "pattern", "product", "packaging"].includes(i.dimension));
+  const worlds = [...items, ...ctx.contextual.elsewhere].filter(i => ["imagery", "photography", "illustration", "pattern", "product", "packaging"].includes(i.dimension));
   if (!colors.size) missing.push("mindestens eine belegte Farbe mit Hexwert");
   if (!fonts.size) missing.push("mindestens eine Schrift");
   if (!principles.length) missing.push("mindestens ein Gestaltungsprinzip oder eine Aussage zur Haltung");

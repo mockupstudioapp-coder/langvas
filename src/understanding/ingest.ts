@@ -19,7 +19,7 @@ import { contentId, type State, type Understanding } from "./store";
 interface Finding {
   dimension: string; subject?: string; role?: string; statement: string; basis: "observed" | "stated"; by: "langvas" | "document";
   value?: InsightData["value"]; example: string; locator?: string; quote?: string; kind?: InsightData["kind"];
-  context?: InsightData["context"]; why?: string; significance?: InsightData["significance"]; scopeId?: string; confidence?: "high" | "medium" | "low";
+  context?: InsightData["context"]; why?: string; significance?: InsightData["significance"]; scopeId?: string; confidence?: "high" | "medium" | "low"; options?: string[];
 }
 interface Draft {
   source: Source;
@@ -282,7 +282,7 @@ function tokenRole(path: string) {
 
 const weightKind = (w: Weight): InsightData["kind"] => (w === "always" || w === "mostly" ? "tendency" : w === "never" ? "binding" : w === "rarely" ? "exception" : "tendency");
 type Origin = BrandEssence["principles"][number]["origin"];
-const basisOf = (o: Origin): { basis: "observed" | "stated"; by: "langvas" | "document" } => (o.method === "measured" ? { basis: "observed", by: "langvas" } : { basis: "stated", by: "document" });
+const basisOf = (o: Origin): { basis: "observed" | "stated"; by: "langvas" | "document" } => (o.method === "measured" ? { basis: "observed", by: "document" } : { basis: "stated", by: "document" });
 const confOf = (o: Origin) => o.confidence;
 
 /** Imports a Langvas brand model. Sub-brands become scopes with their own design inheritance. */
@@ -302,13 +302,15 @@ export function essenceDraft(source: Source, e: BrandEssence): Draft {
     kind: p.significance === "signature" ? "signature" : weightKind(p.weight), significance: p.significance });
   for (const c of e.fixed.colors) push(c.origin, { dimension: "color", subject: "color:" + c.hex.toLowerCase(), statement: c.name + " " + c.hex.toUpperCase(),
     value: { hex: c.hex.toUpperCase(), ...(c.cmyk ? { cmyk: c.cmyk } : {}), ...(c.pantone ? { pantone: c.pantone } : {}) }, kind: "binding", locator: "Farbwerte" });
+  // Stated share, kept as a rough estimate so small-but-important colours can be recognised. Not a measurement.
+  const shareArea = { dominant: 0.5, supporting: 0.2, accent: 0.05, rare: 0.01 } as Record<string, number>;
   for (const u of e.color.uses) {
     const c = colorName.get(u.color);
     if (!c) continue;
     for (const use of u.uses) push(u.origin, { dimension: "color", subject: "color:" + c.hex.toLowerCase(), role: use.as,
       statement: c.name + (use.weight === "never" ? " nie als " : " " + ({ always: "immer", mostly: "meist", sometimes: "manchmal", rarely: "selten" } as Record<string, string>)[use.weight] + " als ") + use.as,
       kind: u.significance === "signature" && use.weight !== "never" ? "signature" : u.context ? "contextual" : weightKind(use.weight), significance: u.significance,
-      ...(u.context ? { context: { note: u.context } } : {}), value: { hex: c.hex.toUpperCase() } });
+      ...(u.context ? { context: { note: u.context } } : {}), value: { hex: c.hex.toUpperCase(), ...(u.share && shareArea[u.share] !== undefined ? { area: shareArea[u.share] } : {}) } });
   }
   for (const p of e.color.pairings) {
     const fg = colorName.get(p.foreground), bg = colorName.get(p.background);
@@ -325,7 +327,7 @@ export function essenceDraft(source: Source, e: BrandEssence): Draft {
   for (const l of e.fixed.logos) push(l.origin, { dimension: "logo", subject: "logo:" + l.id, statement: "Logo „" + l.name + "“" + (l.note ? ": " + l.note : ""), kind: "binding",
     ...(l.minWidthMm ? { value: { number: l.minWidthMm, unit: "mm" } } : {}) });
   for (const w of e.imageWorlds) {
-    const always = w.when.some(x => /^(immer|always|alle)$/i.test(x.trim()));
+    const always = !w.when.length || w.when.some(x => /^(immer|always|alle)$|standard|default|alle medien|grundsätzlich|überall/i.test(x.trim()));
     push(w.origin, { dimension: w.kind === "photo" ? "photography" : w.kind === "illustration" ? "illustration" : w.kind === "pattern" ? "pattern" : w.kind === "product" ? "product" : "imagery",
       subject: "world:" + w.id, statement: w.name + ": " + w.look + (w.never.length ? " Nie: " + w.never.join(", ") + "." : ""),
       kind: w.significance === "signature" ? "signature" : always ? weightKind(w.weight) : "contextual", significance: w.significance, ...(!always ? { context: { note: w.when.join(", ").slice(0, 300) } } : {}) });
@@ -337,7 +339,8 @@ export function essenceDraft(source: Source, e: BrandEssence): Draft {
   for (const m of e.media) for (const [i, d] of m.differences.entries()) if (m.status !== "missing") push(m.origin, { dimension: "composition", subject: "medium:" + m.id + ":" + (i + 1),
     statement: d, kind: "contextual", context: { medium: m.id } });
   for (const n of e.notes) push(n.origin, { dimension: /farb/i.test(n.about) ? "color" : /schrift|titel/i.test(n.about) ? "typography" : "philosophy", statement: n.text, kind: n.weight ? weightKind(n.weight) : undefined });
-  for (const q of e.openQuestions) push(q.origin, { dimension: "philosophy", subject: "question:" + q.id, statement: "Offen: " + q.question + " Bisher: " + q.defaultChoice + ". Belege: " + q.evidence.join(" / "), kind: "open" });
+  for (const q of e.openQuestions) push(q.origin, { dimension: /farb|colou?r|lime|orange|cmyk|pantone/i.test(q.question) ? "color" : /schrift|font|titel/i.test(q.question) ? "typography" : "philosophy",
+    subject: "question:" + q.id, statement: q.question, why: "Bisher: " + q.defaultChoice + ". Belege: " + q.evidence.join(" / "), kind: "open", ...(q.options.length >= 2 ? { options: q.options.slice(0, 6) } : {}) });
 
   const scopes: Scope[] = [];
   for (const s of e.subBrands) {
@@ -495,7 +498,7 @@ export function draftsToEvents(state: State, drafts: Draft[], opts: { scopeId?: 
       const data = {
         scopeIds: [f.scopeId ?? src.scopeIds[0] ?? rootId], dimension: f.dimension, ...(f.subject ? { subject: f.subject } : {}), ...(f.role ? { role: f.role } : {}),
         statement: f.statement.slice(0, 1200), ...(f.why ? { why: f.why.slice(0, 800) } : {}), ...(f.kind ? { kind: f.kind } : {}), basis: f.basis, by: f.by,
-        ...(f.context ? { context: f.context } : {}), ...(value ? { value } : {}), ...(f.significance ? { significance: f.significance } : {}),
+        ...(f.context ? { context: f.context } : {}), ...(value ? { value } : {}), ...(f.significance ? { significance: f.significance } : {}), ...(f.options ? { options: f.options } : {}),
         confidence: f.confidence ?? (f.basis === "observed" ? "high" : "medium"),
         evidence: [...new Map(list.map(x => [x.example, { sourceId: src.id, ...(x.locator ? { locator: x.locator.slice(0, 256) } : {}), example: x.example.slice(0, 160), ...(x.quote ? { quote: x.quote.slice(0, 600) } : {}) }])).values()].slice(0, 40),
       } satisfies Omit<InsightData, "id">;

@@ -172,10 +172,10 @@ export function patterns(state: State, scopeId: string): Pattern[] {
     const contextual = [...contexts].length > 0 && observed.length > 0 && observed.every(i => contextLabel(i.context));
 
     let kind: Kind; let kindBasis: Pattern["kindBasis"]; let kindReason: string; let confidence: Pattern["confidence"] = "medium";
-    const lead = stated.find(i => i.kind);
+    const lead = stated.find(i => i.kind) ?? observed.find(i => i.kind && i.by !== "langvas" && i.basis !== "inferred");
     if (lead?.kind) {
       kind = lead.kind; kindBasis = "stated";
-      kindReason = (lead.by === "person" ? "Von einer Person" : "Im Leitfaden") + " so festgehalten" + (lead.status === "confirmed" ? " und bestätigt." : ".");
+      kindReason = (lead.by === "person" ? "Von einer Person" : lead.by === "agent" ? "Vom Agenten" : "In der Quelle") + " so festgehalten" + (lead.status === "confirmed" ? " und bestätigt." : ".");
       confidence = lead.status === "confirmed" || lead.by === "person" ? "high" : "medium";
     } else if (!n && ex.draft.size) {
       kind = "experiment"; kindBasis = "observed"; kindReason = "Nur in Entwürfen oder Experimenten belegt (" + ex.draft.size + ").";

@@ -144,6 +144,7 @@ export const insightData = z.strictObject({
   significance: z.enum(["signature", "core", "supporting"]).optional(),
   confidence: z.enum(["high", "medium", "low"]).default("medium"),
   evidence: z.array(evidence).max(40).default([]),
+  options: z.array(label).min(2).max(6).optional().describe("Nur bei kind open: mögliche Antworten, damit Langvas die Frage stellen kann."),
 });
 export type InsightInput = z.input<typeof insightData>;
 export type InsightData = z.infer<typeof insightData>;

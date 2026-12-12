@@ -1,3 +1,4 @@
+import { matchModules } from "@/direction/modules";
 import { Identities } from "@/headless/identity";
 import { DirectionError } from "@/headless/memory";
 import { contributors, eraOfInsight, patterns, rankKind, scopesOf, usable, type Pattern } from "./analyze";
@@ -107,7 +108,9 @@ function fromInsight(state: State, i: Insight, from: Item["from"], taskText: str
 export function brandContext(state: State, task: Task, extras: { learnings?: unknown[]; profileId?: string } = {}) {
   const route = resolveScope(state, task);
   const scope = state.scopes.get(route.scopeId)!;
-  const taskText = [task.brief, task.medium, task.application, task.campaign, task.audience].filter(Boolean).join(" ");
+  const said = [task.brief, task.medium, task.application, task.campaign, task.audience].filter(Boolean).join(" ");
+  // "Plakat" should match a condition written as "print": add the medium families the brief implies.
+  const taskText = said + " " + matchModules(said).map(m => [m.id, m.label, m.family, m.traits.output].filter(Boolean).join(" ")).join(" ");
   const allDims = new Set<string>();
   for (const i of state.insights.values()) if (usable(i)) allDims.add(i.dimension);
   const dims = task.dimensions?.length ? task.dimensions : [...allDims];
@@ -152,7 +155,7 @@ export function brandContext(state: State, task: Task, extras: { learnings?: unk
   items.sort((a, b) => rankKind(a.kind) - rankKind(b.kind) || (a.from.via === "self" ? 0 : 1) - (b.from.via === "self" ? 0 : 1));
 
   const group = (k: Kind[], applies = true) => items.filter(i => k.includes(i.kind) && i.applies === applies);
-  const philosophy = items.filter(i => i.dimension === "philosophy" || i.dimension === "principle" || i.dimension === "voice");
+  const philosophy = items.filter(i => (i.dimension === "philosophy" || i.dimension === "principle" || i.dimension === "voice") && !(i.kind === "open" && i.basis !== "inferred"));
   const bindingValues = items.filter(i => i.kind === "binding" && i.value && (i.value.hex || i.value.family || i.value.assetId));
   const coveredDims = new Set(items.filter(i => ["binding", "signature", "tendency"].includes(i.kind)).map(i => i.dimension));
   const freeDims = Object.keys(knownDimensions).filter(d => !coveredDims.has(d) && !["production", "philosophy", "principle"].includes(d));
@@ -178,7 +181,7 @@ export function brandContext(state: State, task: Task, extras: { learnings?: unk
     binding: { values: bindingValues.map(strip), rules: group(["binding"]).filter(i => !bindingValues.includes(i)).map(strip) },
     signatures: group(["signature"]).map(strip),
     tendencies: group(["tendency"]).map(strip),
-    contextual: { applies: group(["contextual"]).map(strip), elsewhere: group(["contextual"], false).map(i => ({ id: i.id, statement: i.statement, conditions: i.conditions })) },
+    contextual: { applies: group(["contextual"]).map(strip), elsewhere: group(["contextual"], false).map(strip) },
     habits: group(["habit"]).map(strip),
     latitude: {
       // Experiments only count as precedent when the task explores.
@@ -221,7 +224,7 @@ export function renderContext(c: BrandContext): string {
     return [v.hex, v.cmyk && "CMYK " + v.cmyk.join("/"), v.pantone, v.family && v.family + (v.weights?.length ? " " + v.weights.join("/") : ""), v.assetId && "Datei " + v.assetId]
       .filter(Boolean).join(", ");
   };
-  const freq = (i: { frequency?: Item["frequency"] }) => i.frequency ? " · " + i.frequency.examples + "/" + i.frequency.of + " Beispiele" + (i.frequency.area !== undefined ? ", ~" + Math.round(i.frequency.area * 100) + " % Fläche" : "") : "";
+  const freq = (i: { frequency?: Item["frequency"]; basis?: string }) => i.frequency && i.frequency.examples > 0 && i.basis !== "stated" ? " · " + i.frequency.examples + "/" + i.frequency.of + " Beispiele" + (i.frequency.area !== undefined ? ", ~" + Math.round(i.frequency.area * 100) + " % Fläche" : "") : "";
   const tag = (i: { basis: string; confidence: string; from: Item["from"] }) => " [" + { observed: "belegt", stated: "gesagt", inferred: "gedeutet" }[i.basis] + ", " + i.confidence +
     (i.from.via !== "self" ? ", von " + i.from.scope + (i.from.via === "unknown" ? " (Vererbung unklar)" : "") : "") + "]";
   const line = (i: Omit<Item, "insights">) => "- " + i.statement + (val(i) ? " (" + val(i) + ")" : "") + freq(i) + tag(i) + (i.why ? "\n  Warum: " + i.why : "") + (i.kindReason && i.basis !== "stated" ? "\n  Einordnung: " + i.kindReason : "");
