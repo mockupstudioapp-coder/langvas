@@ -6,6 +6,8 @@
  */
 
 export const NB3 = {
+  decompose: "google/nano-banana-3/layer-decomposition",
+  svg: "google/nano-banana-3/svg-layering",
   generate: "google/nano-banana-3",
   edit: "google/nano-banana-3/edit",
   segment: "google/nano-banana-3/segment",

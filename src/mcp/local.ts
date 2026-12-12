@@ -1,3 +1,4 @@
+import {localFaces} from "@/headless/fonts";
 import { readFile, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -33,6 +34,7 @@ export async function localCore(home = localHome()) {
     } else kits.push(BrandKitSchema.parse(value));
   }
   const catalog = fixedCatalog(kits);
+  catalog.fonts = (id,sample)=>localFaces(root,id,sample);
   catalog.essence = async id => essences.get(id) ?? null;
   catalog.reference = async (id, src) => {
     const kit = await catalog.get(id);

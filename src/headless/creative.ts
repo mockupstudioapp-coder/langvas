@@ -9,6 +9,7 @@ import { contrastRatio, parseHex } from "@/design-system/lint/color";
 import { assignment, BrandMemory, DirectionError, relevant, type Assignment } from "./memory";
 
 export interface Catalog {
+  fonts?: (brand:string,sample?:string)=>ReturnType<typeof import("./fonts").localFaces>;
   list(): Promise<{ id: string; name: string }[]>;
   get(id: string): Promise<BrandKit | null>;
   reference?(brand: string, src: string): Promise<Buffer | null>;

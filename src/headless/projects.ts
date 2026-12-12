@@ -1,3 +1,4 @@
+import { styleWeight } from "./fonts";
 import { researchSchema, checkResearch } from "./research";
 import { z } from "zod";
 import { readFile, readdir } from "node:fs/promises";
@@ -28,6 +29,11 @@ const layer = z.discriminatedUnion("kind", [
     kind: z.literal("text"),
     text: note,
     font: label,
+    fallback: z.strictObject({ family: label, style: label }).optional(),
+    arc: z
+      .strictObject({ radius: size, side: z.enum(["top", "bottom"]), turn: z.number().min(-180).max(180).default(0) })
+      .optional(),
+    role: z.enum(["display", "body"]).optional(),
     style: label,
     size,
     color,
@@ -71,6 +77,7 @@ export const snapshot = z.strictObject({
         source: z.enum(["original", "concept", "pending"]),
         assetId: label.optional(),
         jobId: visualId.optional(),
+        layerIndex: z.number().int().min(0).max(5).optional(),
         locator: note.optional().describe("Dauerhafte Referenz im Zielsystem, keine geheimen URLs."),
       }),
     )
@@ -179,6 +186,8 @@ export async function inspectProject(core: CreativeDirection, key: Key, raw: Sna
   const issues = [...data.open];
   const assets = listAssets(kit);
   for (const r of data.resources) {
+    if (r.layerIndex !== undefined && (!r.jobId || r.source !== "concept"))
+      throw new DirectionError("Ebenenindex braucht einen Konzeptauftrag.");
     if (r.source === "original") {
       const available = assets.some((a) => a.id === r.assetId && a.approval === "approved" && a.src);
       if (reading && !available) {
@@ -203,6 +212,25 @@ export async function inspectProject(core: CreativeDirection, key: Key, raw: Sna
         issues.push(v.id + " · Beschnitt prüfen · " + l.id);
       if (l.kind === "text" && ![kit.fonts.display.family, kit.fonts.body.family].includes(l.font))
         issues.push(v.id + " · Ersatzschrift prüfen · " + l.font);
+      if (l.kind === "text") {
+        if (l.arc && (Array.from(l.text).length > 80 || l.text.includes("\n") || l.rotation))
+          throw new DirectionError("Bogentext auf eine kurze Zeile begrenzen und mit turn drehen.");
+        if (l.fallback)
+          issues.push(
+            v.id +
+              " · Falls " +
+              l.font +
+              " " +
+              l.style +
+              " fehlt, Ersatz prüfen · " +
+              l.fallback.family +
+              " " +
+              l.fallback.style,
+          );
+        const required = l.role ? [kit.fonts[l.role]] : Object.values(kit.fonts);
+        if (!required.some((f) => f.family === l.font && f.weights.some((w) => w === styleWeight(l.style))))
+          issues.push(v.id + " · Schriftschnitt prüfen · " + l.font + " " + l.style);
+      }
       const colors = l.kind === "image" ? [] : [l.color, ...(l.kind === "text" && l.outline ? [l.outline.color] : [])];
       for (const value of colors)
         if (!Object.values(kit.colors).some((c) => c.toLowerCase() === value.toLowerCase()))

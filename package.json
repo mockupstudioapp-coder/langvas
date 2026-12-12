@@ -12,6 +12,8 @@
     "mcp:review": "node --import tsx src/mcp/stdio.ts --review",
     "brand:inspect": "node --import tsx scripts/brand-intake.ts",
     "study:import": "node --import tsx scripts/study-import.ts",
+    "font:import": "node --import tsx scripts/font-import.ts",
+    "font:proof": "node --import tsx scripts/type-proof.ts",
     "mcp:demo": "node --import tsx scripts/mcp-demo.ts",
     "direction:demo": "node --import tsx scripts/direction-demo.ts",
     "bench": "node --import tsx scripts/benchmark.ts"
@@ -23,6 +25,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@neondatabase/serverless": "^1.2.2",
     "@sparticuz/chromium": "^158.0.1",
+    "fontkit": "^3.0.0",
     "mammoth": "^1.13.1",
     "next": "^16.5.1",
     "puppeteer-core": "^26.1.0",
@@ -35,6 +38,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
+    "@types/fontkit": "^2.0.9",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

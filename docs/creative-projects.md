@@ -96,3 +96,29 @@ Der Server prüft IDs, Verweise und einfache Textdopplungen. Er bewertet weder d
 `compare_explorations` nimmt dieselben Felder wie `prepare_handoff` und zusätzlich `compare` mit zwei bis acht Ansichts-IDs an. Nur Alternativen zum selben Auftrag auswählen. Ein ähnliches Layout kann bei einer Formatadaption ausdrücklich erwünscht sein. Der Vergleich sortiert Rahmen nach Typ und Position und vergleicht ihre relativen Koordinaten, Größen und Drehungen. Bis zwei Prozentpunkte und zwei Grad Abweichung sind eine Heuristik für ähnliche Anordnungen. Flache Bilder liefern keine Aussage über ihre innere Komposition. Die Messung beurteilt weder Pixel noch gestalterische Qualität.
 
 Der Agent kann `research` zusammen mit `critique` im Projekt-Snapshot speichern. Jeder Kritikpunkt enthält `view`, optional `route`, einen frei gewählten `aspect`, `observation`, `reason` und `action` (keep, change oder verify). Projektkritik bleibt von menschlichen Bewertungen und freigegebenem Markenwissen getrennt. Das Figma-Skript unterstützt angeschnittene Ebenen und optionale Drehungen in Grad. Nach dem Import gedrehte Flächen und Textüberlauf visuell prüfen.
+
+## Ebenen aus einem Bildauftrag
+
+Mit aktivierter Visual Queue nimmt `prepare_layers` die `sourceJobId` eines fertigen Einzelbilds im selben Modus und gegebenenfalls dieselbe `brandId`. Der Server löst das Bild aus dem Speicher auf. Der Agent kann keine beliebige Quell-URL übergeben. Er prüft die Vorschau und sendet `request` und `jobId` an `generate_layers`. Für fal muss die konkrete kostenpflichtige Übertragung freigegeben sein (`allowPaid: true`). Mit `get_visual` abholen. Die Simulation testet das Protokoll und liefert bei der Zerlegung symbolische Referenzen.
+
+| method | Ergebnis | Prüfung |
+| --- | --- | --- |
+| layers | Drei bis sechs PNGs ab Hintergrund, standardmäßig vier. Optional beschreibt die Liste layers die gewünschte Reihenfolge. | Anzahl und gemeinsame Abmessungen, soweit geliefert, werden geprüft. Deckung, Transparenz und Buchstabenreste inspizieren. |
+| clean | Eine per Edit rekonstruierte Bildfläche ohne Schrift | Details, Motivgröße und verdeckte Bereiche mit der Vorlage vergleichen. |
+| svg | Neu erzeugtes SVG mit optionaler Vorschau | Ungeprüfte Fremddatei. Vor dem Import isoliert prüfen. Keine Garantie für native Textknoten oder gleiche Geometrie. |
+
+Bei PNGs enthält `result.files` die vom Anbieter gelieferten Bildverweise. Bei bekannten Abmessungen enthalten `stack.resources` und `stack.view` einsetzbare Projektbausteine. Die Zuordnung läuft über jobId und layerIndex. Wenn `needsDimensions` gesetzt ist, zuerst die Dateien prüfen. Bilder zeitnah im Zielsystem sichern und im Figma-Adapter für jede Ressourcen-ID einen Bild-Hash einsetzen. Der MCP lädt und öffnet keine SVGs automatisch. Der Agent plant Textpositionen anhand der Vorlage.
+
+## Lokale Markenschriften
+
+Nur für die jeweilige Nutzung lizenzierte Dateien importieren. Der lokale Import liest Einzelschriften in OTF, TTF, WOFF oder WOFF2 bis 16 MiB. Er speichert die Datei unter LANGVAS_HOME/fonts/Markenkennung, benannt nach dem Inhalt. Maximal 64 Einzelschriften pro Marke. Weder das Brand Kit noch die Figma-Installation ändern sich dadurch.
+
+```sh
+npm run font:import -- kiosk public/fonts/Inter-SemiBold.woff2
+```
+
+`check_brand_fonts` erhält brandId, optional eine Textprobe sample und eine Liste target mit verfügbaren Paaren aus family und style. Die Prüfung gleicht Familiennamen und Gewichte ab. Der lokale Server prüft auch die Zeichenabdeckung der Probe. HTTP ohne lokalen Schriftkatalog liefert unknown. Ein gefundenes Gewicht ist keine Garantie für identische Laufweite. Keine Fontdatei geht an das Bildmodell.
+
+Textlayer können role (display oder body), fallback (family und style) und arc (radius, side top oder bottom, turn in Grad) angeben. Ohne expliziten Ersatz bricht der Adapter bei fehlender Schrift vor dem Erstellen der Frames ab. substitutions nennt jeden Ersatz. Auf einem Bogen werden Zeichen gruppiert. Dafür nur einfache kurze Zeilen verwenden. Komplexe Ligaturen und verbundene Schriften erfordern eine gesonderte Prüfung. Der Adapter speichert bei kleinen Ansichten die Ausgangsdaten unter getSharedPluginData("langvas", "view") am Frame. Das sind Importdaten. Manuelle Änderungen zuerst abgleichen. Nach Schriftwechsel die aktuelle Ansicht erneut setzen und kontrollieren.
+
+Als unabhängiger Korrekturabzug erzeugt `npm run font:proof -- projekt.json ansicht-id ausgabe.svg schrift.ttf` aus einem Snapshot oder einer Handoff-Antwort eine transparente SVG-Textebene in den Koordinaten der Ansicht. Mehrere Schriftdateien sind möglich. Fehlende Schnitte und Glyphen führen zum Abbruch. Der Export unterstützt einzeilige Layer und enthält Pfade, keine eingebetteten Schriftdateien. Editierbarer Text bleibt im Projekt erhalten. Vor dem Einsatz Platzierung und Umbrüche visuell prüfen.
