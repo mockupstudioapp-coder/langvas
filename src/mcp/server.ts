@@ -353,7 +353,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
     if (projects.list) server.registerTool("list_projects", {
       description: "Findet gespeicherte Projekte mit letzter Revision in genau einer Marke oder Produktsprache. Ohne productId nur die Markenebene.",
       inputSchema: projectFilter, annotations: read,
-    }, key => executeSafe(async () => {
+    }, key => safe(async () => {
       await core.brand(key.brandId);
       core.identities.check({...key,brief:""});
       return result({...key,projects:await projects.list!(key)});
