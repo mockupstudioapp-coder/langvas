@@ -9,6 +9,8 @@ import { serveMcp } from "@/mcp/http";
 import { databaseUrl, neonSql } from "@/storage/sql";
 import { createSqlStore } from "@/storage/store";
 import { z } from "zod";
+import { understandingCatalog } from "@/understanding/compile";
+import { sqlUnderstandingJournal, Understanding } from "@/understanding/store";
 
 export const runtime = "nodejs";
 
@@ -17,7 +19,10 @@ function workspace() {
   const brands = z.record(z.string(), z.string()).parse(JSON.parse(process.env.LANGVAS_MCP_BRANDS ?? "{}"));
   if (!db || !Object.keys(brands).length) throw Error("Keine Marken konfiguriert");
   const sql = neonSql(db.url);
-  const core = new CreativeDirection(publishedCatalog(createSqlStore(sql), new Map(Object.entries(brands))), new BrandMemory(sqlJournal(sql)), undefined, sqlProjects(sql));
+  // Brand understanding lives in its own table. Files are never read over HTTP.
+  const understanding = new Understanding(sqlUnderstandingJournal(sql));
+  const catalog = understandingCatalog(publishedCatalog(createSqlStore(sql), new Map(Object.entries(brands))), understanding);
+  const core = new CreativeDirection(catalog, new BrandMemory(sqlJournal(sql)), undefined, sqlProjects(sql), understanding);
   return { core, visuals: visualQueue(sqlVisualStore(sql)) };
 }
 
