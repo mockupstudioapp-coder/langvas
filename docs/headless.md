@@ -164,6 +164,8 @@ Die lokalen Beispiele heißen `kiosk` und `nordlicht`. Für eigene Marken ist da
 2. Im Kit nur bewusst ausgewählte Vorbilder mit `focus`, `why` und passendem `format` wie `print` oder `any` kennzeichnen. Bei Brand Essence muss das Vorbild zusätzlich als `confirmed` markiert sein. In `src` einen Dateinamen wie `regal-01.jpg` eintragen. Das Bild liegt unter `references/<brandId>/regal-01.jpg`. Zulässig sind PNG, JPEG und WebP mit einfachen Dateinamen. Die SVGs im Kiosk-Beispiel sind eingebaut.
 3. Server im Client neu starten und `list_brands` prüfen. Entscheidungen liegen je Marke in `memory/<brandId>/`. Die nummerierten Dateien bilden zusammen die Historie.
 
+Statt eine JSON-Datei von Hand zu schreiben, kann ein Agent die Marke auch aus vorhandenem Material kennenlernen: `ingest_brand_sources` mit Ordnern, PDFs, Logos, Schriften, Figma oder Website, danach `get_brand_understanding` und wenige Rückfragen. Ein Bereich mit `profile: true` erscheint dann ebenfalls in `list_brands`. Siehe [Marken-Onboarding](brand-understanding.md).
+
 ### Optionaler HTTP-Zugang für ein einzelnes Team
 
 `POST /api/mcp` ist standardmäßig deaktiviert. Für einen privaten Server mit Neon die Werte aus [.env.example](../.env.example) serverseitig setzen. Dieser Zugang nutzt eigene Daten und synchronisiert sich nicht mit dem lokalen Verzeichnis.
