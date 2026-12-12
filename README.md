@@ -1,5 +1,7 @@
 # Langvas · Open Canvas (MVP)
 
+[Marken-Onboarding und Markenverständnis](docs/brand-understanding.md) beschreibt, wie ein Agent eine Marke aus beliebigem Material kennenlernt, mit Belegen, Bereichen, Vererbung und wenigen Fragen. Schnittstellen: [brand-understanding-api.md](docs/brand-understanding-api.md). Lokal: `npm run brand:onboard`.
+
 [Produktstruktur und Designsprache](docs/brand-architecture.md) beschreibt die Zuordnung von Unterprodukten und den Import gemischter Quellen.
 
 [Von Messdaten zur Creative Direction](docs/studies.md) zeigt, wie ein Agent Typografie, Farbpaare und Produktanordnung für ein neues Briefing zusammenführt.
