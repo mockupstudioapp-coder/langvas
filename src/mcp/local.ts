@@ -11,6 +11,8 @@ import { CreativeDirection } from "@/headless/creative";
 import { localProjects } from "@/headless/projects";
 import { localJournal } from "@/headless/local-journal";
 import { BrandMemory } from "@/headless/memory";
+import { understandingCatalog } from "@/understanding/compile";
+import { localUnderstandingJournal, Understanding } from "@/understanding/store";
 
 export const localHome = () => resolve(process.env.LANGVAS_HOME || join(homedir(), ".langvas"));
 
@@ -44,5 +46,6 @@ export async function localCore(home = localHome()) {
     if (!/^[\w-]+\.(jpg|jpeg|png|webp)$/i.test(src)) return null;
     return readFile(join(root, "references", id, src));
   };
-  return new CreativeDirection(catalog, new BrandMemory(localJournal(root)), undefined, localProjects(root));
+  const understanding = new Understanding(localUnderstandingJournal(root), { home: root });
+  return new CreativeDirection(understandingCatalog(catalog, understanding), new BrandMemory(localJournal(root)), undefined, localProjects(root), understanding);
 }
