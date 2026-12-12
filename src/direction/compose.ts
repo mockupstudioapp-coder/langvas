@@ -57,12 +57,12 @@ export async function composeDirection(core: Core, raw: unknown) {
       brandId = route.brandId;
       assumptions.push({ field: "brandId", value: brandId, why: "Aus der Produktstruktur zum Briefing ermittelt.", confidence: "medium" });
     }
-    core.identities.check({ brandId, productId: b.productId, brief: b.brief });
+    const productId = core.identities.check({ brandId, productId: b.productId, brief: b.brief });
     const kit = await core.brand(brandId);
     const essence = (await core.catalog.essence?.(brandId)) ?? null;
     const { entries, revision } = await core.memory.load(brandId);
-    const learned = applicableLearnings([...entries.values()], brandId, b, medium, families);
-    const own = brandDecisions({ kit, essence, briefing: b, medium, families, learnings: learned.matched });
+    const learned = applicableLearnings([...entries.values()], brandId, { ...b, productId }, medium, families);
+    const own = brandDecisions({ kit, essence, briefing: b, medium, families, learnings: learned.matched.filter(e => !e.learning) });
     decisions.push(...learned.applied, ...own.decisions);
     notApplied = own.notApplied;
     nearest = own.nearest;
@@ -95,7 +95,7 @@ export async function composeDirection(core: Core, raw: unknown) {
   kept.sort((a, z) => dimensionOrder.indexOf(a.dimension) - dimensionOrder.indexOf(z.dimension) || strengthRank[a.strength] - strengthRank[z.strength]);
 
   // Anker: was die Marke trägt. Farbwerte und Schriften stehen ohnehin fest in den Entscheidungen.
-  const anchors = kept.filter(d => d.significance === "signature" || d.id === "b-logo" || (d.layer === "context" && d.strength === "strong"));
+  const anchors = kept.filter(d => d.strength !== "avoid" && (d.significance === "signature" || d.id === "b-logo" || (d.layer === "context" && d.strength === "strong")));
   const avoid = kept.filter(d => d.strength === "avoid");
   const leadsWithProduct = kept.some(d => d.dimension === "product" && d.layer !== "universal");
   const firstImpression = leadsWithProduct ? "Das Produkt und seine Erkennungsmerkmale"

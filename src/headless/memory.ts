@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { learning } from "./learning-schema";
 import { aspectSchema } from "@/contract/exemplars";
 
 export const brandId = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/);
@@ -16,10 +17,11 @@ export type Assignment = z.infer<typeof assignment>;
 
 // Optional medium: a free label like "E-Mail" or "Messestand". Without it the scope spans all media.
 const medium = label.optional().describe("Nur angeben, wenn die Erkenntnis an ein Medium gebunden ist. Freie Bezeichnung wie im Briefing.");
-const scope = z.discriminatedUnion("level", [
-  z.strictObject({ level: z.literal("brand"), medium }),
-  z.strictObject({ level: z.literal("application"), application: label, medium }),
-  z.strictObject({ level: z.literal("campaign"), campaign: label, application: label.optional(), medium }),
+const productId = brandId.optional().describe("Nur für dieses Produkt, auch bei gemeinsamem Designprofil.");
+export const scope = z.discriminatedUnion("level", [
+  z.strictObject({ level: z.literal("brand"), medium, productId }),
+  z.strictObject({ level: z.literal("application"), application: label, medium, productId }),
+  z.strictObject({ level: z.literal("campaign"), campaign: label, application: label.optional(), medium, productId }),
 ]);
 const preference = z.enum(["draft", "final", "both", "neither", "unknown"]);
 export const feedback = z.strictObject({
@@ -44,8 +46,9 @@ export const query = z.strictObject({
   offset: z.number().int().nonnegative().default(0),
 });
 
+const storedFeedback = feedback.extend({ why:z.string().trim().min(1).max(500), learning:learning.optional() });
 export const eventSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("propose"), at: z.iso.datetime(), data: feedback }),
+  z.strictObject({ kind: z.literal("propose"), at: z.iso.datetime(), data: storedFeedback }),
   z.strictObject({ kind: z.literal("decide"), at: z.iso.datetime(), data: decision }),
 ]);
 export type Event = z.infer<typeof eventSchema>;
@@ -58,7 +61,8 @@ export interface Journal {
 
 export class DirectionError extends Error {}
 type Status = "pending" | "approved" | "rejected" | "revoked";
-export type Entry = z.infer<typeof feedback> & {
+export type Entry = z.infer<typeof storedFeedback> & {
+  replacedBy?: string;
   id: string; createdAt: string; status: Status;
   history: { at: string; action: z.infer<typeof decision>["action"]; reason: string }[];
 };
@@ -80,23 +84,52 @@ function apply(entries: Map<string, Entry>, event: Event) {
   if (entry.status !== (action === "revoke" ? "approved" : "pending")) {
     throw new DirectionError("Status geändert. Erst den aktuellen Stand der Marke abrufen.");
   }
+  if (entry.replacedBy) throw new DirectionError("Zuerst die neuere Freigabe widerrufen.");
+  if (entry.learning && action === "approve") {
+    const { role, value, strength, supersedes } = entry.learning;
+    const active = [...entries.values()].filter(e => e.status === "approved" && !e.replacedBy &&
+      e.learning?.role === role && scopeKey(e.scope) === scopeKey(entry.scope));
+    const previous = active.find(e => e.id === supersedes);
+    if (supersedes && !previous) throw new DirectionError("Ersetzte Freigabe fehlt oder hat eine andere Rolle oder Reichweite.");
+    const conflict = active.find(e => e !== previous && (e.learning!.value === value ||
+      (strength === "fixed" && e.learning!.strength === "fixed")));
+    if (conflict) throw new DirectionError("Bereits freigegeben. Zum Ersetzen supersedes angeben für " + conflict.id);
+    if (previous) previous.replacedBy = entry.id;
+  }
+  if (action === "revoke" && entry.learning?.supersedes) {
+    const previous = entries.get(entry.learning.supersedes);
+    if (previous?.replacedBy === entry.id) {
+      const restored = previous.learning!;
+      const conflict = [...entries.values()].some(e => e !== entry && e.status === "approved" && !e.replacedBy &&
+        scopeKey(e.scope) === scopeKey(previous.scope) && e.learning?.role === restored.role &&
+        (e.learning.value === restored.value || (e.learning.strength === "fixed" && restored.strength === "fixed")));
+      if (conflict) throw new DirectionError("Die frühere Freigabe widerspricht einer aktiven Aussage. Zuerst klären.");
+      delete previous.replacedBy;
+    }
+  }
   entry.status = transitions[action];
   entry.history.push({ at: event.at, action, reason });
   return { entry, duplicate: false };
 }
 
 const key = (s?: string) => s?.trim().toLowerCase().normalize("NFC");
+function scopeKey(s: Entry["scope"]) {
+  return JSON.stringify([s.level, s.productId, key(s.medium), s.level !== "brand" && key(s.application),
+    s.level === "campaign" && key(s.campaign)]);
+}
+
 export function relevant(entries: Entry[], job: Assignment) {
   return entries.filter(e => {
     if (e.brandId !== job.brandId || e.status !== "approved") return false;
     const s = e.scope;
+    if (e.replacedBy || (s.productId && s.productId !== job.productId)) return false;
     // The A4 path only knows print. Medium-bound decisions for other media stay out.
     if (s.medium && !["print", "plakat", "poster", "druck"].includes(key(s.medium)!)) return false;
     if (s.level === "brand") return true;
     if (s.application && key(s.application) !== key(job.application)) return false;
     return s.level !== "campaign" || key(s.campaign) === key(job.campaign);
-  }).map(({ id, aspect, proposal, why, scope, designId, version, history }) =>
-    ({ id, aspect, proposal, why, scope, designId, version, approvedAt: history.at(-1)?.at }));
+  }).map(({ id, aspect, proposal, why, scope, designId, version, history, learning }) =>
+    ({ id, aspect, proposal, why, scope, designId, version, ...(learning ? {learning} : {}), approvedAt: history.at(-1)?.at }));
 }
 
 export class BrandMemory {

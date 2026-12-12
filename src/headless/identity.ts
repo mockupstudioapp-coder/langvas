@@ -1,4 +1,5 @@
-import { discover, meaning, validateMeanings } from "./discovery";
+import { meaning } from "./learning-schema";
+import { discover, validateMeanings } from "./discovery";
 import { visualGroups, visualInput } from "./visual-groups";
 import { z } from "zod";
 import { brandId, DirectionError } from "./memory";
@@ -80,6 +81,7 @@ export class Identities {
     if (route.status === "unmatched") return;
     if (!route.brandId) throw new DirectionError("Designsprache offen. Zielprodukt und Profil mit resolve_brand_identity klären.");
     if (route.brandId !== job.brandId) throw new DirectionError("Das Zielprodukt verwendet ein anderes Designprofil. Zuordnung prüfen.");
+    return route.productIds.length === 1 ? route.productIds[0] : undefined;
   }
 }
 

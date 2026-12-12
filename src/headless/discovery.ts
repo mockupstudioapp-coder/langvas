@@ -1,22 +1,7 @@
 import { z } from "zod";
-import { SignificanceSchema } from "@/contract/brand-essence";
+import { roles, labels, type meaning } from "./learning-schema";
 import { DirectionError } from "./memory";
 import type { Visual, visualGroups } from "./visual-groups";
-
-const roles = ["family","weight","outline","ground","foreground","accent"] as const;
-type Role = typeof roles[number];
-const labels: Record<Role,string> = {
-  family:"Titelschrift", weight:"Schriftgewicht", outline:"Titelkontur",
-  ground:"Grundfläche", foreground:"Titelfarbe", accent:"Akzentfarbe",
-};
-
-export const meaning = z.strictObject({
-  role:z.enum(roles),
-  significance:SignificanceSchema,
-  strength:z.enum(["fixed","strong","lean","option","avoid"]).optional(),
-  origin:z.enum(["person","guideline"]),
-  reason:z.string().trim().min(1).max(500),
-}).describe("Nur explizite Angaben einer Person oder eines Leitfadens zur gemessenen Rolle dieses Motivs. Keine Schätzung aus Häufigkeit.");
 
 type Input = { visual?:Visual; campaign?:string; meanings?:z.infer<typeof meaning>[] };
 type Route = { productIds:string[]; brandId?:string; bucket:string };

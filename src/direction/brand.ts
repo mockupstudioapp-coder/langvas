@@ -286,6 +286,8 @@ export function applicableLearnings(entries: Entry[], brand: string, b: Briefing
   for (const e of entries) {
     if (e.brandId !== brand || e.status !== "approved") continue;
     const s = e.scope;
+    if (e.replacedBy) { skipped.push({id:e.id,why:"Durch eine neuere Freigabe ersetzt."}); continue; }
+    if (s.productId && s.productId !== b.productId) { skipped.push({id:e.id,why:"Gilt für ein anderes Produkt."}); continue; }
     if (s.medium && !mediumKeys.has(normalize(s.medium) || key(s.medium))) { skipped.push({ id: e.id, why: "Gilt nur für das Medium „" + s.medium + "“." }); continue; }
     if (s.level !== "brand" && s.application && key(s.application) !== key(b.context?.application)) {
       skipped.push({ id: e.id, why: "Gilt nur für den Einsatzort „" + s.application + "“." }); continue;
@@ -294,12 +296,16 @@ export function applicableLearnings(entries: Entry[], brand: string, b: Briefing
       skipped.push({ id: e.id, why: "Gilt nur für die Kampagne „" + s.campaign + "“." }); continue;
     }
     matched.push(e);
-    const transfer: Transfer = s.medium ? "local" : s.level === "brand" ? "portable" : "translate";
-    applied.push({ id: "m-" + e.id, dimension: aspectDimension[e.aspect], layer: s.level === "brand" ? "brand" : "context",
-      strength: "strong", transfer, significance: "core", significanceReason: "Von einem Menschen freigegeben.", confidence: "high",
+    const fact = e.learning;
+    const transfer: Transfer = s.medium || s.productId || (fact && s.level === "campaign") ? "local" : s.level === "brand" ? "portable" : "translate";
+    applied.push({ id: "m-" + e.id, dimension: aspectDimension[e.aspect], layer: s.level === "brand" && !s.productId ? "brand" : "context",
+      strength: fact ? fact.strength ?? "option" : "strong", transfer, significance: fact?.significance ?? "core",
+      significanceReason:fact ? e.why : "Von einem Menschen freigegeben.", confidence:"high",
+      ...(fact ? {frequency:fact.frequency.observed+" von "+fact.frequency.measured+" gemessenen Beispielen",
+        learning:fact} : {}),
       statement: e.proposal, rationale: e.why + (e.mode === "explore" ? " Stammt aus einer experimentellen Richtung und wurde danach freigegeben." : ""),
       latitude: transfer === "translate" ? "Aus einem früheren Auftrag. Für dieses Medium sinngemäß übertragen." : undefined,
-      evidence: [{ kind: "memory", ref: e.id, note: e.designId + " v" + e.version }] });
+      evidence: [{ kind: "memory", ref: e.id, note: (fact ? fact.source+" · "+fact.locator : e.designId) + " v" + e.version }] });
   }
   // Spezifischer vor allgemein.
   const level = (d: Decision) => (d.layer === "context" ? 0 : 1);

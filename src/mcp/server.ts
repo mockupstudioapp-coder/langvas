@@ -1,3 +1,4 @@
+import { checkLearningTarget, proposeFromDiscovery, proposeLearning } from "@/headless/learning";
 import { identityQuery, intakeInput, inspectBrandSources } from "@/headless/identity";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -129,6 +130,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
     "Übergib pro Motiv gemessene Merkmale in parts[].visual an inspect_brand_sources. Lass unbekannte Werte aus. Vergleiche visualGroups mit der Produktzuordnung. Eine gemeinsame Vorlage zählt einmal. Prüfe getrennte Stile auch innerhalb eines Produkts.",
     "Nutze inspect_brand_sources mit einer vorläufigen portfolio-Liste. Mehrere Produkte können dieselbe brandId haben. Bei unklarer Designsprache brandId weglassen. Prüfe Erwähnungen in Navigation und Fußzeilen am tatsächlichen Motiv.",
     "Zeige aus discovery.questions höchstens drei relevante Fragen mit konkreten Beispielen über die Indizes in parts. Kläre zuerst Produkt und Kampagne. Frage bei Signaturen nach dem Warum. Nutze meanings nur für ausdrückliche Aussagen aus Leitfaden oder Gespräch. Übergib Antworten zur erneuten Vorschau an inspect_brand_sources. Berücksichtige deferred erst bei weiterem Klärungsbedarf.",
+    "Nach einer ausdrücklichen Antwort kannst du mit propose_brand_learning eine Vorschau für das bestätigte Profil erzeugen. Zeige Messwert, Beleg, Bedeutung, Begründung und Reichweite. Nur auf Wunsch mit save=true vorschlagen. Freigabe ausschließlich getrennt für die konkrete ID. Bei neuen Profilen zuerst das Profil einrichten.",
     "Zeige Belege und offene Fragen. Führe analyze_visual_grammar, analyze_composition und synthesize_direction getrennt pro bestätigtem Profil aus. Keine automatische Freigabe und keine Weitergabe an Bildanbieter.",
     JSON.stringify({ sources }),
   ].join("\n") } }] }));
@@ -179,12 +181,12 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
     description: "Entwirft aus einer Studie eine belegte Richtung für ein neues Briefing. Wähle das Ziel aus dem Briefing und verwende den genauen Kontext als application. Kein Speichern oder Bildaufruf. Auch ohne veröffentlichtes Kit.",
     inputSchema: synthesisInput, annotations: read,
   }, ({ study, ...job }) => safe(async () => {
-    core.identities.check(job);
+    const productId = core.identities.check(job);
     const data = await resolveStudy(job, study);
     const approved = [];
     if ((await core.catalog.list()).some(b => b.id === job.brandId)) {
       const { entries } = await core.memory.load(job.brandId);
-      approved.push(...relevant([...entries.values()], { ...job, format: "poster-a4" }));
+      approved.push(...relevant([...entries.values()], { ...job, productId, format: "poster-a4" }));
     }
     const locked = [...new Set(approved.map(a => a.aspect))];
     return result({ ...synthesize(data, job, locked), approved });
@@ -254,16 +256,21 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
     return result(compareDesigns(input));
   }));
 
+  server.registerTool("propose_brand_learning", {
+    description: "Überführt eine explizite Aussage aus inspect_brand_sources in eine prüfbare Lernvorschau. Nutzt die konfigurierte Produktzuordnung. Nur auf Nutzerwunsch mit save=true als offenen Vorschlag speichern. Kein automatisches Freigeben.",
+    inputSchema:proposeLearning, annotations:write,
+  }, input => safe(async () => result(await proposeFromDiscovery(core,input))));
+
   server.registerTool("record_feedback", {
     description: "Erfasst eine Beobachtung pro Merkmal als offenen Vorschlag. Nur mit Nutzerauftrag. Geltungsbereich eng wählen, bei medienspezifischen Erkenntnissen scope.medium setzen. Aus einer explore-Richtung mode explore angeben. Qualität und Markentreue getrennt behandeln. Keine automatische Übernahme.",
     inputSchema: feedback, annotations: write,
   }, input => safe(async () => {
-    await core.brand(input.brandId);
+    await checkLearningTarget(core,input);
     return result(await core.memory.record({ kind: "propose", at: new Date().toISOString(), data: input }));
   }));
 
   server.registerTool("get_brand_memory", {
-    description: "Liest Vorschläge mit Herkunft, Status und Entscheidungshistorie. Nur approved beeinflusst die Gestaltung.",
+    description: "Liest Vorschläge mit Herkunft, Status und Entscheidungshistorie. Nur approved ohne replacedBy kommt für passende Aufträge infrage.",
     inputSchema: query, annotations: read,
   }, input => safe(async () => {
     await core.brand(input.brandId);
@@ -275,6 +282,10 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
     inputSchema: decision, annotations: { ...write, destructiveHint: true },
   }, input => safe(async () => {
     await core.brand(input.brandId);
+    if (input.action === "approve") {
+      const current = (await core.memory.load(input.brandId)).entries.get(input.id);
+      if (current) await checkLearningTarget(core,current);
+    }
     return result(await core.memory.record({ kind: "decide", at: new Date().toISOString(), data: input }));
   }));
   server.registerPrompt("direct_poster", {

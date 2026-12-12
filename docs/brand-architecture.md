@@ -97,3 +97,51 @@ Ein geteilter Grundstil mit einzelnen Ausnahmen lässt sich innerhalb eines Prof
 `significance` beschreibt die Bedeutung für die Wiedererkennung, `strength` die ausdrücklich genannte Verbindlichkeit. Beide dürfen fehlen. `observed` bedeutet gemessen, `declared` kennzeichnet eine mitgelieferte Aussage, `conflict` widersprüchliche Belege. Einzelbelege ohne Stilgruppe bleiben unter `discovery.isolated`. Rohdaten und Aussagen des Clients sind ungeprüft.
 
 Die Vorschau verändert kein Profil. `get_creative_direction` nutzt weiterhin das hinterlegte Markenmodell und zum Auftrag passende, freigegebene Hinweise. Die Geltungsprüfung gilt auch für die Ableitung der Bedeutung. Bei Medienfreigaben vergleicht Langvas die normalisierte Bezeichnung, eine Modulkennung, einen Modulnamen oder eine Medienfamilie. Für mehrere Formate desselben Kanals kann gezielt die gemeinsame Modulkennung gewählt werden, etwa `social`.
+
+## Von der Antwort zur nächsten Creative Direction
+
+Für ein eingerichtetes Designprofil kann der MCP eine Aussage aus der Vorschau ins Markengedächtnis übertragen. Das veröffentlichte Kit und die Rohdateien bleiben unverändert. Die wirksamen Entscheidungen entstehen pro Auftrag aus dem Profil und den passenden Freigaben. So lässt sich eine Entscheidung zurücknehmen, ohne die ursprüngliche Palette oder Schriftdatei zu überschreiben.
+
+### Vorschau
+
+Rufe `propose_brand_learning` mit denselben `parts` wie bei `inspect_brand_sources` auf. Gib zusätzlich das Zielprofil, die Version des Motivs, den Geltungsbereich und die ausgewählte Quelle samt Rolle an. Als Beispiel dient das lokale Kit `kiosk`.
+
+```json
+{
+  "brandId": "kiosk",
+  "version": "1",
+  "scope": { "level": "campaign", "campaign": "Herbst", "medium": "E-Mail" },
+  "source": "Versand.pdf",
+  "locator": "3",
+  "role": "accent",
+  "parts": [{
+    "source": "Versand.pdf",
+    "locator": "3",
+    "kind": "pdf",
+    "campaign": "Herbst",
+    "visual": { "accent": "#D9FF4F" },
+    "meanings": [{
+      "role": "accent",
+      "origin": "person",
+      "significance": "signature",
+      "strength": "option",
+      "reason": "Der helle Akzent zeigt den einzigen aktiven Knopf."
+    }]
+  }]
+}
+```
+
+Der Server berechnet die Häufigkeit aus den übergebenen Beispielen neu. Er prüft die konfigurierte Produktzuordnung. Eine vorläufige Portfolio-Liste aus der Vorschau kann diese Prüfung nicht ersetzen. Eine Aussage ohne Messwert, ein ungeprüftes Motiv mit `needsPreview`, widersprüchliche Zuordnungen oder eine ausgeschlossene Quelle lassen sich so nicht übernehmen. Für positive Farb- und Schriftaussagen muss der jeweilige Wert bereits im Kit oder Markenmodell stehen.
+
+Die Rollen sind `family`, `weight`, `outline`, `ground`, `foreground` und `accent`. Eine explizite Bedeutung aus Leitfaden oder Gespräch braucht einen Grund. Ohne Angabe der Verbindlichkeit bleibt der Einsatz eine Möglichkeit. Weitere Aspekte wie Bildsprache, Komposition und Ton können über `record_feedback` als freie Beobachtungen eingereicht werden.
+
+### Speichern und prüfen
+
+1. Zeige den Inhalt von `preview`. Die Vorschau schreibt nichts. Nur bei entsprechendem Nutzerauftrag denselben Aufruf mit `save: true` wiederholen. Das erzeugt einen offenen Vorschlag mit stabiler ID. Der Server speichert den Befund, den Grund und die Quellenkennungen. Bilder, Dokumenttexte und die restlichen Abschnitte werden nicht mitgespeichert. Verwende neutrale Quellenkennungen ohne Zugangsdaten.
+2. Prüfe `get_brand_memory` über einen getrennten Review-Zugang. Erst nach ausdrücklicher Entscheidung für die angezeigte ID `confirm_learning` mit `brandId`, `id`, `reason` und `action` aufrufen. Zur Wahl stehen `approve` und `reject`.
+3. Prüfe mit `get_creative_direction`, ob die Freigabe beim passenden Auftrag in `memory.applied` erscheint. Die Entscheidung enthält Beleg, Begründung, Stärke, Bedeutung und die gemessene Häufigkeit. Zum Gegencheck die Kampagne oder das Medium wechseln. Bei `free` bleibt das Gedächtnis unberührt.
+4. Eine Korrektur erhält eine neue Version und verweist mit `supersedes` auf die aktuelle ID derselben Rolle und Reichweite. Erst die Freigabe setzt `replacedBy` beim Vorgänger. Gleichzeitige Korrekturen können dieselbe aktive Version nur einmal ersetzen. `revoke` widerruft die aktuelle Freigabe und reaktiviert gegebenenfalls den Vorgänger. Der Verlauf bleibt einsehbar.
+
+Für produktspezifische Hinweise setzt du `scope.productId` zusätzlich zu Marke, Einsatzort oder Kampagne. Produkte können sich ein Profil teilen. Wenn das Motiv bereits einem Produkt zugeordnet ist, muss diese ID passen. Bei mehreren Produktnennungen im Briefing braucht es eine eindeutige Auswahl, damit produktspezifische Hinweise wirken. Eine erkannte Kampagne braucht die passende explizite Kennung in Motiv und Geltungsbereich. Für HTTP gilt die Größenbegrenzung des MCP. Messungen deshalb auf den relevanten Vergleichssatz begrenzen.
+
+Das System kann die Vollständigkeit des Vergleichssatzes und den Wahrheitsgehalt einer mitgelieferten Erklärung nicht selbst prüfen. Der Review bleibt die Entscheidung über die Gültigkeit. Ein Blindtest zur tatsächlichen Gestaltungsqualität ist ein eigener Schritt.

@@ -26,12 +26,12 @@ export class CreativeDirection {
   }
 
   async direct(job: Assignment) {
-    this.identities.check(job);
+    const productId = this.identities.check(job);
     const base = await this.brand(job.brandId);
     const selection = selectDirection(base.directionProfile, asExemplars(base), "print", job.brief, job.application);
     const kit = withDirection(base, selection);
     const { entries, revision } = await this.memory.load(base.id);
-    const learnings = relevant([...entries.values()], job);
+    const learnings = relevant([...entries.values()], { ...job, productId });
     const references = selection.exemplars.map(({ id, title, focus, scope, why, medium }) => ({ id, title, focus, scope, why, medium }));
 
     // Prefer a decision for this application over a global one. Keep evidence visible to the agent.

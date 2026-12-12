@@ -97,6 +97,7 @@ export interface Decision {
   frequency?: string;
   significance?: Significance;
   significanceReason?: string;
+  learning?: import("@/headless/memory").Entry["learning"];
   transfer?: Transfer;
   confidence: Confidence;
   evidence: Evidence[];
