@@ -22,6 +22,7 @@ async function placeProject(figma, project, hashes = {}) {
     const frame = figma.createFrame();
     frame.name = view.id + " · " + view.medium;
     frame.resize(view.width, view.height);
+    frame.clipsContent = true;
     frame.x = x;
     frame.y = 0;
     x += view.width + 80;
@@ -33,6 +34,7 @@ async function placeProject(figma, project, hashes = {}) {
       node.x = l.x;
       node.y = l.y;
       node.resize(l.width, l.height);
+      if (l.rotation) node.rotation = l.rotation;
       if (l.kind === "image") {
         const hash = Object.prototype.hasOwnProperty.call(hashes, l.resource) ? hashes[l.resource] : null;
         const scaleMode = l.fit === "cover" ? "FILL" : "FIT";

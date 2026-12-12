@@ -24,6 +24,10 @@ const reference = z.strictObject({
 });
 export const conceptSpec = z.strictObject({
   briefing: briefingSchema,
+  exploration: z
+    .strictObject({ route: label, translation: short.refine((t) => !/https?:\/\//i.test(t)) })
+    .optional()
+    .describe("Ein Eintrag aus plan_research.concepts. Nur translation geht an das Modell."),
   project: z
     .string()
     .regex(/^[a-zA-Z0-9_-]{1,80}$/)
@@ -106,6 +110,7 @@ export async function planConcept(core: CreativeDirection, input: unknown, mode:
   }
   const prompt = [
     request.idea,
+    ...(request.exploration ? [request.exploration.translation] : []),
     ...parts
       .filter((p) => p.treatment === "interpret" || p.treatment === "invent")
       .map((p) =>

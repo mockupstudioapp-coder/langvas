@@ -1,3 +1,4 @@
+import { researchSchema, checkResearch } from "./research";
 import { z } from "zod";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -12,7 +13,14 @@ const id = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 const label = z.string().trim().min(1).max(160);
 const note = z.string().trim().min(1).max(1000);
 const size = z.number().positive().max(100000);
-const box = { id, x: z.number().nonnegative(), y: z.number().nonnegative(), width: size, height: size };
+const box = {
+  id,
+  x: z.number().min(-100000),
+  y: z.number().min(-100000),
+  rotation: z.number().min(-180).max(180).optional(),
+  width: size,
+  height: size,
+};
 const color = z.string().regex(/^#[0-9a-f]{6}$/i);
 const layer = z.discriminatedUnion("kind", [
   z.strictObject({
@@ -39,6 +47,21 @@ export const projectKey = z.strictObject({ brandId, project: id, productId: bran
 type Key = z.infer<typeof projectKey>;
 export const snapshot = z.strictObject({
   intent: note,
+  research: researchSchema.optional(),
+  critique: z
+    .array(
+      z.strictObject({
+        view: id,
+        route: id.optional(),
+        aspect: label,
+        observation: note,
+        action: z.enum(["keep", "change", "verify"]),
+        reason: note,
+      }),
+    )
+    .max(64)
+    .optional()
+    .describe("Sichtprüfung des Agenten, getrennt von menschlichen Bewertungen."),
   decisions: z.array(note).max(24).default([]),
   resources: z
     .array(
@@ -143,8 +166,16 @@ export async function inspectProject(core: CreativeDirection, key: Key, raw: Sna
   if (product && !key.productId)
     throw new DirectionError("Dieses Projekt mit productId öffnen, damit getrennte Produktsprachen erhalten bleiben.");
   const data = snapshot.parse(raw);
+  if (data.research) checkResearch(data.research);
   unique(data.resources);
   unique(data.views);
+  for (const item of data.critique ?? []) {
+    if (
+      !data.views.some((v) => v.id === item.view) ||
+      (item.route && !data.research?.routes.some((r) => r.id === item.route))
+    )
+      throw new DirectionError("Kritik muss auf eine vorhandene Ansicht und gegebenenfalls Richtung verweisen.");
+  }
   const issues = [...data.open];
   const assets = listAssets(kit);
   for (const r of data.resources) {
@@ -168,7 +199,8 @@ export async function inspectProject(core: CreativeDirection, key: Key, raw: Sna
     for (const l of v.layers) {
       if (l.kind === "image" && !data.resources.some((r) => r.id === l.resource))
         throw new DirectionError("Unbekannte Bildreferenz.");
-      if (l.x + l.width > v.width || l.y + l.height > v.height) issues.push(v.id + " · Beschnitt prüfen · " + l.id);
+      if (l.rotation || l.x < 0 || l.y < 0 || l.x + l.width > v.width || l.y + l.height > v.height)
+        issues.push(v.id + " · Beschnitt prüfen · " + l.id);
       if (l.kind === "text" && ![kit.fonts.display.family, kit.fonts.body.family].includes(l.font))
         issues.push(v.id + " · Ersatzschrift prüfen · " + l.font);
       const colors = l.kind === "image" ? [] : [l.color, ...(l.kind === "text" && l.outline ? [l.outline.color] : [])];

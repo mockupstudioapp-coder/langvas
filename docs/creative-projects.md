@@ -65,3 +65,34 @@ Standardmäßig ist ausschließlich eine Vorschau verfügbar. Lokal mit `LANGVAS
 Ressourcen werden einmal definiert und über ihre ID in beliebig vielen Ansichten verwendet. Originale verlangen eine freigegebene `assetId`. Für Entwürfe eine `jobId` oder einen dauerhaften `locator` hinterlegen. Bilddateien selbst im Zielsystem sichern. Die Prüfung kontrolliert Verweise, deklarierte Schriftfamilien und Farbwerte, Grenzen sowie Pflichttexte. Bildinhalte, Textüberlauf und Lesbarkeit im Zielsystem prüfen. Der Stand bleibt ein Entwurf. Lokal liegen Revisionen unter LANGVAS_HOME/projects, in der HTTP-Variante in langvas_projects innerhalb des privaten Workspaces.
 
 [Der optionale Figma-Adapter](../adapters/figma.js) wird im Figma-Plugin-Kontext ausgeführt. `await placeProject(figma, handoff, hashes)` erhält die geprüfte Antwort und eine Zuordnung von Ressourcen-IDs zu Bild-Hashes in der Datei. Ohne Hash gibt der Adapter die zu befüllenden Node-IDs zurück. Er legt pro Aufruf eine neue Seite mit echten Textebenen an und meldet Überlauf. Keine externe URL wird automatisch geladen. Es gibt keine automatische Rücksynchronisation und keine Zerlegung eines bereits flachen Bildes.
+
+## Recherche und Vergleich
+
+Der ausführende Agent entscheidet, ob Recherche hilft. Bei einer Textkorrektur kann er sie überspringen. Bei einer neuen Aufgabe kann er `plan_research` mit demselben Briefing, optionalem `focus` und anonymisiertem `topic` aufrufen. Nur der explizite öffentliche Suchbegriff und Dimensionsnamen erscheinen in den vorgeschlagenen Suchanfragen. Der Agent recherchiert und betrachtet die Bilder mit den beim jeweiligen Client verfügbaren Werkzeugen. Der MCP lädt keine externen Links. Wenn keine Recherche möglich ist, bleiben Belege offen.
+
+Nach der Sichtung dasselbe Tool mit einem zusätzlichen Feld `research` aufrufen. Ein Beispiel für dessen Inhalt steht unten.
+
+```json
+{
+  "evidence": [{
+    "id": "space",
+    "source": "https://example.org/study",
+    "dimension": "space",
+    "observed": "Lichtpunkte wandern entlang eines Weges.",
+    "principle": "Rhythmus leitet den Blick.",
+    "leaveBehind": "Konkrete Wegform, Farben und Wortmarke"
+  }],
+  "routes": [{
+    "id": "echo",
+    "uses": ["space"],
+    "shift": "Der Raum reagiert auf die Besucher.",
+    "translation": "Eine Lichtspur folgt jedem Schritt mit kurzer Verzögerung."
+  }]
+}
+```
+
+Der Server prüft IDs, Verweise und einfache Textdopplungen. Er bewertet weder die Echtheit der Quelle noch die Eigenständigkeit einer Idee. Ein Ansatz darf ohne Vorbild entstehen (`uses: []`). Für eine Bildstudie einen Eintrag aus `concepts` als `exploration` an `prepare_concept` übergeben. Aus diesem Eintrag wird nur `translation` in den Prompt aufgenommen. Die Vorschau vor der Ausführung prüfen. Der Agent trägt die Verantwortung für alle Texte, die er selbst in das öffentliche Briefing schreibt.
+
+`compare_explorations` nimmt dieselben Felder wie `prepare_handoff` und zusätzlich `compare` mit zwei bis acht Ansichts-IDs an. Nur Alternativen zum selben Auftrag auswählen. Ein ähnliches Layout kann bei einer Formatadaption ausdrücklich erwünscht sein. Der Vergleich sortiert Rahmen nach Typ und Position und vergleicht ihre relativen Koordinaten, Größen und Drehungen. Bis zwei Prozentpunkte und zwei Grad Abweichung sind eine Heuristik für ähnliche Anordnungen. Flache Bilder liefern keine Aussage über ihre innere Komposition. Die Messung beurteilt weder Pixel noch gestalterische Qualität.
+
+Der Agent kann `research` zusammen mit `critique` im Projekt-Snapshot speichern. Jeder Kritikpunkt enthält `view`, optional `route`, einen frei gewählten `aspect`, `observation`, `reason` und `action` (keep, change oder verify). Projektkritik bleibt von menschlichen Bewertungen und freigegebenem Markenwissen getrennt. Das Figma-Skript unterstützt angeschnittene Ebenen und optionale Drehungen in Grad. Nach dem Import gedrehte Flächen und Textüberlauf visuell prüfen.
