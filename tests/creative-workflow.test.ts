@@ -203,6 +203,11 @@ it("zeigt fertige Varianten vor der letzten und verwechselt unbekannte Kosten ni
     waiting: [jobs[1]],
     totalCostUsd: null,
   });
+  const failed = { ...critique, jobId:jobs[0], checks:[{id:"purpose",visible:"Schrift verdeckt",verdict:"fail",change:"Text versetzen"}] };
+  await expect(reviewRound(core,{...args,observations:[failed]},queue)).rejects.toThrow("Korrektur");
+  expect(await reviewRound(core,{...args,observations:[{...failed,action:"revise"}]},queue)).toMatchObject({
+    revisions:[{jobId:jobs[0],id:"purpose",change:"Text versetzen"}],
+  });
   const observation = { ...critique, jobId: jobs[1] };
   await expect(reviewRound(core, { ...args, observations: [observation] }, queue)).rejects.toThrow("fertige");
   await expect(

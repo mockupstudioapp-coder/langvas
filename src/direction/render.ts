@@ -31,6 +31,7 @@ export function renderDirection(x: UniversalDirection) {
   for (const d of x.decisions) groups.set(d.dimension, [...(groups.get(d.dimension) ?? []), d]);
   out.push("## Entscheidungen\n" + [...groups].map(([dim, ds]) => "### " + dimensions[dim as keyof typeof dimensions] + "\n" + ds.map(line).join("\n")).join("\n"));
   out.push("## Spielraum\n" + x.freedom.summary);
+  if (x.visualMemory.length) out.push("## Gesehene Beispiele aus früheren Aufträgen\n"+x.visualMemory.map(r=>"- "+r.id+" · "+r.take+" ("+r.why+"). Ausklammern · "+r.avoid).join("\n"));
   if (x.references.length) out.push("## Vorbilder\n" + x.references.map(r => "- " + r.title + " (`" + r.id + "`): übernehmen " +
     (r.borrow.join(", ") || "nichts direkt") + (r.translate.length ? ", sinngemäß " + r.translate.join(", ") : "") + ". " + r.why).join("\n"));
   if (x.briefing.assumptions.length) out.push("## Annahmen\n" + x.briefing.assumptions.map(a => "- " + a.field + ": " + a.value + " (" + a.why + ")").join("\n"));

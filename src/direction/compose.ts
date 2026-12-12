@@ -1,6 +1,7 @@
+import { recallImages, type Recall } from "./recall";
 import type { CreativeDirection as Core } from "@/headless/creative";
 import { DirectionError } from "@/headless/memory";
-import { applicableLearnings, brandDecisions, selectReferences } from "./brand";
+import { applicableLearnings, brandDecisions, mentions, selectReferences } from "./brand";
 import { goalLabels, reviewBriefing } from "./briefing";
 import type { Family } from "./modules";
 import { relevantDimensions, universalDecisions } from "./principles";
@@ -47,6 +48,7 @@ export async function composeDirection(core: Core, raw: unknown) {
   let memory = { revision: 0, applied: [] as string[], skipped: [] as { id: string; why: string }[] };
   let notApplied: { ref: string; why: string }[] = [];
   let explored: Dimension[] = [];
+  let visualMemory: Recall[]=[];
   let nearest;
   const assumptions = [...review.assumptions];
 
@@ -63,7 +65,7 @@ export async function composeDirection(core: Core, raw: unknown) {
     const essence = (await core.catalog.essence?.(brandId)) ?? null;
     const { entries, revision } = await core.memory.load(brandId);
     const learned = applicableLearnings([...entries.values()], brandId, { ...b, productId }, medium, families);
-    const own = brandDecisions({ kit, essence, briefing: b, medium, families, learnings: learned.matched.filter(e => !e.learning && !e.review) });
+    const own = brandDecisions({ kit, essence, briefing: b, medium, families, learnings: learned.matched.filter(e => !e.visual && !e.learning && !e.review) });
     decisions.push(...learned.applied, ...own.decisions);
     notApplied = own.notApplied;
     nearest = own.nearest;
@@ -71,6 +73,7 @@ export async function composeDirection(core: Core, raw: unknown) {
     const text = [b.brief, b.context?.application, b.context?.occasion, b.context?.environment].filter(Boolean).join(" ");
     if (b.mode === "explore") explored = exploreDimensions(b, decisions, relevant);
     references = selectReferences(kit, families, text, b.context?.application, explored);
+    visualMemory = recallImages(learned.matched.filter(e=>!e.visual?.sourceScope || mentions(e.visual.sourceScope,text)), b);
     memory = { revision, applied: learned.applied.map(d => d.evidence[0].ref), skipped: learned.skipped };
     brand = { id: kit.id, ...(productId ? { productId } : {}), name: kit.name, palette: own.palette, ...(kit.colorContexts ? {colorContexts:kit.colorContexts} : {}), fonts: { display: kit.fonts.display.family, body: kit.fonts.body.family } };
   } else {
@@ -155,7 +158,7 @@ export async function composeDirection(core: Core, raw: unknown) {
         : b.mode === "explore" ? "Feste Werte und Signaturen bleiben. " + explored.map(d => dimensions[d]).join(" und ") + " sind bewusst offen."
         : "Feste Werte exakt, starke Entscheidungen einhalten, Tendenzen nach Urteil anwenden.",
     },
-    references,
+    references, visualMemory,
     questions: review.questions,
     evaluation,
     memory: { ...memory, notApplied, policy: b.mode === "explore"

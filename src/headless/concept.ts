@@ -94,6 +94,7 @@ export async function planIdeas(
         kit,
         mode,
         jpeg,
+        core,
       ),
     ),
   );
@@ -105,6 +106,7 @@ async function buildConcept(
   kit: BrandKit | null,
   mode: Mode,
   jpeg: (brand: string, src: string) => Promise<Buffer>,
+  core: CreativeDirection,
 ) {
   const { briefing, references, parts, purpose } = request;
   if (
@@ -128,9 +130,14 @@ async function buildConcept(
   const sources = [];
   for (const ref of references) {
     const example = kit && asExemplars(kit).find((e) => e.id === ref.id);
-    if (!kit || !example || !direction.references.some((r) => r.id === ref.id))
-      throw new DirectionError("Nur Vorbilder aus der aktuellen Creative Direction wählen.");
-    let bytes = await jpeg(kit.id, example.src);
+    const recalled = direction.visualMemory.find(r=>r.id===ref.id);
+    let bytes:Buffer;
+    if(kit && recalled){
+      if(!recalled.allowModel)throw new DirectionError("Dieses Vorbild darf nur intern betrachtet werden.");
+      bytes=await core.memory.picture(kit.id,recalled.digest);
+    }else if(kit && example && direction.references.some(r=>r.id===ref.id)){
+      bytes=await jpeg(kit.id,example.src);
+    }else throw new DirectionError("Nur Vorbilder aus der aktuellen Creative Direction wählen.");
     if (ref.crop) {
       const { x, y, width, height } = ref.crop;
       const image = sharp(bytes);

@@ -1,3 +1,4 @@
+import { creativeCheck, similarIdeas } from "./creative-check";
 import { agentGuide } from "./agent-guide";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -48,7 +49,9 @@ export const jobSpec = z.strictObject({
   source: z
     .union([id, z.strictObject({ external: note })])
     .optional()
-    .describe("Ansichts-ID aus dem angegebenen Projekt oder bereits vorliegende externe Datei als {external}."),
+    .describe(
+      "Ansichts-ID aus dem angegebenen Projekt oder bereits vorliegende externe Datei als {external}.",
+    ),
   requirements: z
     .array(requirement)
     .max(20)
@@ -97,7 +100,11 @@ export const jobSpec = z.strictObject({
     .default({}),
 });
 type Job = z.infer<typeof jobSpec>;
-export const roundSpec = z.strictObject({ job: jobSpec, roundId: visualId, allowPaid: z.boolean().default(false) });
+export const roundSpec = z.strictObject({
+  job: jobSpec,
+  roundId: visualId,
+  allowPaid: z.boolean().default(false),
+});
 const digest = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 
 async function resolveContext(core: CreativeDirection, job: Job, questions: Question[]) {
@@ -118,7 +125,11 @@ async function resolveContext(core: CreativeDirection, job: Job, questions: Ques
   }
   const route = core.identities.resolve(b.brief, b.productId);
   const selected = b.brandId ?? route.brandId;
-  if (route.status === "ambiguous" || route.status === "unassigned" || (route.brandId && selected !== route.brandId)) {
+  if (
+    route.status === "ambiguous" ||
+    route.status === "unassigned" ||
+    (route.brandId && selected !== route.brandId)
+  ) {
     const products = core.identities.products.filter((p) => route.productIds.includes(p.id));
     questions.push({
       field: "briefing.productId",
@@ -264,7 +275,9 @@ function clarify(job: Job, context: Awaited<ReturnType<typeof resolveContext>>, 
   if (job.task !== "advice") {
     const required = new Set([
       ...(b.content?.assets ?? []),
-      ...job.ideas.flatMap((i) => i.parts.filter((p) => p.treatment === "original").map((p) => p.assetId ?? p.name)),
+      ...job.ideas.flatMap((i) =>
+        i.parts.filter((p) => p.treatment === "original").map((p) => p.assetId ?? p.name),
+      ),
     ]);
     const missing = context ? [...required].filter((k) => !context.originals.includes(k)) : [];
     if (missing.length)
@@ -323,7 +336,7 @@ async function buildJob(core: CreativeDirection, raw: unknown, visuals?: VisualQ
   const unresolved = [...questions.map((q) => q.field), ...decide];
   const basic = {
     operation: "plan" as const,
-    guide: agentGuide(mode, !!core.projects, job.briefing.mode==="free"),
+    guide: agentGuide(mode, !!core.projects, job.briefing.mode === "free"),
     saved: false,
     job,
     context,
@@ -364,16 +377,26 @@ async function buildJob(core: CreativeDirection, raw: unknown, visuals?: VisualQ
     fixed: d.decisions.filter((a) => a.strength === "fixed").map((a) => a.statement),
     freedom: d.freedom.summary,
     references: d.references,
+    visualMemory: d.visualMemory,
+    creativeCheck: creativeCheck(d, job.task, context?.originals ?? []),
     evaluation: d.evaluation,
   };
   const steps = lightweight
     ? job.task === "correct"
-      ? ["Gewählte Vorlage laden. Nur die gewünschte Änderung ausführen und mit dem Ausgangspunkt vergleichen."]
+      ? [
+          "Gewählte Vorlage laden. Nur die gewünschte Änderung ausführen und mit dem Ausgangspunkt vergleichen.",
+        ]
       : ["Frage anhand der Markenbelege beantworten."]
     : [
-        ...(job.briefing.mode==="free"?[]:["Mit get_creative_direction und includeImages=true die Vorbilder zum konkreten Auftrag ansehen."]),
+        ...(job.briefing.mode === "free"
+          ? []
+          : [
+              "Mit get_creative_direction und includeImages=true die Vorbilder zum konkreten Auftrag ansehen.",
+            ]),
         "Benötigte Bilder mit vorhandenen Originalen und verfügbaren Werkzeugen abgleichen. Siehe guide.images.",
-        ...(job.briefing.mode === "explore" ? ["Mit plan_research unterschiedliche Ansätze untersuchen."] : []),
+        ...(job.briefing.mode === "explore"
+          ? ["Mit plan_research unterschiedliche Ansätze untersuchen."]
+          : []),
         "Zweck und verfügbare Originale prüfen. Nur fehlende kreative Bestandteile neu entwickeln.",
         "Ersten brauchbaren Stand direkt zeigen. Visuell prüfen, bei Alternativen compare_explorations verwenden.",
         ...(job.stage === "concept"
@@ -395,7 +418,9 @@ async function buildJob(core: CreativeDirection, raw: unknown, visuals?: VisualQ
   if (!job.project) throw new DirectionError("Für Bildaufträge eine stabile Projektkennung angeben.");
   const plans = await planIdeas(core, d, job.project, job.ideas, mode);
   const seen = new Set(
-    plans.map((p) => digest([p.preview.endpoint, p.preview.settings, p.preview.sources.map((s) => s.sha256)])),
+    plans.map((p) =>
+      digest([p.preview.endpoint, p.preview.settings, p.preview.sources.map((s) => s.sha256)]),
+    ),
   );
   if (seen.size !== plans.length)
     throw new DirectionError("Doppelte Bildanweisung. Erst eine eigenständige Idee entwickeln.");
@@ -403,6 +428,7 @@ async function buildJob(core: CreativeDirection, raw: unknown, visuals?: VisualQ
     const { jobId, endpoint, settings, sources, handoff } = p.preview;
     return { jobId, endpoint, settings, sources, warnings: handoff.warnings };
   });
+  const diversityWarnings = d.mode === "explore" ? similarIdeas(job.ideas) : [];
   const roundId = digest([jobSpec.parse(job), context?.revision, d.memory.revision, direction, previews]);
   const stop =
     job.limits.deadline && Date.parse(job.limits.deadline) <= Date.now()
@@ -417,14 +443,17 @@ async function buildJob(core: CreativeDirection, raw: unknown, visuals?: VisualQ
     ...ready,
     status: "preview" as const,
     previews,
+    diversityWarnings,
     roundId,
     stop,
     plans,
     next:
       stop ??
-      (mode === "mock"
-        ? "Testbilder mit run_creative_round starten."
-        : "Nur nach Freigabe der angezeigten Aufträge mit run_creative_round starten."),
+      (diversityWarnings.length
+        ? "Vor der Bestellung Unterschiede der Ideen prüfen und begründen. Bei Bedarf neu planen."
+        : mode === "mock"
+          ? "Testbilder mit run_creative_round starten."
+          : "Nur nach Freigabe der angezeigten Aufträge mit run_creative_round starten."),
   };
 }
 
@@ -462,9 +491,22 @@ const observation = z.strictObject({
     .describe("Woran ist die Marke erkennbar, auch ohne Logo? Bei Markenaufträgen erforderlich."),
   originality: note.describe("Was macht die Idee eigenständig?"),
   execution: note.describe("Komposition, Lesbarkeit und sichtbare Fehler."),
+  checks: z
+    .array(
+      z.strictObject({
+        id: note.describe("ID aus direction.creativeCheck.tests"),
+        visible: note,
+        verdict: z.enum(["pass", "fail", "unclear"]),
+        change: note.optional(),
+      }),
+    )
+    .max(8)
+    .optional(),
   action: z.enum(["keep", "revise", "ask"]),
   reason: note,
-  question: note.optional().describe("Nur wenn eine fehlende Entscheidung des Nutzers die Weiterarbeit verhindert."),
+  question: note
+    .optional()
+    .describe("Nur wenn eine fehlende Entscheidung des Nutzers die Weiterarbeit verhindert."),
 });
 export const roundReviewSpec = z.strictObject({
   brandId: brandId.optional(),
@@ -473,7 +515,9 @@ export const roundReviewSpec = z.strictObject({
     .array(observation)
     .max(3)
     .default([])
-    .describe("Erst nach Sichtprüfung mit get_visual angeben. Bei erneuter Prüfung bisherige Beobachtungen mitgeben."),
+    .describe(
+      "Erst nach Sichtprüfung mit get_visual angeben. Bei erneuter Prüfung bisherige Beobachtungen mitgeben.",
+    ),
 });
 export async function reviewRound(core: CreativeDirection, raw: unknown, visuals: VisualQueue) {
   const { brandId, jobs, observations } = roundReviewSpec.parse(raw);
@@ -490,7 +534,15 @@ export async function reviewRound(core: CreativeDirection, raw: unknown, visuals
       const o = byJob.get(jobId);
       if ("stack" in out) throw new DirectionError("Ebenen separat mit get_visual prüfen.");
       if (o) {
-        if (out.status !== "ready") throw new DirectionError("Nur fertige Bilder nach Sichtprüfung beurteilen.");
+        const checks = o.checks ?? [];
+        if (new Set(checks.map((c) => c.id)).size !== checks.length)
+          throw new DirectionError("Jeden Prüfpunkt pro Bild nur einmal bewerten.");
+        if (checks.some((c) => c.verdict === "fail" && (!c.change || o.action === "keep")))
+          throw new DirectionError(
+            "Bei einem verfehlten Ziel die konkrete Korrektur benennen und erneut prüfen.",
+          );
+        if (out.status !== "ready")
+          throw new DirectionError("Nur fertige Bilder nach Sichtprüfung beurteilen.");
         if (brandId && !o.brandFit) throw new DirectionError("Beobachtung zur Markenpassung fehlt.");
         if ((o.action === "ask") !== !!o.question)
           throw new DirectionError("Für ask genau eine konkrete Rückfrage angeben.");
@@ -505,7 +557,9 @@ export async function reviewRound(core: CreativeDirection, raw: unknown, visuals
     }),
   );
   const inspect = results.filter((r) => r.status === "ready" && !r.observation).map((r) => r.jobId);
-  const waiting = results.filter((r) => r.status === "pending" || r.status === "submitting").map((r) => r.jobId);
+  const waiting = results
+    .filter((r) => r.status === "pending" || r.status === "submitting")
+    .map((r) => r.jobId);
   const requirements = observations.flatMap((o) =>
     o.question
       ? [
@@ -523,13 +577,21 @@ export async function reviewRound(core: CreativeDirection, raw: unknown, visuals
   return {
     brandId,
     simulated: visuals.mode === "mock",
+    revisions: observations.flatMap(
+      (o) =>
+        o.checks
+          ?.filter((c) => c.verdict === "fail")
+          .map((c) => ({ jobId: o.jobId, id: c.id, change: c.change })) ?? [],
+    ),
     results,
     inspect,
     waiting,
     issues,
     ask,
     requirements,
-    totalCostUsd: results.some((r) => r.costUsd === null) ? null : results.reduce((n, r) => n + (r.costUsd ?? 0), 0),
+    totalCostUsd: results.some((r) => r.costUsd === null)
+      ? null
+      : results.reduce((n, r) => n + (r.costUsd ?? 0), 0),
     next: ask.length
       ? "Rückfragen stellen und requirements für betroffene Varianten in den nächsten Auftrag übernehmen."
       : inspect.length

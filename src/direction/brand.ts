@@ -296,6 +296,8 @@ export function applicableLearnings(entries: Entry[], brand: string, b: Briefing
       skipped.push({ id: e.id, why: "Gilt nur für die Kampagne „" + s.campaign + "“." }); continue;
     }
     matched.push(e);
+    // An approved image exemplifies one relationship. It is never a rule.
+    if(e.visual)continue;
     const fact = e.learning;
     const transfer: Transfer = s.medium || s.productId || ((fact || e.review) && s.level === "campaign") ? "local" : s.level === "brand" ? "portable" : "translate";
     applied.push({ id: "m-" + e.id, dimension: aspectDimension[e.aspect], layer: s.level === "brand" && !s.productId ? "brand" : "context",

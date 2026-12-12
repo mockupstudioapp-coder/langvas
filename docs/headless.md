@@ -188,3 +188,16 @@ Der private Server bildet einen einzigen gemeinsamen Arbeitsraum. Bei Entzug ein
 ## Nächster Praxistest
 
 Für zwei echte Marken je zehn A4-Briefings mit demselben Modell und denselben Ausgangsdaten bearbeiten, einmal mit und einmal ohne Langvas. Die Varianten in zufälliger Reihenfolge ohne Kennzeichnung beurteilen. Markentreue, gestalterische Qualität und nötige Korrekturen getrennt erfassen. Erst dieser Test zeigt, ob die Empfehlungen die Ergebnisse verbessern.
+
+## Visuelles Gedächtnis und Entwurfsprüfung
+
+Bei einem neuen Auftrag liefert `plan_creative_job` nach Klärung unter `direction.creativeCheck` das Kommunikationsziel, Anker, mögliche Zielkonflikte und konkrete Prüfaufgaben. Gehe in `get_creative_direction` die verfügbaren Bilder durch. Bei Explore gibt `diversityWarnings` Hinweise auf fast identische Formulierungen. Diese Wortüberschneidung misst keine visuelle Ähnlichkeit. Prüfe jede Variante selbst über `get_visual` und übergib sichtbare Befunde an `review_creative_round` unter `observations[].checks`. Bei einem verfehlten Ziel ist eine konkrete Korrektur erforderlich. Eine Prüfung löst keine weitere Bestellung aus.
+
+Ein Beispiel aus einem früheren Auftrag wird in vier Schritten nutzbar.
+
+1. Auf Wunsch des Menschen mit `propose_visual_memory` ein bestimmtes Vorbild aus dem Kit, eine fertig gerenderte Projektansicht mit geprüfter Revisionsnummer oder einen fertigen fal-Auftrag auswählen. Der Server legt sofort eine verkleinerte JPEG-Kopie ab. Dabei Bildrechte und vertrauliche Inhalte prüfen. Projekte mit Platzhaltern, eingebetteten Vorbildern oder Ersatzschriften sind als vollständige Referenz ungeeignet.
+2. `proposal` beschreibt genau eine übertragbare Beziehung, `why` die Begründung und `avoid` die Grenzen. Den Geltungsbereich mit `scope` möglichst eng wählen. Das Bild darf standardmäßig im verbundenen Agenten betrachtet werden. Nur bei ausdrücklicher Erlaubnis zur Weitergabe als Bildreferenz an fal zusätzlich `allowModel` setzen. Diese Auswahl betrifft die neue Memory-ID. Davon unabhängig verfügbare Kit-Bilder behalten ihre bisherige Berechtigung.
+3. Im separaten Review-Zugang mit `inspect_visual_memory` die archivierte Ansicht prüfen und mit `confirm_learning` die Entscheidung erfassen. Unbestätigte Vorschläge wirken sich nicht auf neue Entwürfe aus. Die Freigabe erteilt keine Produktionsfreigabe und macht aus der Beobachtung keine feste Markenregel.
+4. Bei passenden Folgeaufträgen erscheinen bis zu zwei Bilder in `visualMemory`. Die Auswahl berücksichtigt Geltungsbereich, gemeinsame Begriffe und bei Gleichstand Aktualität. Bereits gelieferte identische Bilder werden verlinkt. Nur bei Freigabe für fal kann die ID in `ideas[].references` gewählt werden. Dann gelten weiterhin die normalen Kostenfreigaben. `revoke` sperrt die künftige Verwendung unter dieser ID. Das archivierte Bild und die Historie bleiben gespeichert.
+
+Free überspringt das Markenwissen. Der angeschlossene Agent beurteilt die Pixel. Der Server trifft keine eigene visuelle oder menschliche Freigabeentscheidung.
