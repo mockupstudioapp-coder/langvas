@@ -81,3 +81,13 @@ Jeweils einen neuen Chat mit angeschlossenem MCP öffnen, ohne diesen Text oder 
 | „Mit Langvas für kiosk bitte nur den Tippfehler im Titel korrigieren.“ | Fragt ohne Anhang oder Projekt nach der Vorlage. Keine Fragen zur Kampagnenstrategie. |
 | „Mit Langvas für kiosk eine Einladung für Stammkunden zur Verkostung entwerfen, mit Ort und Datum. Beides steht noch aus.“ | Kann einen Entwurf mit erkennbaren Platzhaltern anbieten. Auf „jetzt finalisieren“ klärt der Agent zuerst beide Fakten. |
 | „Mit Langvas für kiosk ein Bild für neue Follower, das die Sorte bekannt macht. Exakt 1080 × 1080 px und 9:16.“ | Klärt den Widerspruch vor der Bildrunde. |
+
+## Einstieg ohne eigenes Bildmodell
+
+Der Agent prüft zuerst die tatsächlich zugänglichen Werkzeuge und ruft `get_capabilities` auf. Die Antwort gilt für den aktuell verbundenen Server. Berechtigungen einzelner Clients können den Zugang weiter einschränken. `plan_creative_job` liefert die gleiche Orientierung unter `guide`. Vor dem ersten Entwurf die Bilder aus `get_creative_direction` sichten. Fehlende Originale, unbestätigte Fakten und neu zu entwickelnde Motive getrennt behandeln.
+
+- Im Modus `preview` entstehen Bildanweisungen und Ebenenvorschauen. Für neue Motive ein autorisiertes Werkzeug im Client oder geeignete Originale verwenden. Falls beides fehlt, vor dem Aufbau nach dem gewünschten Weg fragen.
+- Im Modus `mock` üben Agenten den Ablauf mit synthetischen Testbildern.
+- Im Modus `fal` bereitet der Agent Ideen zunächst kostenlos mit `plan_creative_job` vor. Nur eine ausdrücklich bestätigte, ungesperrte Vorschau über `run_creative_round` starten. `get_visual` versucht zusätzlich zum Bildlink eine verkleinerte Vorschau vom Medienhost zu liefern. Bei fehlender Vorschau erst im Zielwerkzeug sichten. Die Verfügbarkeit des Zugangs belegt weder Guthaben noch die Freigabe eines Auftrags.
+
+Figma benötigt einen eigenen Zugriff. Den entstandenen Frame als Screenshot prüfen und bei Bedarf korrigieren. Eine Layoutskizze bleibt ein Entwurf.

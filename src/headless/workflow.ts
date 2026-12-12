@@ -1,3 +1,4 @@
+import { agentGuide } from "./agent-guide";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { listAssets } from "@/contract/brand-kit";
@@ -322,6 +323,7 @@ async function buildJob(core: CreativeDirection, raw: unknown, visuals?: VisualQ
   const unresolved = [...questions.map((q) => q.field), ...decide];
   const basic = {
     operation: "plan" as const,
+    guide: agentGuide(mode, !!core.projects, job.briefing.mode==="free"),
     saved: false,
     job,
     context,
@@ -369,13 +371,16 @@ async function buildJob(core: CreativeDirection, raw: unknown, visuals?: VisualQ
       ? ["Gewählte Vorlage laden. Nur die gewünschte Änderung ausführen und mit dem Ausgangspunkt vergleichen."]
       : ["Frage anhand der Markenbelege beantworten."]
     : [
+        ...(job.briefing.mode==="free"?[]:["Mit get_creative_direction und includeImages=true die Vorbilder zum konkreten Auftrag ansehen."]),
+        "Benötigte Bilder mit vorhandenen Originalen und verfügbaren Werkzeugen abgleichen. Siehe guide.images.",
         ...(job.briefing.mode === "explore" ? ["Mit plan_research unterschiedliche Ansätze untersuchen."] : []),
         "Zweck und verfügbare Originale prüfen. Nur fehlende kreative Bestandteile neu entwickeln.",
         "Ersten brauchbaren Stand direkt zeigen. Visuell prüfen, bei Alternativen compare_explorations verwenden.",
         ...(job.stage === "concept"
           ? []
           : [
-              "Erst nach Auswahl bei Bedarf prepare_layers einsetzen. Typografie, Fakten und Abmessungen vor der Übergabe prüfen.",
+              ...(visuals ? ["Erst nach Auswahl bei Bedarf prepare_layers einsetzen."] : []),
+              "Typografie, Fakten und Abmessungen vor der Übergabe prüfen.",
             ]),
       ];
   const ready = {

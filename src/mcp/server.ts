@@ -1,3 +1,5 @@
+import { agentGuide, startHere } from "@/headless/agent-guide";
+import { resultImage } from "./image-result";
 import { previewSpec, renderPreview, type PreviewWriter } from "@/headless/preview";
 import { brandProfile, directionLookup } from "@/headless/brand-profile";
 import { jobSpec, planJob, roundSpec, runRound, reviewRound, roundReviewSpec } from "@/headless/workflow";
@@ -59,13 +61,14 @@ const read = { readOnlyHint: true, openWorldHint: false };
 const write = { readOnlyHint: false, idempotentHint: true, openWorldHint: false, destructiveHint: false };
 
 const directorInstructions = [
+  startHere,
   "Leere Listen für Produktionsassets, Feedback oder Messstudien sagen nichts über das Markenprofil aus. " + directionLookup,
   "Planen und Lesen speichern kein Projekt. Nur eine erfolgreiche Antwort von save_project mit neuer Revision bestätigt das Speichern.",
   "Starte kreative Aufträge mit plan_creative_job. Übernimm bekannte Angaben aus Gespräch, Quellen und Projekt. Nutze bei Folgeaufträgen get_project. Frage nie nach bereits vorliegenden Informationen. Eine Antwort kann mehrere Felder klären. Trage klar erkennbare Ziele, Personen und Medien in die passenden Felder ein. Prüfe bei weiteren Wünschen erneut.",
   "Frage dich vor jedem Schritt, welche fehlende Antwort die Idee, die Adressaten oder die Ausführung ändern würde. Prüfe offene Projektpunkte auf Relevanz. Trage zusätzliche Lücken und Widersprüche als requirements ein. Erfrage nur Angaben, die der Auftrag tatsächlich braucht. Optionale Argumente dürfen entfallen. Unbestätigte Angaben weglassen. Für erste Entwürfe dürfen verfügbare Vorschauen als solche gekennzeichnet eingesetzt werden. Druckoriginale erst einfordern, sobald der nächste Schritt davon abhängt. Setze by auf den frühesten Schritt, der davon abhängt. Bei einer unverzichtbaren Bildvorlage also schon vor der betroffenen Studie klären. Prüfe bei Terminen, Angeboten und Handlungsaufforderungen, welche konkreten Fakten gebraucht werden. Keine Fakten erfinden.",
   "Bei ask zuerst belegte Antworten selbst eintragen. Nur verbleibende Fragen kurz in der Sprache des Nutzers stellen. Zusammengehöriges bündeln und konkrete Optionen anbieten. Antwort abwarten. Keinen abhängigen Auftrag starten. Danach job mit der Antwort aktualisieren und erneut prüfen. Spätere Punkte in later als Platzhalter kennzeichnen und vor Produktion klären.",
   "Wenn der Nutzer dir gestalterische Entscheidungen überlässt, kennzeichne sie als delegated. Bei decide selbst wählen und erneut planen. Vor der finalen Übergabe immer mit stage production und allen bisherigen Anforderungen neu prüfen. Fakten und Originaldateien bleiben prüfpflichtig. Free nur auf ausdrücklichen Wunsch. Bei Korrekturen die Vorlage erhalten.",
-  "Nutze get_creative_direction für Belege und bei Bedarf includeImages für Vorbilder. Beschreibe unbekannte Medien über ihre Eigenschaften. Recherchiere bei neuen Richtungen mit plan_research und eigenen Werkzeugen. Übersetze Prinzipien in eine eigene Idee. Begründe prägende Entscheidungen und Abweichungen mit ihren Belegen.",
+  "Nutze get_creative_direction mit includeImages=true bei visuellen Markenaufträgen und betrachte die Vorbilder. Beschreibe unbekannte Medien über ihre Eigenschaften. Recherchiere bei neuen Richtungen mit plan_research und eigenen Werkzeugen. Übersetze Prinzipien in eine eigene Idee. Begründe prägende Entscheidungen und Abweichungen mit ihren Belegen.",
   "Originale, Fakten und neue Entwürfe trennen. Übernimm alle Zeit-, Mengen- und Kostengrenzen in limits. Bei festem Budget ohne Preisgarantie nur Vorschau. Formuliere in ideas nur die freigegebenen Bildanweisungen. Bildrunden nur aus geprüfter Vorschau über run_creative_round und nur nach ausdrücklicher Kostenfreigabe starten. Keine Umgehung über Einzelaufträge.",
   "Bei Bildrunden mit review_creative_round den Stand prüfen. Übernimm neue requirements für die betroffenen Varianten. Fertige Bilder per get_visual ansehen. Den ersten brauchbaren Stand früh zeigen. Varianten selbst sichten und getrennt nach Wirkung, Markentreue, Eigenständigkeit und Lesbarkeit beurteilen. Bei Bedarf compare_explorations verwenden. Nur Schwächen ändern. Erst gewählte Motive mit prepare_layers weiterverarbeiten.",
   "Bei visuellen Entwürfen mit Ebenen preview_project aufrufen und das zurückgegebene PNG ansehen. Nutze den vollständigen snapshot oder einen belegten Projektstand. Kein Browser nötig. Unter resources darf eine Vorschau als pending mit previewId eingebunden werden. Pro Ansicht nur den passenden colorContext wählen. Änderungen am Ergebnis erneut sichten.",
@@ -73,9 +76,15 @@ const directorInstructions = [
 ].join("\n");
 
 export function createMcp(core: CreativeDirection, review = false, visuals?: VisualQueue, figmaToken?: string, studies?: Studies, writePreview?: PreviewWriter) {
+  const guide=agentGuide(visuals?.mode??"preview",!!core.projects);
   const server = new McpServer({ name: "langvas", version: "0.1.0" }, {
-    instructions: directorInstructions,
+    instructions: directorInstructions + "\n" + guide.images.next,
   });
+
+  server.registerTool("get_capabilities", {
+    description:"Start hier. Tatsächlicher Bildmodus und Quellen für Markenwissen, Originale, Referenzbilder, Projekte und Figma. Mit den im Client sichtbaren Tools abgleichen.",
+    inputSchema:z.strictObject({}), annotations:read,
+  },()=>safe(async()=>result(guide)));
 
   server.registerTool("plan_creative_job", {
     description: "Start und Fortsetzung jedes kreativen Auftrags. Liest das Markenprofil und plant ohne zu speichern. Bekannte Angaben strukturiert übernehmen, auftragsspezifische offene Fragen in requirements aufnehmen. Bei ask erst klären. Bei decide selbst entscheiden. Bei ready Richtung nutzen. Mit ideas entsteht eine kostenlose Vorschau ohne Bestellung.",
@@ -94,7 +103,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
     description: "Markenprofil abrufen, auch bei leeren Asset- und Feedbacklisten. Liefert Farben, Schriften und mit includeImages auch passende Bildreferenzen für das Briefing. Jede Entscheidung mit Dimension, Schicht, Stärke, Häufigkeit, Bedeutung, Übertragbarkeit und Belegen. mode on-brand (Standard), explore oder free (nur ausdrücklich, ohne brandId). Erstellt keine Datei und schreibt nichts.",
     inputSchema: briefingSchema.extend({
       view: z.enum(["both", "json", "markdown"]).default("both").describe("both liefert JSON und denselben Inhalt als Text."),
-      includeImages: z.boolean().default(false).describe("Verkleinerte Vorschauen der ausgewählten Markenvorbilder mitsenden."),
+      includeImages: z.boolean().default(true).describe("Verkleinerte Vorschauen der ausgewählten Markenvorbilder mitsenden."),
     }), annotations: read,
   }, ({ view, includeImages, ...briefing }) => safe(async () => {
     const direction = await composeDirection(core, briefing);
@@ -116,7 +125,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
         } catch { previews.missing.push(ref.id); }
       }
     }
-    const response = includeImages && direction.brand ? { ...direction, previews } : direction;
+    const response = { ...direction, ...(includeImages && direction.brand ? {previews} : {}), imageWorkflow: guide.images };
     if (view !== "json") {
       const note = previews.missing.length ? "\nVorschau nicht lesbar für " + previews.missing.join(", ") + "." : "";
       content.unshift({ type: "text", text: renderDirection(direction) + note });
@@ -334,7 +343,7 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
   server.registerTool("prepare_concept", {
     description: "Kostenlose Vorschau einer offenen Bildstudie, eines fehlenden Assets oder eines Gesamtentwurfs. Übernimm das Briefing von get_creative_direction. Wähle je Bestandteil den Spielraum und pro Referenz die Qualität. Nur idea, kreative Teile und die gewählten Bildausschnitte gehen mit den gezeigten Einstellungen ans Modell. Prüfe handoff.missing vor der Produktion.",
     inputSchema: conceptSpec, annotations: read,
-  }, input => safe(async () => result((await planConcept(core,input,visuals?.mode ?? "preview")).preview)));
+  }, input => safe(async () => result({...(await planConcept(core,input,visuals?.mode ?? "preview")).preview, imageWorkflow:guide.images})));
 
   server.registerTool("prepare_visual", {
     description: "Bereitet eine Bildebene vor. creativeMode standardmäßig on-brand. Free ausdrücklich ohne brandId, explore oder on-brand mit brandId. Zeigt Prompt, Bildauswahl und jobId ohne Modellaufruf. Ausschließlich ausgewählte Vorbild-IDs übergeben.",
@@ -376,7 +385,14 @@ export function createMcp(core: CreativeDirection, review = false, visuals?: Vis
     server.registerTool("get_visual", {
       description: "Fragt einen Bildauftrag anhand der jobId und bei Markenaufträgen der brandId ab. Liefert bei Erfolg Bildlink oder lokales Testbild. Löst keine neue Generierung aus.",
       inputSchema: lookupSpec, annotations: { ...read, openWorldHint: paid },
-    }, input => safe(async () => visualResult(await visuals.get(core, input))));
+    }, input => safe(async () => {
+      const out=await visuals.get(core,input);
+      if(!("imageUrl" in out) || typeof out.imageUrl!=="string") return visualResult(out);
+      const image=await resultImage(out.imageUrl);
+      const reply=result({...out,previewDelivered:!!image,...(!image?{next:"Keine Bildvorschau verfügbar. Den verifizierten Link im Zielwerkzeug öffnen und vor Übergabe sichten."}:{})});
+      if(image)reply.content.push(image);
+      return reply;
+    }));
   }
 
   server.registerTool("evaluate_design", {

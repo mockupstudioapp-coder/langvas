@@ -81,3 +81,13 @@ it("weist fehlende Bilddateien einzeln aus und liefert lesbare Vorbilder weiterh
   expect(out.structuredContent).toMatchObject({ previews: { delivered: ["schrift"], missing: ["limonade"] } });
   expect((out.content as { type: string }[]).filter((x) => x.type === "image")).toHaveLength(1);
 });
+it("erklärt ohne Client-Bildmodell die Quellen und verwechselt die Vorschau nicht mit Generierung",async()=>{
+ const caps=await call("get_capabilities",{});
+ expect(caps).toMatchObject({images:{generationAvailable:false,mode:"preview"},sources:{brand:expect.stringContaining("includeImages=true")}});
+ expect(client.getInstructions()).toContain("get_capabilities");
+ const response=await client.callTool({name:"get_creative_direction",arguments:brief});
+ expect(response.content).toContainEqual(expect.objectContaining({type:"image"}));
+ expect(await call("plan_creative_job",{briefing:brief})).toMatchObject({guide:caps});
+ const standalone=await call("plan_creative_job",{briefing:{mode:"free",brief:"Ein Plakat"}});
+ expect(standalone).not.toHaveProperty("guide.sources.brand");
+});
