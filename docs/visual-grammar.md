@@ -1,5 +1,7 @@
 # Eine ungeordnete Figma-Datei als Markenquelle prüfen
 
+[Von Messdaten zur Creative Direction](studies.md) zeigt, wie ein Agent Typografie, Farbpaare und Produktanordnung für ein neues Briefing zusammenführt.
+
 Wenn dein Agent Langvas und Figma lesen kann, gib ihm den Link zur Design-Datei. Nutze in Clients mit MCP-Prompts `onboard_figma` mit dem Argument `url`. Alternativ kannst du dem Agenten diesen Auftrag geben.
 
 > Lies die Figma-Datei inklusive Seitentrennern. Ordne die Quellen mit inspect_figma_sources ein. Vergleiche Titel, Preise und Handlungsaufforderungen je Format mit analyze_visual_grammar. Zeig mir Belege, Widersprüche und offene Entscheidungen mit Links. Ändere nichts in Figma.

@@ -180,6 +180,33 @@ describe("MCP über HTTP", () => {
     expect(response.result.structuredContent.counts.pages).toEqual({ legacy: 1 });
   });
 
+  it("zeigt Studien getrennt von bestätigten Hinweisen und speichert über HTTP keine Rohdaten", async () => {
+    const study = { brandId: "kiosk", pages: [{ id: "p", name: "Live", frames: [{ id: "a", name: "A" }, { id: "b", name: "B" }] }],
+      composition: { layouts: ["a","b"].map(frameId => ({
+        frameId, context: job.application, width: 100, height: 100, layers: [
+          { layerId: frameId, role: "Ground", fill: "#123456", x: 0, y: 0, width: 100, height: 100 },
+        ],
+      })) } };
+    const call = async (name: string, args: object) =>
+      (await (await post("tools/call", { name, arguments: args })).json()).result;
+    const research = { study, intent: "message" };
+    const input = { ...job, research };
+    const out = (await call("get_art_direction", input)).structuredContent;
+    expect(out.studyDirection.direction).toContain("#123456");
+    expect(out.artDirection.learnings).toHaveLength(0);
+    expect((await call("save_direction_study", study)).isError).toBe(true);
+    const core = await localCore(root);
+    const saved = await core.memory.record(propose({ aspect: "color" }));
+    await core.memory.record(judge(saved.entry.id));
+    const updated = (await call("get_art_direction", input)).structuredContent;
+    expect(updated.studyDirection.direction).toBeNull();
+    expect(updated.artDirection.learnings).toHaveLength(1);
+    const preview = (await call("synthesize_direction", { brandId: job.brandId, brief: job.brief,
+      application: job.application, ...research })).structuredContent;
+    expect(preview.approved).toHaveLength(1);
+    expect(preview.direction).toBeNull();
+  });
+
   it("handelt MCP aus und trennt Freigaberechte bei jedem Aufruf", async () => {
     const init = await post("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } });
     expect((await init.json()).result.serverInfo.name).toBe("langvas");

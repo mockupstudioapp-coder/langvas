@@ -1,5 +1,7 @@
 # Langvas als Creative Direction Layer
 
+[Von Messdaten zur Creative Direction](studies.md) zeigt, wie ein Agent Typografie, Farbpaare und Produktanordnung für ein neues Briefing zusammenführt.
+
 [Eine Figma-Datei als Markenquelle prüfen](visual-grammar.md) erklärt, wie der MCP Altstände, Vorlagen und Schriftrollen in einer gemischten Datei unterscheidet.
 
 Langvas gibt einem Agenten die Markenentscheidungen, die für ein bestimmtes Briefing zählen. Der Agent entwickelt daraus Entwürfe. Für die Gestaltung kann er ein separat verbundenes Figma nutzen. Zum Ausprobieren reichen Node und der lokale MCP-Server. Die Markenarbeit und die Vorbereitung von Bildern laufen ohne fal. Für die Bildproduktion kann das Team Nano Banana 3 separat aktivieren.

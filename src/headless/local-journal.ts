@@ -5,7 +5,7 @@ import { brandId, type Event, type Journal } from "./memory";
 import { stage, visualKey, visualRecord, type VisualKey, type VisualStore } from "./visual-store";
 
 /** Publish a complete file exclusively, including when two stdio clients share a home. */
-async function publishOnce(root: string, name: string, value: unknown) {
+export async function publishOnce(root: string, name: string, value: unknown) {
   await mkdir(root, { recursive: true, mode: 0o700 });
   const tmp = join(root, randomUUID() + ".tmp");
   await writeFile(tmp, JSON.stringify(value), { flag: "wx", mode: 0o600 });

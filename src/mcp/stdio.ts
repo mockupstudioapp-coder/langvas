@@ -1,3 +1,4 @@
+import { localStudies } from "./studies";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createMcp } from "./server";
 import { localCore, localHome } from "./local";
@@ -5,7 +6,7 @@ import { localVisualStore } from "@/headless/local-journal";
 import { visualQueue } from "@/headless/visual-queue";
 
 async function start() {
-  const server = createMcp(await localCore(), process.argv.includes("--review"), visualQueue(localVisualStore(localHome())), process.env.LANGVAS_FIGMA_TOKEN?.trim());
+  const server = createMcp(await localCore(), process.argv.includes("--review"), visualQueue(localVisualStore(localHome())), process.env.LANGVAS_FIGMA_TOKEN?.trim(), localStudies(localHome()));
   await server.connect(new StdioServerTransport());
 }
 

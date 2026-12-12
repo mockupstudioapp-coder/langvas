@@ -10,6 +10,7 @@
     "test": "vitest run",
     "mcp": "node --import tsx src/mcp/stdio.ts",
     "mcp:review": "node --import tsx src/mcp/stdio.ts --review",
+    "study:import": "node --import tsx scripts/study-import.ts",
     "mcp:demo": "node --import tsx scripts/mcp-demo.ts"
   },
   "engines": {
