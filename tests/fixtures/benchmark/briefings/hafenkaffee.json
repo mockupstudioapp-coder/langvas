@@ -1,0 +1,10 @@
+{
+  "brand": "hafenkaffee",
+  "briefings": [
+    { "id": "t-01", "medium": "Plakat", "mediumStatus": "belegt", "track": "kampagne", "materials": ["logo", "fehlt-lokal"],
+      "request": { "brief": "Plakat für die Winterröstung im Café.", "deliverable": { "medium": "Plakat A2", "format": { "width": 420, "height": 594, "unit": "mm" } },
+        "objective": { "goal": "awareness", "keyMessage": "Röstung mit Hafenwetter" }, "constraints": [], "content": { "mandatory": ["Hafenkaffee"] } }, "flags": [] },
+    { "id": "t-02", "medium": "Landingpage", "mediumStatus": "unbelegt", "track": "retail", "materials": ["logo"],
+      "request": { "brief": "Landingpage für die Winterröstung im Onlineshop.", "deliverable": { "medium": "Landingpage" }, "constraints": [] }, "flags": [] }
+  ]
+}

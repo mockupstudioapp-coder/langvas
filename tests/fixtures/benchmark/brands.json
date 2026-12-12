@@ -1,0 +1,9 @@
+{
+  "$comment": "Testdaten mit der fiktiven Marke Hafenkaffee aus examples/ und einer Marke ohne Profil.",
+  "brands": [
+    { "id": "hafenkaffee", "name": "Hafenkaffee", "identity": "bestätigt", "liveAllowed": true,
+      "profile": { "file": "hafenkaffee.json", "status": "lokal" }, "sources": [{ "what": "Fiktives Marken-Modell", "status": "vorhanden" }], "gaps": [] },
+    { "id": "leer", "name": "Leermarke", "identity": "unbestätigt", "liveAllowed": false,
+      "profile": { "file": "leer.json", "status": "fehlt" }, "sources": [{ "what": "Jede Quelle", "status": "fehlt" }], "gaps": ["Kein Profil."] }
+  ]
+}

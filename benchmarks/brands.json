@@ -1,0 +1,63 @@
+{
+  "$comment": "Stand der Quellen je Marke. Enthält keine Markenregeln und kein Markenmaterial. Private Profile, Materialien und zurückgelegte Referenzen liegen lokal außerhalb von git (siehe docs/creative-benchmarks.md).",
+  "brands": [
+    {
+      "id": "heukelbach",
+      "name": "Heukelbach",
+      "identity": "bestätigt",
+      "liveAllowed": true,
+      "profile": { "file": "heukelbach.json", "status": "lokal", "note": "Marken-Modell A1 (11.12.2026), von Hand aus Jonnys Heukelbach-Design-System übertragen. Liegt nicht im Repository." },
+      "sources": [
+        { "what": "Marken-Modell (Haltung, Farben, Schrift, Bildwelten, Elemente, Produktsprachen)", "status": "vorhanden" },
+        { "what": "Styleguide-PDF und Druckdaten", "status": "fehlt", "note": "Nie gefunden. Das Marken-Modell beruht auf dem kanonischen JSON." },
+        { "what": "Als optimal markierte Vorbilder", "status": "fehlt", "note": "Im Marken-Modell steht noch kein Vorbild. Zurückgelegte Referenzen müssen erst ausgewählt werden." },
+        { "what": "Produktbilder", "status": "fehlt" },
+        { "what": "Bewegung und Video", "status": "offen", "note": "Im System als offene Frage markiert." }
+      ],
+      "productLanguages": [
+        { "id": "dachmarke", "name": "Heukelbach (Dachmarke)", "inProfile": true },
+        { "id": "lebenplus", "name": "LebenPlus", "inProfile": true, "note": "Eigenes CD. Als Unterabschnitt im Marken-Modell, nicht als eigenes Designprofil." },
+        { "id": "suchende", "name": "Für Suchende", "inProfile": true },
+        { "id": "grow", "name": "grow", "inProfile": true },
+        { "id": "darumostern", "name": "DarumOstern", "inProfile": true }
+      ],
+      "gaps": [
+        "Produktsprachen lassen sich über get_creative_direction nicht gezielt ansteuern: productId braucht ein konfiguriertes Portfolio (LANGVAS_BRAND_MAP) und je Sprache ein eigenes Designprofil. Ohne das liefert Langvas die Richtung der Dachmarke.",
+        "Keine zurückgelegten Referenzdesigns ausgewählt."
+      ]
+    },
+    {
+      "id": "pickem",
+      "name": "pick'em",
+      "identity": "bestätigt",
+      "liveAllowed": true,
+      "profile": { "file": "pickem.json", "status": "fehlt", "note": "Kein Marken-Modell. Die Bedingung mit Langvas erhält dann nur Medien- und Gestaltungswissen (mode free) und wird im Bericht getrennt ausgewiesen." },
+      "sources": [
+        { "what": "Öffentliche Pressemappe (Presskit, One-Pager, Pressemitteilung April 2025)", "status": "lokal" },
+        { "what": "Produktbilder je Geschmack (Cola, Mango, Mint, Peach, Strawberry, Watermelon)", "status": "lokal" },
+        { "what": "Rebrand-Logo (SVG) und Rebrand-Video", "status": "lokal", "note": "Ob das Rebrand freigegeben ist, ist offen." },
+        { "what": "Kampagnen- und Retail-Vorbilder (POS, Display, Plakat)", "status": "fehlt" }
+      ],
+      "gaps": [
+        "Marken-Modell fehlt. Es müsste aus Pressemappe, Logo, Produktbildern und Social-Content per Onboarding entstehen.",
+        "Unklar, ob altes oder neues Logo (Rebrand) gilt.",
+        "Keine zurückgelegten Referenzdesigns ausgewählt."
+      ]
+    },
+    {
+      "id": "still-human",
+      "name": "Still Human",
+      "identity": "unbestätigt",
+      "liveAllowed": false,
+      "profile": { "file": "still-human.json", "status": "fehlt", "note": "Kein Marken-Modell, keine Quellen." },
+      "sources": [
+        { "what": "Jede Quelle", "status": "fehlt", "note": "Unter dem Namen gibt es mehrere Marken (u. a. Streetwear-Label, Kreativstudio). Welche gemeint ist, muss Jonny bestätigen. Die Briefings nehmen vorläufig ein kleines Modelabel an." }
+      ],
+      "gaps": [
+        "Identität der Marke unbestätigt. Für den Live-Piloten gesperrt.",
+        "Kein Marken-Modell, keine Materialien, keine Referenzen.",
+        "Prüft vor allem, wie beide Bedingungen mit dünner Quellenlage umgehen."
+      ]
+    }
+  ]
+}

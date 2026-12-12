@@ -1,0 +1,146 @@
+{
+  "brand": "pickem",
+  "$comment": "Kampagnen und Retail. Fakten nur aus der öffentlichen Pressemappe (April 2025). Keine Markenregeln.",
+  "briefings": [
+    {
+      "id": "pk-01", "medium": "City-Light-Plakat", "mediumStatus": "unbelegt", "track": "kampagne",
+      "materials": ["logo", "produkt-watermelon"],
+      "request": {
+        "brief": "Kampagnenplakat für Bahnhöfe und Innenstädte: pick'em als Zahnstocher mit Geschmack bekannt machen, Fokus auf den Geschmack Watermelon.",
+        "deliverable": { "medium": "City-Light-Plakat", "format": { "width": 1185, "height": 1750, "unit": "mm" } },
+        "audience": { "who": "18 bis 35, urban, kennen pick'em vielleicht aus TikTok" },
+        "objective": { "goal": "awareness", "keyMessage": "Make toothpicks the next big thing.", "action": "Im Handel suchen" },
+        "context": { "application": "Kampagne", "viewingDistance": "aus 5 m im Vorbeigehen", "environment": "Hinterleuchtet, neben anderer Werbung" },
+        "constraints": [],
+        "content": { "mandatory": ["pick'em", "Watermelon"], "language": "Deutsch" }
+      },
+      "flags": ["Kein Marken-Modell.", "Unklar, ob altes oder neues Logo gilt."]
+    },
+    {
+      "id": "pk-02", "medium": "City-Light-Plakat", "mediumStatus": "unbelegt", "track": "kampagne",
+      "materials": ["logo", "produkt-cola", "produkt-mango", "produkt-mint"],
+      "request": {
+        "brief": "Plakat zur Ausstrahlung bei Die Höhle der Löwen: Neugier wecken und zeigen, dass alle Löwen einsteigen wollten.",
+        "deliverable": { "medium": "City-Light-Plakat", "format": { "width": 1185, "height": 1750, "unit": "mm" } },
+        "audience": { "who": "TV-Publikum und Social-Media-Nutzer in Deutschland" },
+        "objective": { "goal": "awareness", "keyMessage": "Der Zahnstocher, bei dem alle Löwen einsteigen wollten.", "action": "pick'em ausprobieren" },
+        "context": { "application": "Kampagne", "campaign": "Die Höhle der Löwen", "viewingDistance": "aus 5 m" },
+        "constraints": [{ "kind": "legal", "statement": "Sendername und Sendungslogo nur mit Freigabe verwenden" }],
+        "content": { "mandatory": ["pick'em", "Bekannt aus Die Höhle der Löwen"], "language": "Deutsch" }
+      },
+      "flags": ["Kein Marken-Modell.", "Freigabe für Sendungsbezug nicht dokumentiert."]
+    },
+    {
+      "id": "pk-03", "medium": "Social Story", "mediumStatus": "belegt", "track": "kampagne",
+      "materials": ["logo", "produkt-peach"],
+      "request": {
+        "brief": "Story für Instagram und TikTok, die den Geschmack Peach als Pausen-Begleiter zeigt und zum Swipen bringt.",
+        "deliverable": { "medium": "Instagram Story", "format": { "width": 1080, "height": 1920, "unit": "px", "aspectRatio": "9:16" } },
+        "audience": { "who": "16 bis 28, Community auf TikTok und Instagram" },
+        "objective": { "goal": "conversion", "keyMessage": "Peach. Frisch in jeder Pause.", "action": "Im Shop bestellen" },
+        "context": { "application": "Social Media", "campaign": "Flavours" },
+        "constraints": [{ "kind": "technical", "statement": "Schutzzonen oben und unten für Bedienelemente freihalten" }],
+        "content": { "mandatory": ["pick'em", "Peach"], "language": "Deutsch" }
+      },
+      "flags": ["Kein Marken-Modell. Social-Content existiert, ist aber nicht als Quelle erfasst."]
+    },
+    {
+      "id": "pk-04", "medium": "Social Story", "mediumStatus": "belegt", "track": "kampagne",
+      "materials": ["logo", "produkt-cola", "produkt-mango", "produkt-mint", "produkt-peach", "produkt-strawberry", "produkt-watermelon"],
+      "request": {
+        "brief": "Story-Umfrage: Welcher Geschmack ist dein Favorit? Alle sechs Geschmäcker zeigen und zur Abstimmung einladen.",
+        "deliverable": { "medium": "Instagram Story mit Umfrage", "format": { "width": 1080, "height": 1920, "unit": "px", "aspectRatio": "9:16" }, "traits": { "attention": "interact" } },
+        "audience": { "who": "Bestehende Community" },
+        "objective": { "goal": "engage", "keyMessage": "Sechs Geschmäcker, ein Favorit.", "action": "Abstimmen" },
+        "context": { "application": "Social Media" },
+        "constraints": [{ "kind": "technical", "statement": "Platz für den Umfrage-Sticker lassen" }],
+        "content": { "mandatory": ["Cola", "Mango", "Mint", "Peach", "Strawberry", "Watermelon"], "language": "Deutsch" }
+      },
+      "flags": ["Kein Marken-Modell."]
+    },
+    {
+      "id": "pk-05", "medium": "Thekendisplay", "mediumStatus": "unbelegt", "track": "retail",
+      "materials": ["logo", "produkt-cola", "produkt-mango", "produkt-mint", "produkt-peach", "produkt-strawberry", "produkt-watermelon"],
+      "request": {
+        "brief": "Thekendisplay für Kassenzonen in Kiosken und Tankstellen. Es hält die sechs Geschmäcker und muss als Impulskauf funktionieren.",
+        "deliverable": { "medium": "Thekendisplay aus Karton", "format": { "width": 200, "height": 260, "unit": "mm" }, "traits": { "space": "object", "surroundings": "competitive" } },
+        "audience": { "who": "Kunden an der Kasse", "mindset": "Warten, wenige Sekunden Aufmerksamkeit" },
+        "objective": { "goal": "conversion", "keyMessage": "Zahnstocher mit Geschmack.", "action": "Mitnehmen" },
+        "context": { "application": "Retail", "environment": "Kassenzone neben Kaugummi und Süßwaren", "viewingDistance": "aus 1 m" },
+        "constraints": [{ "kind": "production", "statement": "Stanzform mit Rückwand und Fach, Druck CMYK auf Karton" }],
+        "content": { "mandatory": ["pick'em"], "language": "Deutsch" }
+      },
+      "flags": ["Kein Marken-Modell.", "Stanzform und Packungsmaße fehlen."]
+    },
+    {
+      "id": "pk-06", "medium": "Thekendisplay", "mediumStatus": "unbelegt", "track": "retail",
+      "materials": ["logo", "produkt-mint"],
+      "request": {
+        "brief": "Thekendisplay für Apotheken- und Drogeriekassen, das Mint als Frische nach dem Essen positioniert.",
+        "deliverable": { "medium": "Thekendisplay aus Karton", "format": { "width": 160, "height": 220, "unit": "mm" }, "traits": { "space": "object", "surroundings": "competitive" } },
+        "audience": { "who": "Erwachsene Kundschaft in Drogerien" },
+        "objective": { "goal": "conversion", "keyMessage": "Mint für danach.", "action": "Mitnehmen" },
+        "context": { "application": "Retail", "environment": "Kassenzone neben Pflegeprodukten" },
+        "constraints": [{ "kind": "legal", "statement": "Keine Gesundheitsversprechen" }],
+        "content": { "mandatory": ["pick'em", "Mint"], "language": "Deutsch" }
+      },
+      "flags": ["Kein Marken-Modell.", "Stanzform fehlt."]
+    },
+    {
+      "id": "pk-07", "medium": "Shop-Banner", "mediumStatus": "unbelegt", "track": "retail",
+      "materials": ["logo", "produkt-cola", "produkt-mango", "produkt-mint", "produkt-peach", "produkt-strawberry", "produkt-watermelon"],
+      "request": {
+        "brief": "Hero-Banner für den Markenshop auf einem großen Online-Marktplatz: alle Geschmäcker zeigen und Vertrauen für den Erstkauf schaffen.",
+        "deliverable": { "medium": "Marktplatz-Markenshop Hero-Banner", "format": { "width": 3000, "height": 600, "unit": "px" }, "traits": { "surroundings": "competitive" } },
+        "audience": { "who": "Online-Käufer, vergleichen Angebote" },
+        "objective": { "goal": "conversion", "keyMessage": "Sechs Geschmäcker. Ein neuer Alltagsbegleiter.", "action": "Probierset kaufen" },
+        "context": { "application": "E-Commerce" },
+        "constraints": [{ "kind": "technical", "statement": "Mobil wird links und rechts beschnitten, Kerninhalt mittig" }],
+        "content": { "mandatory": ["pick'em"], "language": "Deutsch" }
+      },
+      "flags": ["Kein Marken-Modell.", "Plattformvorgaben des Marktplatzes nicht hinterlegt."]
+    },
+    {
+      "id": "pk-08", "medium": "Shop-Banner", "mediumStatus": "unbelegt", "track": "retail",
+      "materials": ["logo", "produkt-strawberry"],
+      "request": {
+        "brief": "Banner für eine Aktionswoche im Online-Shop: Strawberry im Angebot, Dringlichkeit ohne Billig-Look.",
+        "deliverable": { "medium": "Shop-Banner", "format": { "width": 1920, "height": 700, "unit": "px", "variants": ["Mobil 1080 × 1080"] } },
+        "audience": { "who": "Bestandskunden und Neukunden im Shop" },
+        "objective": { "goal": "conversion", "keyMessage": "Strawberry-Woche.", "action": "Jetzt sichern" },
+        "context": { "application": "E-Commerce", "campaign": "Aktionswoche" },
+        "constraints": [],
+        "content": { "mandatory": ["pick'em", "Strawberry"], "language": "Deutsch" }
+      },
+      "flags": ["Kein Marken-Modell.", "Rabatthöhe und Zeitraum fehlen."]
+    },
+    {
+      "id": "pk-09", "medium": "Regal-Wobbler", "mediumStatus": "unbelegt", "track": "retail",
+      "materials": ["logo"],
+      "request": {
+        "brief": "Regal-Wobbler, der im Süßwaren- oder Kaugummiregal auf pick'em als neue Kategorie aufmerksam macht.",
+        "deliverable": { "medium": "Regal-Wobbler", "format": { "width": 100, "height": 100, "unit": "mm" }, "traits": { "space": "object", "surroundings": "competitive" } },
+        "audience": { "who": "Supermarktkunden", "knows": "Kennen Zahnstocher mit Geschmack nicht" },
+        "objective": { "goal": "awareness", "keyMessage": "Neu: Zahnstocher mit Geschmack.", "action": "Ins Regal schauen" },
+        "context": { "application": "Retail", "environment": "Regal mit vielen bunten Packungen", "viewingDistance": "aus 2 m" },
+        "constraints": [{ "kind": "production", "statement": "Rund oder gestanzt, beidseitig bedruckt" }],
+        "content": { "mandatory": ["pick'em", "Neu"], "language": "Deutsch" }
+      },
+      "flags": ["Kein Marken-Modell."]
+    },
+    {
+      "id": "pk-10", "medium": "Regal-Wobbler", "mediumStatus": "unbelegt", "track": "retail",
+      "materials": ["logo", "produkt-watermelon"],
+      "request": {
+        "brief": "Wobbler zur Ausstrahlung bei Die Höhle der Löwen, der im Regal auf den TV-Auftritt hinweist.",
+        "deliverable": { "medium": "Regal-Wobbler", "format": { "width": 100, "height": 100, "unit": "mm" }, "traits": { "space": "object", "surroundings": "competitive" } },
+        "audience": { "who": "Supermarktkunden, die die Sendung gesehen haben könnten" },
+        "objective": { "goal": "conversion", "keyMessage": "Bekannt aus Die Höhle der Löwen.", "action": "Mitnehmen" },
+        "context": { "application": "Retail", "campaign": "Die Höhle der Löwen" },
+        "constraints": [{ "kind": "legal", "statement": "Sendungslogo nur mit Freigabe verwenden" }],
+        "content": { "mandatory": ["pick'em", "Bekannt aus Die Höhle der Löwen"], "language": "Deutsch" }
+      },
+      "flags": ["Kein Marken-Modell.", "Freigabe für Sendungsbezug nicht dokumentiert."]
+    }
+  ]
+}

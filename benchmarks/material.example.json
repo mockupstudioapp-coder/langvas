@@ -1,0 +1,10 @@
+{
+  "$comment": "Vorlage für .benchmarks/material/<marke>/freigabe.json (nicht in git). Dateien liegen daneben, zurückgelegte Referenzen in zurueckgelegt/.",
+  "materials": [
+    { "id": "logo", "file": "logo.svg", "kind": "logo", "note": "Freigegebene Originaldatei" },
+    { "id": "produkt-watermelon", "file": "Watermelon.png", "kind": "produkt" }
+  ],
+  "holdout": [
+    { "id": "beispiel-vorbild", "file": "beispiel.jpg", "note": "Gleiche ID wie das Vorbild im Marken-Modell, damit Langvas es nicht in die Richtung gibt." }
+  ]
+}

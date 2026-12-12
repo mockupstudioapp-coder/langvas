@@ -1,0 +1,7 @@
+{
+  "$comment": "Kleiner Live-Pilot: drei Briefings, je zwei Bilder. Startet nur mit --ja-kostenpflichtig und FAL_KEY. Ohne diese Angabe zeigt `npm run bench -- pilot` nur Plan und Kostenschätzung.",
+  "briefings": ["hb-01", "hb-07", "pk-05"],
+  "limitUsd": 2.0,
+  "estimateUsd": 0.25,
+  "maxAttempts": 1
+}
