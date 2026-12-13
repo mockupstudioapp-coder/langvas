@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { reviewLink, variantEvidence } from "./variant-schema";
 import { learning } from "./learning-schema";
+import { insightFact } from "./insight-schema";
 import { aspectSchema } from "@/contract/exemplars";
 
 export const brandId = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/);
@@ -57,9 +58,11 @@ export const rememberedImage = z.strictObject({
   digest: z.string().regex(/^[a-f0-9]{64}$/),
   avoid: z.string().trim().min(1).max(320),
   allowModel: z.boolean(),
-  source: z.enum(["reference","project","job"]),
+  source: z.enum(["reference","project","job","onboarding"]),
+  takes: z.array(aspectSchema).max(7).optional().describe("Welche Qualitäten das Bild vorgibt."),
+  notFor: z.array(aspectSchema).max(7).optional().describe("Wofür das Bild ausdrücklich kein Vorbild ist."),
 });
-const storedFeedback = feedback.extend({ visual: rememberedImage.optional(), review:reviewLink.optional(), why:z.string().trim().min(1).max(500), learning:learning.optional() });
+const storedFeedback = feedback.extend({ visual: rememberedImage.optional(), review:reviewLink.optional(), why:z.string().trim().min(1).max(500), learning:learning.optional(), insight:insightFact.optional() });
 export const eventSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("propose"), at: z.iso.datetime(), data: storedFeedback }),
   z.strictObject({ kind: z.literal("decide"), at: z.iso.datetime(), data: decision }),
@@ -129,7 +132,7 @@ function apply(entries: Map<string, Entry>, event: Event) {
 }
 
 const key = (s?: string) => s?.trim().toLowerCase().normalize("NFC");
-function scopeKey(s: Entry["scope"]) {
+export function scopeKey(s: Entry["scope"]) {
   return JSON.stringify([s.level, s.productId, key(s.medium), s.level !== "brand" && key(s.application),
     s.level === "campaign" && key(s.campaign)]);
 }

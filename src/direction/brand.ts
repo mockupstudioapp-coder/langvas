@@ -4,7 +4,7 @@ import { aspects } from "@/contract/exemplars";
 import { asExemplars } from "@/design-system/direction";
 import type { Entry } from "@/headless/memory";
 import { modules, normalize, type Family } from "./modules";
-import type { Briefing, Decision, Dimension, Evidence, MediumProfile, Significance, Strength, Transfer } from "./schema";
+import { dimensions, type Briefing, type Decision, type Dimension, type Evidence, type MediumProfile, type Significance, type Strength, type Transfer } from "./schema";
 import { traitDistance, type Traits } from "./traits";
 
 const strengthOf: Record<Weight, Strength> = { always: "strong", mostly: "lean", sometimes: "option", rarely: "option", never: "avoid" };
@@ -299,17 +299,21 @@ export function applicableLearnings(entries: Entry[], brand: string, b: Briefing
     // An approved image exemplifies one relationship. It is never a rule.
     if(e.visual)continue;
     const fact = e.learning;
-    const transfer: Transfer = s.medium || s.productId || ((fact || e.review) && s.level === "campaign") ? "local" : s.level === "brand" ? "portable" : "translate";
-    applied.push({ id: "m-" + e.id, dimension: aspectDimension[e.aspect], layer: s.level === "brand" && !s.productId ? "brand" : "context",
-      strength: e.review ? "lean" : fact ? fact.strength ?? "option" : "strong", transfer,
-      significance: e.review ? "supporting" : fact?.significance ?? "core",
-      significanceReason:fact ? e.why : "Von einem Menschen freigegeben.", confidence:"high",
+    // Onboarding knowledge keeps its own dimension, strength and significance. Frequency stays a separate axis.
+    const ins = e.insight;
+    const transfer: Transfer = s.medium || s.productId || ins?.kind === "exception" || ((fact || e.review) && s.level === "campaign") ? "local" : s.level === "brand" ? "portable" : "translate";
+    applied.push({ id: "m-" + e.id, dimension: ins && ins.dimension in dimensions ? ins.dimension as Dimension : aspectDimension[e.aspect],
+      layer: s.level === "brand" && !s.productId ? "brand" : "context",
+      strength: e.review ? "lean" : ins ? ins.strength ?? (ins.kind === "fixed-value" ? "fixed" : ins.kind === "exception" ? "option" : "lean") : fact ? fact.strength ?? "option" : "strong", transfer,
+      significance: e.review ? "supporting" : ins ? ins.significance ?? "supporting" : fact?.significance ?? "core",
+      significanceReason: fact || ins ? e.why : "Von einem Menschen freigegeben.", confidence:"high",
       ...(fact ? {frequency:fact.frequency.observed+" von "+fact.frequency.measured+" gemessenen Beispielen",
         learning:fact} : {}),
+      ...(ins?.frequency ? {frequency:ins.frequency.observed+" von "+ins.frequency.measured+" Beispielen im Onboarding"} : {}),
       statement: e.proposal, rationale: e.why + (e.mode === "explore" ? " Stammt aus einer experimentellen Richtung und wurde danach freigegeben." : ""),
       latitude: transfer === "translate" ? "Aus einem früheren Auftrag. Für dieses Medium sinngemäß übertragen." : undefined,
       ...(e.review ? { review:e.review } : {}),
-      evidence: [{ kind: "memory", ref: e.id, note: (fact ? fact.source+" · "+fact.locator : e.designId) + " v" + e.version }] });
+      evidence: [{ kind: "memory", ref: e.id, note: (fact ? fact.source+" · "+fact.locator : ins?.evidence[0] ? ins.evidence[0].source+" · "+ins.evidence[0].locator : e.designId) + " v" + e.version }] });
   }
   // Spezifischer vor allgemein.
   const level = (d: Decision) => (d.layer === "context" ? 0 : 1);

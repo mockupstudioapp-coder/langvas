@@ -65,6 +65,8 @@ export function recallImages(matched: Entry[], brief: Briefing) {
       take: e.proposal,
       why: e.why,
       avoid: visual.avoid,
+      ...(visual.takes?.length ? { takes: visual.takes } : {}),
+      ...(visual.notFor?.length ? { notFor: visual.notFor } : {}),
       match: { scope: e.scope, shared },
       allowModel: visual.allowModel,
       digest: visual.digest,

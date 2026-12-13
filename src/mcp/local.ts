@@ -1,3 +1,4 @@
+import { refreshArchitecture } from "@/onboarding/architecture";
 import {localFaces,localPreviewFonts} from "@/headless/fonts";
 import { readFile, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -12,6 +13,8 @@ import { CreativeDirection } from "@/headless/creative";
 import { localProjects } from "@/headless/projects";
 import { localJournal } from "@/headless/local-journal";
 import { BrandMemory } from "@/headless/memory";
+import { publishOnce } from "@/headless/local-journal";
+import { localOnboarding } from "@/onboarding/store";
 
 export const localHome = () => resolve(process.env.LANGVAS_HOME || join(homedir(), ".langvas"));
 
@@ -34,6 +37,19 @@ export async function localCore(home = localHome()) {
     } else kits.push(BrandKitSchema.parse(value));
   }
   const catalog = fixedCatalog(kits);
+  // Profiles created by the onboarding are added at runtime and written once, never replaced.
+  const installed = new Map<string, import("@/contract/brand-kit").BrandKit>();
+  const { list, get } = catalog;
+  catalog.list = async () => [...await list(), ...[...installed.values()].map(({ id, name }) => ({ id, name }))];
+  catalog.get = async id => installed.get(id) ?? get(id);
+  catalog.install = async raw => {
+    const kit = BrandKitSchema.parse(raw);
+    const before = await catalog.get(kit.id);
+    if (before) return JSON.stringify(before) === JSON.stringify(kit) ? "unchanged" : "conflict";
+    if (!(await publishOnce(join(root, "kits"), kit.id + ".json", kit))) return "conflict";
+    installed.set(kit.id, kit);
+    return "created";
+  };
   catalog.previewFonts = id=>localPreviewFonts(root,id);
   catalog.assetImage = async (id,src) => {
     const kit = await catalog.get(id);
@@ -52,5 +68,7 @@ export async function localCore(home = localHome()) {
     if (!/^[\w-]+\.(jpg|jpeg|png|webp)$/i.test(src)) return null;
     return readFile(join(root, "references", id, src));
   };
-  return new CreativeDirection(catalog, new BrandMemory(localJournal(root)), undefined, localProjects(root));
+  const core = new CreativeDirection(catalog, new BrandMemory(localJournal(root)), undefined, localProjects(root), localOnboarding(root));
+  await refreshArchitecture(core);
+  return core;
 }

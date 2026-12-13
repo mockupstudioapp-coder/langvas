@@ -15,7 +15,8 @@
     "font:import": "node --import tsx scripts/font-import.ts",
     "font:proof": "node --import tsx scripts/type-proof.ts",
     "mcp:demo": "node --import tsx scripts/mcp-demo.ts",
-    "direction:demo": "node --import tsx scripts/direction-demo.ts"
+    "direction:demo": "node --import tsx scripts/direction-demo.ts",
+    "brand:onboard": "node --import tsx scripts/brand-onboard.ts"
   },
   "engines": {
     "node": ">=20"
