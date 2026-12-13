@@ -121,6 +121,9 @@ export function profileKit(name: string, brand: string, items: Item[]): { kit?: 
   const familyOf = (i: Item) => label(i.fact.subject!).replace(/\b\p{L}/gu, c => c.toUpperCase());
   const display = fonts.find(f => /head|title|titel|display/.test(f.fact.role ?? "")) ?? fonts[0];
   const body = fonts.find(f => /body|text|fließ|copy/.test(f.fact.role ?? "")) ?? display;
+  const additionalFonts = fonts.filter(f => f !== display && f !== body).map(f => ({
+    family: familyOf(f), role: f.fact.role || "unspecified", weights: [],
+  }));
   const palette: Record<string, string> = {};
   colors.forEach((c, n) => { palette[(c.fact.role && /^[a-z-]+$/.test(c.fact.role) ? c.fact.role : "farbe") + "-" + (n + 1)] = label(c.fact.subject!).toUpperCase(); });
   const principles = items.filter(i => i.kind === "principle" || (i.kind === "fixed-value" && !i.fact.subject)).map(i => i.proposal);
@@ -128,6 +131,7 @@ export function profileKit(name: string, brand: string, items: Item[]): { kit?: 
   const kit = {
     id: brand, name, isDesignSystem: true, colors: palette, pairings: [],
     fonts: { display: { family: familyOf(display), weights: [] }, body: { family: familyOf(body), weights: [] } },
+    ...(additionalFonts.length ? { additionalFonts } : {}),
     logo: { wordmark: name }, voice, assets: { logos: [], photos: [], mascots: [], products: [], illustrations: [] }, examples: [],
     directionProfile: { worlds: [], media: [], colors: colors.map((c, n) => ({
       name: label(c.fact.subject!).toUpperCase(), color: Object.keys(palette)[n], role: c.fact.role ?? "offen", confidence: c.fact.confidence,

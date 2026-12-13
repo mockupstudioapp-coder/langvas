@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { listAssets, type BrandKit } from "@/contract/brand-kit";
 import type { UniversalDirection } from "./compose";
 import type { Decision } from "./schema";
@@ -24,6 +25,10 @@ export function imageCues(d: UniversalDirection, kit: BrandKit | null) {
     const label = role === "display" ? "Titel" : "Lesetext";
     add("type:" + role, label, label + " · " + [font.family, font.weights.join("/")].filter(Boolean).join(" "));
   }
+  for (const { role, family, weights } of kit.additionalFonts ?? []) {
+    const key = createHash("sha256").update(JSON.stringify([role, family, weights])).digest("hex").slice(0, 16);
+    add("type:" + key, role, role + " · " + [family, weights.join("/")].filter(Boolean).join(" "));
+  }
   for (const w of kit.directionProfile?.worlds ?? []) {
     if (w.prompt && d.decisions.some(a => a.id === "b-world-" + w.id && a.strength !== "avoid"))
       add("world:" + w.id, w.name, w.prompt);
@@ -48,7 +53,7 @@ function signal(a: Decision) {
   };
 }
 
-export function creativeComponents(d: UniversalDirection, kit: BrandKit | null) {
+export function creativeComponents(d: UniversalDirection, kit: BrandKit | null, full = false) {
   const b = d.briefing.given;
   const brand = d.decisions.filter(a => a.layer === "brand" || a.layer === "context");
   const fromMemory = (a: Decision) => a.evidence.some(e => e.kind === "memory");
@@ -58,7 +63,7 @@ export function creativeComponents(d: UniversalDirection, kit: BrandKit | null) 
   const order = (a: Decision) => a.strength === "avoid" || a.strength === "fixed" ? 0
     : a.layer === "context" ? 1 : a.significance === "signature" ? 2 : a.strength === "strong" ? 3 : 4;
   const select = (items: Decision[], count: number) =>
-    items.sort((a, b) => order(a) - order(b)).slice(0, count).map(signal);
+    items.sort((a, b) => order(a) - order(b)).slice(0, full ? items.length : count).map(signal);
   const required = new Set(b.content?.assets);
   const assets = kit ? listAssets(kit).filter(a => a.approval === "approved" && a.src) : [];
   return {
@@ -73,11 +78,23 @@ export function creativeComponents(d: UniversalDirection, kit: BrandKit | null) 
       id: d.brand.id, name: d.brand.name, productId: d.brand.productId,
       essence: brand.find(a => a.id === "b-stance" || a.id === "b-essence")?.statement,
       voice: brand.find(a => a.id === "b-voice")?.statement,
-      identity: { colors: kit.colors, fonts: kit.fonts, logo: brand.find(a => a.id === "b-logo")?.statement },
+      identity: {
+        colors: kit.colors, fonts: kit.fonts, additionalFonts: kit.additionalFonts,
+        logo: brand.find(a => a.id === "b-logo")?.statement,
+      },
+      ...(full ? {
+        // The recorded usage of a style is context, not a prescribed layout.
+        worlds: kit.directionProfile?.worlds.filter(w => w.weight !== "never").map(({ id, name, look, when, never }) => ({
+          id: "b-world-" + id, name, look, when, never,
+        })),
+        colorRoles: kit.directionProfile?.colors,
+        pairings: kit.pairings,
+        mediaExamples: kit.directionProfile?.media.filter(m => m.status !== "missing"),
+      } : {}),
       patterns: select(patterns, 6),
       learnings: select(memory, 4),
-      more: { patterns: Math.max(0, patterns.length - 6), learnings: Math.max(0, memory.length - 4) },
-      originals: assets.filter(a => required.has(a.id) || a.kind === "logo").map(({id, name, kind}) => ({id, name, kind})),
+      more: { patterns: full ? 0 : Math.max(0, patterns.length - 6), learnings: full ? 0 : Math.max(0, memory.length - 4) },
+      originals: assets.filter(a => full || required.has(a.id) || a.kind === "logo").map(({id, name, kind}) => ({id, name, kind})),
       missing: [...required].filter(id => !assets.some(a => a.id === id)),
       references: d.references,
       visualMemory: d.visualMemory.map(({ id, take, avoid, notFor, allowModel }) => ({ id, take, avoid, notFor, allowModel })),
@@ -88,7 +105,7 @@ export function creativeComponents(d: UniversalDirection, kit: BrandKit | null) 
       ...(d.brand ? [
         "Wähle passende Merkmale. Exakte Werte bei Verwendung beibehalten. Ohne Produktauftrag keine Variante ergänzen.",
         "Für Bildaufträge nur gewählte brandCues-IDs und Bildreferenzen mit take übergeben. Die Idee und die Übertragung liegen bei dir.",
-        "Bei Bedarf alle Belege mit view=json und verfügbare Dateien mit list_brand_assets abrufen.",
+        "Mit view=repertoire alle zugänglichen Merkmale und Vorbilder durchsuchen. Bis zu drei Bilder pro Abruf mit previewIds ansehen. Belege über view=json abrufen.",
       ] : []),
     ],
   };

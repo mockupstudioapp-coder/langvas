@@ -19,7 +19,7 @@ function exploreDimensions(b: Briefing, decisions: Decision[], relevant: Set<Dim
     .sort((a, z) => evidence(a) - evidence(z) || explorable.indexOf(a) - explorable.indexOf(z)).slice(0, 2);
 }
 
-export async function composeDirection(core: Core, raw: unknown) {
+export async function composeDirection(core: Core, raw: unknown, options: { allReferences?: boolean } = {}) {
   const b = briefingSchema.parse(raw);
   const review = reviewBriefing(b);
   const { medium, goal } = review;
@@ -74,6 +74,12 @@ export async function composeDirection(core: Core, raw: unknown) {
     if (b.mode === "explore") explored = exploreDimensions(b, decisions, relevant);
     references = selectReferences(kit, families, text, b.context?.application, explored);
     visualMemory = recallImages(learned.matched.filter(e=>!e.visual?.sourceScope || mentions(e.visual.sourceScope,text)), b);
+    // Only the default presentation has a shortlist. Grants and scope are
+    // resolved above for both direct access and subsequent model requests.
+    if (!options.allReferences) {
+      references = references.slice(0, 3);
+      visualMemory = visualMemory.slice(0, 2);
+    }
     memory = { revision, applied: learned.applied.map(d => d.evidence[0].ref), skipped: learned.skipped };
     brand = { id: kit.id, ...(productId ? { productId } : {}), name: kit.name, palette: own.palette, ...(kit.colorContexts ? {colorContexts:kit.colorContexts} : {}), fonts: { display: kit.fonts.display.family, body: kit.fonts.body.family } };
   } else {

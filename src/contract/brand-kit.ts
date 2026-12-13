@@ -133,6 +133,12 @@ export const BrandKitSchema = z.object({
     display: z.object({ family: z.string(), weights: z.array(z.number()) }),
     body: z.object({ family: z.string(), weights: z.array(z.number()) }),
   }),
+  /** Weitere Markenschriften. Freie Rollen beschreiben den bisherigen Einsatz. */
+  additionalFonts: z.array(z.object({
+    family: z.string().trim().min(1),
+    role: z.string().trim().min(1),
+    weights: z.array(z.number()),
+  })).optional(),
   logo: z.object({ wordmark: z.string() }),
   voice: z.array(z.string()),
   assets: AssetsSchema.default({ logos: [], photos: [], mascots: [], products: [], illustrations: [] }),

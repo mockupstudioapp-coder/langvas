@@ -4,6 +4,8 @@
 
 [Aufträge klären, Entwürfe entwickeln und prüfen](creative-workflow.md) erklärt den Einstieg mit `plan_creative_job`, die Rückfragen im Gespräch und optionale Bildrunden.
 
+[Creative Direction mit Astra](creative-workflow.md#creative-direction-mit-astra) erklärt den optionalen Modellaufruf aus jedem MCP-Client. Der Client kann die Markenbausteine auch selbst kombinieren.
+
 [Offene Entwürfe und Projektstände](creative-projects.md) beschreibt die Arbeit mit generierten Assets, gemeinsamen Ressourcen und editierbaren Ansichten.
 
 [Universelle Creative Direction für jedes Medium](universal-direction-api.md) beschreibt `get_creative_direction`. Die A4-Werkzeuge unten sind der bisherige Sonderfall.

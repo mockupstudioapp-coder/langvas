@@ -1,4 +1,6 @@
+import { localDirectorClaim } from "@/headless/director-claims";
 import { localPreviewWriter } from "./preview-writer";
+import { astraDirector } from "@/headless/astra";
 import { localStudies } from "./studies";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createMcp } from "./server";
@@ -7,7 +9,10 @@ import { localVisualStore } from "@/headless/local-journal";
 import { visualQueue } from "@/headless/visual-queue";
 
 async function start() {
-  const server = createMcp(await localCore(), process.argv.includes("--review"), visualQueue(localVisualStore(localHome())), process.env.LANGVAS_FIGMA_TOKEN?.trim(), localStudies(localHome()), localPreviewWriter(process.env.LANGVAS_PREVIEW_DIR));
+  const generate = astraDirector();
+  const server = createMcp(await localCore(), process.argv.includes("--review"), visualQueue(localVisualStore(localHome())),
+    process.env.LANGVAS_FIGMA_TOKEN?.trim(), localStudies(localHome()), localPreviewWriter(process.env.LANGVAS_PREVIEW_DIR),
+    generate ? { generate, claim: localDirectorClaim(localHome()) } : undefined);
   await server.connect(new StdioServerTransport());
 }
 

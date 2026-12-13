@@ -136,7 +136,8 @@ export function brandDecisions(x: BrandInput) {
 
   // Typografie: Schriften fest, Titelbau teils portabel, Größe muss übersetzt werden.
   const fonts = e?.fixed.fonts.map(f => f.family + " (" + f.role + (f.weights.length ? ", " + f.weights.join("/") : "") + ")")
-    ?? [kit.fonts.display.family + " (Titel)", kit.fonts.body.family + " (Text)"];
+    ?? [kit.fonts.display.family + " (Titel)", kit.fonts.body.family + " (Text)",
+      ...(kit.additionalFonts ?? []).map(f => f.family + " (" + f.role + ")")];
   add({ id: "b-fonts", dimension: "typography", strength: "fixed", transfer: "portable", confidence: "high",
     statement: "Schriften: " + fonts.join(", ") + ".", rationale: "Feste Markenwerte.",
     latitude: "Verfügbarkeit und Lizenz im Zielwerkzeug prüfen. Ersatzschriften nur zur Entscheidung vorlegen.", evidence: [ev("fixed.fonts")] });
@@ -266,7 +267,7 @@ export function selectReferences(kit: BrandKit, families: Family[], text: string
     const borrow = r.focus.filter(f => !explore.includes(aspectDimension[f]) && (same || portable.has(f)));
     const translate = r.focus.filter(f => !borrow.includes(f));
     return { r, scoped, score, borrow, translate };
-  }).filter(x => x.scoped && (x.borrow.length || x.translate.length)).sort((a, z) => z.score - a.score).slice(0, 3)
+  }).filter(x => x.scoped && (x.borrow.length || x.translate.length)).sort((a, z) => z.score - a.score)
     .map(({ r, borrow, translate }) => ({
       id: r.id, title: r.title, medium: r.medium, why: r.why,
       borrow: borrow.map(a => aspects[a]), translate: translate.map(a => aspects[a]),

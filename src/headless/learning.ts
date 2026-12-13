@@ -30,7 +30,7 @@ export async function checkLearningTarget(core:CreativeDirection, entry:Pick<Ent
     if (!model?.fixed.colors.some(c => key(c.hex) === value))
       throw new DirectionError("Diese Farbe zuerst im Designprofil prüfen und freigeben.");
   }
-  if (fact.role === "family" && !Object.values(kit.fonts).some(f => key(f.family) === value)) {
+  if (fact.role === "family" && ![...Object.values(kit.fonts), ...(kit.additionalFonts ?? [])].some(f => key(f.family) === value)) {
     const model = await core.catalog.essence?.(kit.id);
     if (!model?.fixed.fonts.some(f => key(f.family) === value))
       throw new DirectionError("Diese Schrift zuerst im Designprofil prüfen und freigeben.");

@@ -240,6 +240,8 @@ export async function inspectProject(core: CreativeDirection, key: Key, raw: Sna
   }
   const issues = [...data.open];
   const assets = listAssets(kit);
+  const additionalFonts = kit.additionalFonts ?? [];
+  const families = new Set([...Object.values(kit.fonts), ...additionalFonts].map(f => f.family));
   for (const r of data.resources) {
     if (r.previewId && (r.source !== "pending" || r.jobId || r.locator))
       throw new DirectionError("Vorschau nur für eine offene Ressource ohne eigene Bildquelle verwenden.");
@@ -271,7 +273,7 @@ export async function inspectProject(core: CreativeDirection, key: Key, raw: Sna
       if (l.kind === "image" && !data.resources.some((r) => r.id === l.resource))
         throw new DirectionError("Unbekannte Bildreferenz.");
       if (crossesFrame(l, v)) issues.push(v.id + " · Beschnitt prüfen · " + l.id);
-      if (l.kind === "text" && ![kit.fonts.display.family, kit.fonts.body.family].includes(l.font))
+      if (l.kind === "text" && !families.has(l.font))
         issues.push(v.id + " · Ersatzschrift prüfen · " + l.font);
       if (l.kind === "text") {
         if (l.arc && (Array.from(l.text).length > 80 || l.text.includes("\n") || l.rotation))
@@ -288,8 +290,9 @@ export async function inspectProject(core: CreativeDirection, key: Key, raw: Sna
               " " +
               l.fallback.style,
           );
-        const required = l.role ? [kit.fonts[l.role]] : Object.values(kit.fonts);
-        if (!required.some((f) => f.family === l.font && f.weights.some((w) => w === styleWeight(l.style))))
+        const defaults = l.role ? [kit.fonts[l.role]] : Object.values(kit.fonts);
+        const weight = styleWeight(l.style);
+        if (weight === null || ![...defaults, ...additionalFonts].some(f => f.family === l.font && f.weights.includes(weight)))
           issues.push(v.id + " · Schriftschnitt prüfen · " + l.font + " " + l.style);
       }
       const colors =
