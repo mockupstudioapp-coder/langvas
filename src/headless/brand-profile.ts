@@ -2,7 +2,7 @@ import type { BrandKit } from "@/contract/brand-kit";
 import { asExemplars } from "@/design-system/direction";
 
 export const directionLookup =
-  "Für die Designsprache get_creative_direction mit brandId, brief (inklusive Produktname, falls bekannt) und includeImages=true aufrufen. Erst danach nach fehlenden Markenunterlagen fragen.";
+  "Für die Designsprache get_creative_direction mit brandId, brief (inklusive Produktname, falls bekannt) und für die kompakte Ansicht view=components mit includeImages=true aufrufen. Erst danach nach fehlenden Markenunterlagen fragen.";
 
 // Keep every discovery path informative even if the requested collection is empty.
 // The direction tool selects scoped examples and checks image availability.

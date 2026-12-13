@@ -48,17 +48,45 @@ Der erste Aufruf braucht nur `briefing.brief`. Das folgende Beispiel zeigt den S
 
 Der Client sendet den zurückgegebenen `job` mit den Änderungen an `plan_creative_job` zurück. Er behält frühere Anforderungen bei. Eine beantwortete freie Anforderung erhält beispielsweise `"answer": {"value":"15. Oktober", "source":"Bestätigung im Gespräch"}`. Technische Antworten übernimmt er mit Feldkennung und Wert in `productionAnswers`. Freie Kriterien brauchen jeweils eine eigene Kennung. Offene Punkte aus `later` bleiben im Entwurf sichtbar als Platzhalter. Vor der finalen Übergabe plant der Agent mit `stage: "production"` erneut und prüft Schriften sowie das tatsächliche Arbeitsdokument.
 
-- `create` und `adapt` benötigen ein Ziel und Publikum. Bei `concept` darf die Form offenbleiben. `delegated` gilt ausschließlich für überlassene Entscheidungen zu Ziel, Publikum und Medium.
+- `create` benötigt ein Ziel und Publikum. Bei `adapt` mit einer gewählten Vorlage reichen die Vorlage und die gewünschte Änderung für den Einstieg. Ändert sich etwa die Zielgruppe und ist das entscheidend, trägt der Agent die Frage in `requirements` ein. Bei `concept` darf die Form offenbleiben. `delegated` gilt ausschließlich für überlassene Entscheidungen zu Ziel, Publikum und Medium.
 - `correct` braucht eine Vorlage. Eine einzelne vorhandene Ansicht genügt. Bei mehreren Ansichten wählt der Agent anhand des Auftrags oder fragt nach. Eine externe Vorlage heißt etwa `"source": {"external":"Dateianhang im Chat"}`. Für `correct` und `advice` ist keine neue Bildrunde vorgesehen.
 - Die Marke ist standardmäßig aktiv. Produkt und Profil müssen zusammenpassen. `free` ist eine bewusste Auswahl ohne Markenabruf oder gespeichertes Markenprojekt.
 - Der MCP prüft strukturierte Angaben. Der Client muss Widersprüche im Freitext, noch fehlende Fakten und die Bedeutung für die Aufgabe erkennen und in `requirements` eintragen. Er stellt die Fragen im Gespräch. Die Quellenangabe dokumentiert seine Prüfung. Die Planung speichert weder Gespräch noch Markenwissen. Bei einem Clientwechsel muss der Arbeitsstand mitgegeben oder aus einem beauftragten Projekt wiederhergestellt werden.
+
+## Gestaltung nach einer Vorlage
+
+„Nimm das Raster aus dem Anhang für unser nächstes Plakat.“ Dafür kann der Agent die bereitgestellte Datei direkt im Zielwerkzeug bearbeiten. Er holt sich mit `get_creative_direction`, `view: "components"` und `includeImages: true` die passenden Markenbausteine. Die Vorlage gehört zum Projekt. Sie wird durch die Verwendung weder zum Markenvorbild noch zu einer gelernten Regel.
+
+Beispiel für `plan_creative_job` mit einer Vorlage und einem zusätzlichen Bildmotiv:
+
+```json
+{
+  "task": "adapt",
+  "source": { "external": "Plakat im Chat" },
+  "project": "kiosk-sommer",
+  "briefing": {
+    "brandId": "kiosk",
+    "brief": "Übertrage das Raster auf unser Sommerplakat für den Kiosk.",
+    "deliverable": { "medium": "Plakat" },
+    "references": [{ "use": "template", "note": "Spalten und Bildausschnitt erhalten" }]
+  },
+  "ideas": [{
+    "idea": "Eine Limette wirft einen Schatten in Form einer Welle.",
+    "purpose": "study",
+    "ratio": "2:3",
+    "brandCues": ["palette"]
+  }]
+}
+```
+
+Der Client sieht die Vorlage selbst an und setzt hier das Raster um. Der Bilddienst bekommt nur den Auftrag für das Motiv. Unter `brand.brandCues` in der Komponentenansicht stehen die auswählbaren IDs mit dem genauen Zusatztext. Die Auswahl ist pro Idee optional. `palette` liefert die Kernfarben, `palette:<id>` eine lokale Palette, `type:display` und `type:body` die jeweilige Schrift und `world:<id>` eine für diesen Auftrag passende, im Kit hinterlegte Bildanweisung. Weder der Titel einer Palette noch eine Projekt-URL wird dadurch zur Anweisung. Öffne fremde Links nur im geeigneten Client. Vor der Übermittlung zeigt die Vorschau den tatsächlichen Prompt und die ausgewählten Bildquellen.
 
 ## Optionale Bildrunde
 
 1. Nach der Klärung eine stabile Projektkennung und `ideas` ergänzen. Standardmäßig ist ein Bild vorgesehen, in Explore zwei. `limits.maxImages` erlaubt null bis drei Bilder pro Runde. Für eine neue Richtung kann der Agent mit `plan_research` selbst recherchieren. Nur gezielt ausgewählte Anweisungen und Referenzbilder gehen an das Bildmodell. Interne Angaben aus Antworten und Projekt bleiben außerhalb der Bildanweisung, solange der Agent sie dort nicht selbst einfügt.
 2. `run_creative_round` erhält den unveränderten `job` und die `roundId`. Der Server prüft die Vorschau einschließlich Projektstand, Markenrichtung und Referenzen erneut. Die Runde startet die Aufgaben parallel. Identische Auftrags-IDs werden wiederverwendet. Bei unklarer Übermittlung den Beleg prüfen und keine neue Bestellung auslösen.
 3. `review_creative_round` erhält `jobs` als Liste der Bild-IDs und bei Markenaufträgen die `brandId`. Ein Aufruf prüft den aktuellen Stand. Die IDs in `inspect` sofort mit `get_visual` sichten. Erste brauchbare Ergebnisse zeigen, während weitere Aufgaben laufen. `totalCostUsd` bleibt bei unvollständigen Kostenangaben unbekannt.
-4. Der ausführende Agent beschreibt nach Sichtprüfung Wirkung, Markenpassung, Eigenständigkeit und Ausführung in `observations`. Er begründet pro Bild `keep`, `revise` oder `ask`. Neue Fragen aus `requirements` gelten für die betroffene Variante. Der Server prüft die Angaben strukturell. Er bewertet keine Pixel und lernt aus dieser Selbstkritik keine Markenregeln. Erst nach Auswahl bei Bedarf Ebenen aufbereiten und mit `check_brand_fonts` und `prepare_handoff` prüfen.
+4. Bei Bedarf beschreibt der ausführende Agent nach Sichtprüfung Wirkung, Markenpassung, Eigenständigkeit und Ausführung in `observations`. Er begründet pro Bild `keep`, `revise` oder `ask`. Neue Fragen aus `requirements` gelten für die betroffene Variante. Der Server prüft die Angaben strukturell. Er bewertet keine Pixel und lernt aus dieser Selbstkritik keine Markenregeln. Erst nach Auswahl bei Bedarf Ebenen aufbereiten und mit `check_brand_fonts` und `prepare_handoff` prüfen.
 
 `limits.deadline` setzt den spätesten Start. Laufende Aufträge können länger dauern. Für fal muss der Client die Freigabe für diese Runde einholen und als `allowPaid: true` übergeben. Bei `limits.maxCostUsd` oder einer Budgetvorgabe im Briefing bleibt fal wegen fehlender garantierter Preisobergrenze in der Vorschau. Diese Prüfungen gelten für die neue Bildrunde. Die bestehenden Einzelwerkzeuge und die Ebenenzerlegung bleiben separat aufrufbar. Der Client darf damit keine gesetzten Grenzen umgehen.
 

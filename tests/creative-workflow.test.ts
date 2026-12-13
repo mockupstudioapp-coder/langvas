@@ -131,6 +131,53 @@ it("hält Vorlagen bei Korrekturen auseinander und übernimmt alte Absichten nic
   expect((await planJob(core, { ...fix, task: "create" })).ask[0].field).toBe("briefing.objective");
   expect(await planJob(core, { task: "advice", briefing: brief })).toMatchObject({ status: "ready", maxImages: 0 });
 });
+it("überträgt eine benannte oder eindeutige Projektvorlage ohne neues Strategiebriefing", async () => {
+  const adapt = {
+    task: "adapt",
+    project: key.project,
+    briefing: { ...brief, mode: "explore", deliverable: { medium: "Leuchtobjekt" } },
+  };
+  expect((await planJob(core, adapt)).ask[0].field).toBe("source");
+  await core.projects!.insert(key, 1, snapshot.parse({ intent: "Altes Ziel", views: [view] }));
+  for (const source of [undefined, "a"]) {
+    const plan = await planJob(core, { ...adapt, source });
+    expect(plan).toMatchObject({ status: "ready", job: { source: "a" }, ask: [] });
+    expect(plan.job.briefing.objective).toBeUndefined();
+    expect(plan.job.briefing.audience).toBeUndefined();
+    expect(plan.next).toContain("Vorlage");
+    if (plan.status === "ready") expect(plan.steps.join(" ")).not.toContain("plan_research");
+  }
+  expect((await planJob(core, { ...adapt, source: "unknown" })).ask[0].field).toBe("source");
+  await core.projects!.insert(key, 2, snapshot.parse({ intent: "Altes Ziel", views: [view, { ...view, id: "b" }] }));
+  expect((await planJob(core, adapt)).ask[0].options).toEqual(["a", "b"]);
+  expect(await planJob(core, { ...adapt, source: "b" })).toMatchObject({ status: "ready", job: { source: "b" } });
+});
+it("erhält bei externer Vorlage auftragsspezifische Fragen, Delegation und Produktionsprüfungen", async () => {
+  const adapt = {
+    task: "adapt",
+    source: { external: "Layout aus dem Anhang" },
+    briefing: { ...brief, deliverable: { medium: "Leuchtobjekt" } },
+  };
+  expect(await planJob(core, adapt)).toMatchObject({ status: "ready", ask: [] });
+  const [image] = (await preview({ ...adapt, project: key.project, ideas: [ideas[0]] })).previews;
+  expect(image.settings.system_prompt).toContain("vorgegebenen Aufbau");
+  expect(image.sources).toEqual([]);
+  expect(image.warnings.join(" ")).toContain("Projektvorlagen");
+  expect(JSON.stringify(image.settings)).not.toContain(adapt.source.external);
+  expect(await planJob(core, { ...adapt, delegated: ["objective", "audience"] })).toMatchObject({
+    status: "decide",
+    decide: ["briefing.objective", "briefing.audience.who"],
+  });
+  const required = await planJob(core, { ...adapt, requirements: [{ ...need, by: "draft" }] });
+  expect(required.ask.map((q) => q.field)).toEqual(["requirements.start"]);
+  const production = await planJob(core, {
+    ...adapt,
+    stage: "production",
+    briefing: { ...adapt.briefing, content: { assets: ["unknown"] } },
+  });
+  expect(production.ask[0].field).toBe("briefing.content.assets");
+  expect((await planJob(core, { ...adapt, briefing: brief })).ask[0].field).toBe("briefing.deliverable.medium");
+});
 it("fragt bei offenen Marken und konkurrierenden Produktsprachen und akzeptiert eindeutige Zuordnung", async () => {
   const c = new CreativeDirection(
     core.catalog,

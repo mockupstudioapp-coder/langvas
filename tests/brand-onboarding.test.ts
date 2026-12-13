@@ -185,6 +185,39 @@ describe("Markenarchitektur", () => {
 });
 
 describe("Häufigkeit ist nicht Bedeutung", () => {
+  it("behält die Beleglage einer freigegebenen Tendenz und trennt sie von bestätigten Beziehungen", async () => {
+    const workspaceId = "lichtwerk", nodeId = "lichtwerk-haupt", brandId = "kiosk";
+    await ob.start({ workspaceId, name: "Lichtwerk" });
+    await nodes(workspaceId, lichtwerkNodes);
+    await ob.addSources({ workspaceId, sources: [{
+      id: "figma/LW001", kind: "figma", title: "Lichtwerk",
+      parts: ["1:1", "1:2", "1:3"].map(id => mainPart(id, { accent: LIME, campaign: "Sommer" })),
+    }] });
+    const accent = "color:" + LIME;
+    const relation = { relation: "applied-to", object: "background", polarity: "never" as const };
+    await ob.decide({ workspaceId, ...person, decisions: [
+      { type: "relation", nodeId, relation: { subject: accent, ...relation } },
+    ] });
+    await publish(ob, core, { workspaceId, nodeId, brandId, includeTendencies: true, save: true }, false);
+    const briefing = { brandId, brief: "Schaufenster für das Sommerfest" };
+    const before = await composeDirection(core, briefing);
+    expect(before.decisions.some(d => d.insight?.subject === accent)).toBe(false);
+    for (const { id } of (await core.memory.load(brandId)).entries.values()) {
+      await core.memory.record({ kind: "decide", at: new Date().toISOString(),
+        data: { brandId, id, action: "approve", reason: "Als Orientierung freigegeben." } });
+    }
+    const after = await composeDirection(core, briefing);
+    const lime = after.decisions.filter(d => d.insight?.subject === accent);
+    const tendency = lime.find(d => d.insight?.kind === "tendency");
+    expect(tendency).toMatchObject({
+      strength: "lean", confidence: "medium",
+      insight: { role: "accent", contexts: ["Sommer"], confidence: "medium", basis: expect.arrayContaining(["observed"]),
+        frequency: { observed: 3, measured: 3 }, roleConsistency: 1 },
+    });
+    for (const key of ["workspace", "key", "evidence", "decisionIds"]) expect(tendency?.insight).not.toHaveProperty(key);
+    expect(lime.find(d => d.insight?.kind === "relation")).toMatchObject({ strength: "avoid", insight: { relation } });
+  });
+
   it("erkennt seltene Signaturen und einmalige Farben getrennt", async () => {
     await lichtwerk();
     const before = await state("lichtwerk");

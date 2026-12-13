@@ -74,7 +74,18 @@ Nur `brief` ist Pflicht. Alles andere verbessert das Ergebnis.
 
 Reihenfolge: Angabe im Briefing > Hinweise aus Kontext und Format (z. B. „aus 20 m“, Dauer, „Foyer“, „Projektion“) > Modul > Standardwert. Die Herkunft jedes Werts steht in `medium.traitSources`.
 
+## Kompakte Ansicht für den Entwurf
+
+`get_creative_direction` mit `view: "components"` liefert `langvas.creative-components/v1`. Der Agent wählt die Kombination für den Auftrag selbst.
+
+- `task` enthält Briefing, Pflichtinhalte und Nutzerreferenzen. `references[].use` kann `template` oder `inspiration` sein. `note` hält fest, was übernommen werden soll. Langvas lädt externe URLs nicht automatisch und reicht sie nicht an Bildmodelle weiter.
+- `brand` enthält die Haltung, Stimme, Identität, bis zu sechs Muster und vier passende freigegebene Hinweise. `more` zählt weitere Treffer. `insight` erhält bei Onboarding-Wissen die beobachtete Rolle, den Kontext und die ursprüngliche Sicherheit. Eine Freigabe erhöht diese Sicherheit nicht. Bei `free` ist `brand` leer (`null`).
+- `brand.originals` listet registrierte Originale für Logos und angeforderte Assets mit Freigabe und Dateiverweis. `brand.references` und `brand.visualMemory` sind davon getrennt. `includeImages` liefert die verfügbaren Vorbilder. `brand.brandCues` bietet Textbausteine für die [optionale Bildrunde](creative-workflow.md#gestaltung-nach-einer-vorlage).
+- Für alle Belege und Hinweise die vollständige Ausgabe mit `view: "json"` abrufen.
+
 ## Ausgabe
+
+Bisher gemeinsam ausgegebene Hinweise sind getrennt. `concept.mustCarry` enthält die Pflichtinhalte des Briefings. Markensignaturen und prägende Kontexthinweise stehen unter `concept.anchors`. Exakte Markenwerte gelten bei Verwendung.
 
 `structuredContent` enthält das JSON. Mit `view: "both"` (Standard) kommt dazu dasselbe als JSON-Text und als Markdown.
 
@@ -86,7 +97,7 @@ brand          { id, name, palette[], fonts } oder null bei free
 briefing       { given, assumptions[] }
 medium         { label, known, modules[], traits, traitSources, nearestEvidence? }
 intent         { goal, goalLabel, keyMessage, action, audience, firstImpression }
-concept        { task, mustCarry[], opportunities[], avoid[] }
+concept        { task, mustCarry[], anchors[], opportunities[], avoid[] }
 decisions[]    siehe unten
 freedom        { fixed[], strong[], flexible[], explore[], summary }
 references[]   { id, title, medium, why, borrow[], translate[], note }

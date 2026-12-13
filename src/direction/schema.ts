@@ -67,7 +67,7 @@ export const briefingSchema = z.strictObject({
     assets: z.array(label).max(20).default([]).describe("IDs freigegebener Assets, die vorkommen müssen."),
     language: label.optional(),
   }).optional(),
-  references: z.array(z.strictObject({ note: text, url: z.url().max(2000).optional() })).max(8).default([])
+  references: z.array(z.strictObject({ use: z.enum(["template", "inspiration"]).optional().describe("template für die gewünschte Übernahme, inspiration für eine Anregung. note nennt den Aspekt."), note: text, url: z.url().max(2000).optional() })).max(8).default([])
     .describe("Externe Referenzen aus dem Briefing. Markenvorbilder liefert Langvas selbst."),
   explore: z.strictObject({ dimensions: z.array(dimensionSchema).min(1).max(3) }).optional()
     .describe("Nur bei explore: Dimensionen, die bewusst neu interpretiert werden sollen."),
@@ -98,6 +98,9 @@ export interface Decision {
   significance?: Significance;
   significanceReason?: string;
   learning?: import("@/headless/memory").Entry["learning"];
+  /** Evidence for interpreting the guidance, without identifiers from the onboarding journal. */
+  insight?: Pick<import("@/headless/insight-schema").InsightFact,
+    "kind" | "subject" | "role" | "contexts" | "relation" | "basis" | "confidence" | "frequency" | "roleConsistency">;
   review?: import("@/headless/memory").Entry["review"];
   transfer?: Transfer;
   confidence: Confidence;

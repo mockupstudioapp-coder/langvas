@@ -25,7 +25,8 @@ export function renderDirection(x: UniversalDirection) {
   out.push("## Medium\n" + traitNames.map(k => "- " + traitLabels[k] + ": " + x.medium.traits[k] + (x.medium.traitSources[k] === "default" ? " (angenommen)" : "")).join("\n") +
     (x.medium.modules.length ? "\n- Module: " + x.medium.modules.map(m => m.label).join(", ") : "\n- Kein Modul, das Medium läuft über seine Eigenschaften.") +
     (x.medium.nearestEvidence ? "\n- Verwandtestes belegtes Medium: " + x.medium.nearestEvidence.medium : ""));
-  out.push("## Idee\n" + x.concept.task + (x.concept.mustCarry.length ? "\n\nMuss tragen:\n" + x.concept.mustCarry.map(s => "- " + s).join("\n") : "") +
+  out.push("## Idee\n" + x.concept.task + (x.concept.mustCarry.length ? "\n\nPflichtinhalte\n" + x.concept.mustCarry.map(s => "- " + s).join("\n") : "") +
+    (x.concept.anchors.length ? "\n\nAnregungen für die Wiedererkennung\n" + x.concept.anchors.map(s => "- " + s).join("\n") : "") +
     (x.concept.opportunities.length ? "\n\nChancen:\n" + x.concept.opportunities.map(s => "- " + s).join("\n") : ""));
   const groups = new Map<string, Decision[]>();
   for (const d of x.decisions) groups.set(d.dimension, [...(groups.get(d.dimension) ?? []), d]);

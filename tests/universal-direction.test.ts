@@ -141,7 +141,8 @@ describe("Häufigkeit ist nicht Bedeutung", () => {
     expect(find(web, "b-element-stempel")).toMatchObject({ significance: "supporting" });
     // Dominante Fläche ohne Beleg bleibt unterstützend.
     expect(find(web, "b-color-nebel")?.significance).toBe("supporting");
-    expect(web.concept.mustCarry).toContain(line.statement);
+    expect(web.concept.anchors).toContain(line.statement);
+    expect(web.concept.mustCarry).not.toContain(line.statement);
 
     const shelf = await direct({ brief: "Winterröstung", deliverable: { medium: "Kaffeebeutel" } });
     expect(find(shelf, "b-element-kupferlinie")).toMatchObject({ strength: "strong", frequency: "selten" });
