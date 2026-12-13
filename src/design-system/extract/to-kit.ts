@@ -68,7 +68,11 @@ export function essenceToKit(e: BrandEssence, id: string, fonts: "canvas" | "bra
   const body = e.fixed.fonts.find((f) => /fließtext|body|text|lesen/i.test(f.role) && f !== head) ?? e.fixed.fonts.find((f) => f !== head) ?? head;
   // An external editor may have the original fonts even when Canvas does not.
   const family = e.title.font.family || head.family;
-  const titleWeights = e.fixed.fonts.find(f => f.family === family)?.weights;
+  const titleFont = e.fixed.fonts.find(f => f.family === family);
+  const titleWeights = titleFont?.weights;
+  const additionalFonts = e.fixed.fonts
+    .filter(f => f !== titleFont && f !== body && f.family.trim())
+    .map(f => ({ family: f.family, role: f.role.trim() || "unspecified", weights: f.weights }));
   const display = fonts === "brand"
     ? { family, weights: titleWeights?.length ? titleWeights : [e.title.font.weight], substitute: false }
     : substituteFont(family, "display");
@@ -84,6 +88,7 @@ export function essenceToKit(e: BrandEssence, id: string, fonts: "canvas" | "bra
     colors,
     pairings: [...pairings].map(([background, foreground]) => ({ background, foreground: [...new Set(foreground)] })),
     fonts: { display: { family: display.family, weights: display.weights }, body: { family: bodyFont.family, weights: bodyFont.weights } },
+    ...(additionalFonts.length ? { additionalFonts } : {}),
     logo: { wordmark: e.name },
     voice: [
       e.voice.address && e.voice.address !== "offen" ? `Anrede: ${e.voice.address}` : "",

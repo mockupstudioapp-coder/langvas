@@ -18,11 +18,13 @@ Die Demo nutzt die fiktive Marke [Hafenkaffee](../examples/hafenkaffee.essence.j
 | --- | --- | --- |
 | `review_briefing` | Briefing prüfen: Eigenschaften, Module, Annahmen, höchstens drei Fragen. Liest keine Marke. | nein |
 | `get_creative_direction` | Universelle Richtung für jedes Medium und jeden Modus | nein |
+| `prepare_astra_direction` | Vorschau für die optionale Creative Direction mit Astra | nein |
+| `run_astra_direction` | Ein freigegebener, kostenpflichtiger Gestaltungsvorschlag | Prüfsumme der verwendeten Freigabe |
 | `list_medium_modules` | Module, Eigenschaften-Vokabular, Dimensionen | nein |
-| Prompt `direct_creative` | Führt einen Agenten von Briefing zu zwei Ansätzen | nein |
+| Prompt `direct_creative` | Führt einen Agenten vom Briefing zur Gestaltung | nein |
 | `record_feedback` | jetzt optional mit `scope.medium` und `mode` | Vorschlag |
 
-Empfohlener Ablauf für einen Agenten: `review_briefing` → nur blockierende Fragen klären → bei unbekanntem Medium `deliverable.traits` ergänzen → `get_creative_direction` → umsetzen mit eigenen Werkzeugen (Figma, Code, Bildmodell) → auf Wunsch `record_feedback`.
+Mit `plan_creative_job` beginnen und nur entscheidende Fragen klären. Dann Markenmaterial über `get_creative_direction` abrufen und die Richtung selbst oder mit Astra entwickeln. Zur Umsetzung die passenden Werkzeuge wählen und auf Wunsch Feedback erfassen.
 
 ## Eingabe: das Briefing
 
@@ -82,6 +84,14 @@ Reihenfolge: Angabe im Briefing > Hinweise aus Kontext und Format (z. B. „aus 
 - `brand` enthält die Haltung, Stimme, Identität, bis zu sechs Muster und vier passende freigegebene Hinweise. `more` zählt weitere Treffer. `insight` erhält bei Onboarding-Wissen die beobachtete Rolle, den Kontext und die ursprüngliche Sicherheit. Eine Freigabe erhöht diese Sicherheit nicht. Bei `free` ist `brand` leer (`null`).
 - `brand.originals` listet registrierte Originale für Logos und angeforderte Assets mit Freigabe und Dateiverweis. `brand.references` und `brand.visualMemory` sind davon getrennt. `includeImages` liefert die verfügbaren Vorbilder. `brand.brandCues` bietet Textbausteine für die [optionale Bildrunde](creative-workflow.md#gestaltung-nach-einer-vorlage).
 - Für alle Belege und Hinweise die vollständige Ausgabe mit `view: "json"` abrufen.
+
+## Auswahl über die Empfehlung hinaus
+
+`get_creative_direction` mit `view: "repertoire"` und `includeImages: false` gibt alle im aktuellen Markenkontext verfügbaren Muster, bestätigten Hinweise und Vorbild-IDs zurück. Die Ansicht zeigt auch frühere Verwendungen von Bildwelten, Farbrollen und Medien. Sie dienen als Vergleich. Der Agent entscheidet anhand von Zweck, Publikum, Umgebung und gewünschter Wirkung, welche Merkmale passen.
+
+- Die kompakte Empfehlung umfasst höchstens drei Beispiele aus dem Kit und zwei aus dem Gedächtnis. In `repertoire` bleibt die Zahl der mitgelieferten Bilder standardmäßig genauso klein. Mit `previewIds` und `includeImages: true` gezielt bis zu drei andere Bilder je Abruf sichten. Der Agent kann diese IDs auch in `ideas[].references` auswählen. Die Zuordnung zu Marke, Produkt, Kampagne und Anwendungsbereich gilt weiter. Interne Gedächtnisbilder mit `allowModel: false` bleiben im Client.
+- `brand.identity.additionalFonts` enthält weitere Schriften, Rollen und belegte Schnitte. `brand.brandCues` liefert die zugehörigen IDs. Die Rolle beschreibt den bisherigen Einsatz. Die Verfügbarkeit eines konkreten Schnitts im Zielwerkzeug wird separat geprüft. Ältere Kits ohne diese Angaben können aus der vollständigen Quelle neu erzeugt werden. Der Import überschreibt keine installierten Profile.
+- `brand.worlds` zeigt auch Bildwelten mit anderen typischen Einsatzorten. Nur für den aktuellen Kontext passende vorformulierte Bildanweisungen erscheinen unter `brandCues`. Der Agent kann eine gestalterische Idee in eigenen Worten übertragen.
 
 ## Ausgabe
 
@@ -164,5 +174,5 @@ Ein Objekt in `src/direction/modules.ts` ergänzen: `id`, `label`, `keywords`, o
 ## Grenzen
 
 - Stichworte für Module und Hinweise sind deutsch und englisch und erkennen nicht jede Umschreibung. Agenten sollten `traits` oder `modules` angeben.
-- Langvas ruft kein Sprachmodell auf. Die Idee entwickelt der Agent.
+- Markenwissen und Vorschau bleiben ohne Modellaufruf verfügbar. Für die [Ausarbeitung mit Astra](creative-workflow.md#creative-direction-mit-astra) gelten eigene Voraussetzungen.
 - `prepare_visual` und `evaluate_design` sind noch auf A4 zugeschnitten.

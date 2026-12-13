@@ -105,37 +105,43 @@ export async function fontAudit(core: CreativeDirection, raw: unknown) {
   const { brandId: id, target, sample } = fontQuery.parse(raw);
   const kit = await core.brand(id);
   const inventory = await core.catalog.fonts?.(id, sample);
+  const check = (family: string, weight: number) => {
+    const files = inventory?.faces.filter(
+      (f) =>
+        norm(f.family) === norm(family) &&
+        !f.italic &&
+        (f.range ? weight >= f.range.min && weight <= f.range.max : weight === f.weight),
+    );
+    const matches = target?.filter(
+      (f) => norm(f.family) === norm(family) && !/(italic|oblique)/i.test(f.style) && styleWeight(f.style) === weight,
+    );
+    return {
+      files: files?.map((f) => f.sha256),
+      targetFaces: matches,
+      local: !files
+        ? "unknown"
+        : !files.length
+          ? "missing"
+          : files.some((f) => !f.missingGlyphs.length)
+            ? "available"
+            : "missing-glyphs",
+      target: !matches ? "unknown" : matches.length ? "available" : "missing",
+    };
+  };
   const requirements = Object.entries(kit.fonts).flatMap(([role, { family, weights }]) =>
-    weights.map((weight) => {
-      const files = inventory?.faces.filter(
-        (f) =>
-          norm(f.family) === norm(family) &&
-          !f.italic &&
-          (f.range ? weight >= f.range.min && weight <= f.range.max : weight === f.weight),
-      );
-      const matches = target?.filter(
-        (f) => norm(f.family) === norm(family) && !/(italic|oblique)/i.test(f.style) && styleWeight(f.style) === weight,
-      );
-      return {
-        role,
-        family,
-        weight,
-        files: files?.map((f) => f.sha256),
-        targetFaces: matches,
-        local: !files
-          ? "unknown"
-          : !files.length
-            ? "missing"
-            : files.some((f) => !f.missingGlyphs.length)
-              ? "available"
-              : "missing-glyphs",
-        target: !matches ? "unknown" : matches.length ? "available" : "missing",
-      };
-    }),
+    weights.map(weight => ({ role, family, weight, ...check(family, weight) })),
+  );
+  // Additional families are choices. An unknown weight stays visible without assuming Regular.
+  const additionalFonts = kit.additionalFonts?.flatMap(({ role, family, weights }) =>
+    (weights.length ? weights : [null]).map(weight => ({
+      role, family, weight,
+      ...(weight === null ? { local: "unknown", target: "unknown" } : check(family, weight)),
+    })),
   );
   return {
     brandId: id,
     requirements,
+    ...(additionalFonts?.length ? { additionalFonts } : {}),
     inventory,
     note: "Schriftdateien bleiben lokal. Ziel-Schriften separat laden. Fehlende Schnitte nicht still ersetzen.",
   };

@@ -370,7 +370,8 @@ async function buildJob(core: CreativeDirection, raw: unknown, visuals?: VisualQ
       status: "decide" as const,
       next: "Diese gestalterischen Entscheidungen hat der Nutzer dir überlassen. Selbst wählen, als Vorschlag kennzeichnen und ins Briefing eintragen. Danach neu planen.",
     };
-  const d = await composeDirection(core, job.briefing);
+  const selected = new Set(job.ideas.flatMap(i => i.references.map(r => r.id)));
+  const d = await composeDirection(core, job.briefing, { allReferences: selected.size > 0 });
   const direction = {
     brand: d.brand,
     intent: d.intent,
@@ -381,8 +382,8 @@ async function buildJob(core: CreativeDirection, raw: unknown, visuals?: VisualQ
     avoid: d.concept.avoid,
     fixed: d.decisions.filter((a) => a.strength === "fixed").map((a) => a.statement),
     freedom: d.freedom.summary,
-    references: d.references,
-    visualMemory: d.visualMemory,
+    references: d.references.filter((r, i) => i < 3 || selected.has(r.id)),
+    visualMemory: d.visualMemory.filter((r, i) => i < 2 || selected.has(r.id)),
     creativeCheck: creativeCheck(d, job.task, context?.originals ?? []),
     evaluation: d.evaluation,
   };

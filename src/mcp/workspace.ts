@@ -1,4 +1,6 @@
+import { sqlDirectorClaim } from "@/headless/director-claims";
 import { z } from "zod";
+import { astraDirector } from "@/headless/astra";
 import { CreativeDirection } from "@/headless/creative";
 import { sqlProjects } from "@/headless/projects";
 import { sqlJournal } from "@/headless/journal";
@@ -30,5 +32,9 @@ export function workspace(
   const published = publishedCatalog(createSqlStore(sql), configured);
   const catalog = privateCatalog(sql, published, configured);
   const core = new CreativeDirection(catalog, new BrandMemory(sqlJournal(sql)), undefined, sqlProjects(sql), sqlOnboarding(sql));
-  return { core, visuals: visualQueue(sqlVisualStore(sql), env) };
+  const generate = astraDirector(env);
+  return {
+    core, visuals: visualQueue(sqlVisualStore(sql), env),
+    director: generate ? { generate, claim: sqlDirectorClaim(sql) } : undefined,
+  };
 }

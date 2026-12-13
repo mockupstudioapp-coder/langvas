@@ -2,6 +2,8 @@
 
 Stand 12.12.2026, Branch `feat/universal-direction` (aufgebaut auf `feat/brand-architecture`).
 
+Nachtrag vom 13.12.2026. Die Auswertung der Marke bleibt deterministisch. Für die kreative Ausarbeitung kann der Agent inzwischen [GPT-6.3 Astra hinzuziehen](creative-workflow.md#creative-direction-mit-astra). Das folgende Dokument hält den ursprünglichen Vorschlag fest.
+
 Dieses Dokument hat drei Teile: was heute da ist, was wir bauen und warum, und wo der Vorschlag Schwächen hat. Die technische Beschreibung der Schnittstelle steht in [universal-direction-api.md](universal-direction-api.md). Änderungen an Schnittstellen, die auch der parallele Strang (Onboarding, Extraktion, Markenarchitektur) nutzt, stehen getrennt in [schnittstellen-aenderungen.md](schnittstellen-aenderungen.md).
 
 ## 1. Bestandsaufnahme

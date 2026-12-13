@@ -58,7 +58,6 @@ export function recallImages(matched: Entry[], brief: Briefing) {
       selected.add(visual.digest);
       return true;
     })
-    .slice(0, 2)
     .map(({ e, visual, shared }) => ({
       id: "memory:" + e.id,
       aspect: e.aspect,

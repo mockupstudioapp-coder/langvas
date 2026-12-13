@@ -15,6 +15,7 @@ export function brandProfile(kit: BrandKit) {
     colors: kit.colors,
     colorContexts: kit.colorContexts,
     fonts: kit.fonts,
+    ...(kit.additionalFonts?.length ? { additionalFonts: kit.additionalFonts } : {}),
     referenceCount: count,
     next: count
       ? "Die hinterlegten Vorbilder dienen als Referenz. Für die Produktion ist eine eigene Freigabe erforderlich. " +

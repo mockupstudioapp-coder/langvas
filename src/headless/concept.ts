@@ -75,7 +75,7 @@ type Direction = Awaited<ReturnType<typeof composeDirection>>;
 
 export async function planConcept(core: CreativeDirection, input: unknown, mode: Mode) {
   const { briefing, project, ...idea } = conceptSpec.parse(input);
-  const direction = await composeDirection(core, briefing);
+  const direction = await composeDirection(core, briefing, { allReferences: idea.references.length > 0 });
   return (await planIdeas(core, direction, project, [idea], mode))[0];
 }
 
@@ -105,6 +105,25 @@ export async function planIdeas(
       ),
     ),
   );
+}
+
+// Every external model uses the same scoped IDs. Internal-only memories may
+// be viewed in a client, but cannot be attached to a model request.
+export async function modelReference(
+  core: CreativeDirection,
+  direction: Direction,
+  kit: BrandKit | null,
+  id: string,
+  jpeg: (brand: string, src: string) => Promise<Buffer> = (brand, src) => referenceJpeg(core, brand, src),
+) {
+  const recalled = direction.visualMemory.find(r => r.id === id);
+  if (kit && recalled) {
+    if (!recalled.allowModel) throw new DirectionError("Dieses Vorbild darf nur intern betrachtet werden.");
+    return core.memory.picture(kit.id, recalled.digest);
+  }
+  const example = kit && asExemplars(kit).find(e => e.id === id);
+  if (kit && example && direction.references.some(r => r.id === id)) return jpeg(kit.id, example.src);
+  throw new DirectionError("Nur Vorbilder aus der aktuellen Creative Direction wählen.");
 }
 
 async function buildConcept(
@@ -137,15 +156,7 @@ async function buildConcept(
   const images: string[] = [];
   const sources = [];
   for (const ref of references) {
-    const example = kit && asExemplars(kit).find((e) => e.id === ref.id);
-    const recalled = direction.visualMemory.find(r=>r.id===ref.id);
-    let bytes:Buffer;
-    if(kit && recalled){
-      if(!recalled.allowModel)throw new DirectionError("Dieses Vorbild darf nur intern betrachtet werden.");
-      bytes=await core.memory.picture(kit.id,recalled.digest);
-    }else if(kit && example && direction.references.some(r=>r.id===ref.id)){
-      bytes=await jpeg(kit.id,example.src);
-    }else throw new DirectionError("Nur Vorbilder aus der aktuellen Creative Direction wählen.");
+    let bytes = await modelReference(core, direction, kit, ref.id, jpeg);
     if (ref.crop) {
       const { x, y, width, height } = ref.crop;
       const image = sharp(bytes);

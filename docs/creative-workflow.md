@@ -81,6 +81,36 @@ Beispiel für `plan_creative_job` mit einer Vorlage und einem zusätzlichen Bild
 
 Der Client sieht die Vorlage selbst an und setzt hier das Raster um. Der Bilddienst bekommt nur den Auftrag für das Motiv. Unter `brand.brandCues` in der Komponentenansicht stehen die auswählbaren IDs mit dem genauen Zusatztext. Die Auswahl ist pro Idee optional. `palette` liefert die Kernfarben, `palette:<id>` eine lokale Palette, `type:display` und `type:body` die jeweilige Schrift und `world:<id>` eine für diesen Auftrag passende, im Kit hinterlegte Bildanweisung. Weder der Titel einer Palette noch eine Projekt-URL wird dadurch zur Anweisung. Öffne fremde Links nur im geeigneten Client. Vor der Übermittlung zeigt die Vorschau den tatsächlichen Prompt und die ausgewählten Bildquellen.
 
+## Creative Direction mit Astra
+
+Jeder Client kann selbst gestalten oder GPT-6.3 Astra über denselben MCP um einen Vorschlag bitten. Ein Kunde kann für dieselbe Fläche einmal Aufmerksamkeit im Vorbeigehen und einmal Orientierung im Detail brauchen. Die gewünschte Wirkung entscheidet über Schriftwahl, Größe, Rhythmus und Bildanteil. Die Marke liefert dafür ein Repertoire. Der Agent kann neue, projektspezifische Ideen ausprobieren.
+
+Für den Zugriff im HTTP-Server oder im lokalen stdio-Prozess `LANGVAS_MCP_DIRECTOR=astra` und `OPENAI_API_KEY` serverseitig setzen. Bei Vercel beide Werte in der gewünschten Umgebung hinterlegen und diese Version bereitstellen. Die Variable für den Schlüssel darf kein `NEXT_PUBLIC_`-Präfix haben. `get_capabilities.director.configured` meldet die Konfiguration. Ein echter Aufruf ist für die Prüfung der Berechtigungen nötig. Die fal-Einstellungen sind unabhängig.
+
+1. Mit `plan_creative_job` klären, was für den Entwurf fehlt. Den zurückgegebenen Auftrag bei `ready` ohne Bildideen übernehmen. Mit `get_creative_direction` zuerst die Kurzansicht und bei Bedarf [das Repertoire](universal-direction-api.md#auswahl-über-die-empfehlung-hinaus) ansehen.
+2. Der Agent formuliert `modelBrief` aus dem Gespräch. Die kostenlose Vorschau `prepare_astra_direction` ist auch ohne Schlüssel verfügbar. Im lokalen Beispielkit kann sie so aufgerufen werden.
+
+```json
+{
+  "job": {
+    "briefing": {
+      "brandId": "kiosk",
+      "brief": "Gestaltung für die Eröffnung im Viertel.",
+      "objective": { "goal": "awareness" },
+      "audience": { "who": "Menschen, die auf dem Heimweg vorbeigehen" },
+      "context": { "application": "Event" },
+      "deliverable": { "medium": "Schaufenster" }
+    }
+  },
+  "modelBrief": "Das neue Schaufenster soll im Vorbeigehen Lust machen, zur Eröffnung hereinzukommen. Die Tür darf gestalterisch mitspielen.",
+  "references": [{ "id": "abend", "take": "Rhythmus der Zeilen. Aufbau offenlassen." }]
+}
+```
+
+3. Die Vorschau zeigt unter `input` die für OpenAI bestimmten Angaben. Dazu kommen feste Modellanweisungen und die in `sources` aufgeführten JPEGs. Pro Bild den gewünschten Aspekt in `take` benennen. Nur ausdrücklich gewählte `learningIds` aus `brand.learnings` übernehmen. Der Client prüft die Angaben auf vertrauliche Inhalte. Externe Projektlinks und Notizen bleiben im Client. Bei `stop` bleibt es bei der Vorschau.
+4. Nach ausdrücklicher Freigabe von Datenübermittlung und Kosten `run_astra_direction` mit dem unveränderten Vorschauaufruf als `request`, der erhaltenen `requestId` und `allowPaid: true` aufrufen. Jede Vorschau ist einmal verwendbar. Langvas reserviert vor dem Aufruf eine Prüfsumme, auch für parallele Anfragen. Bei Timeout bleibt der Abrechnungsstand unklar. Keine automatische Wiederholung. Eine neue Vorschau benötigt eine eigene Freigabe. Die Responses API erhält `store: false`.
+5. `focus`, `direction` und `choices` sind ein bearbeitbarer Vorschlag. `experiments` bleiben im Projekt. Die Übernahme ins Markengedächtnis erfolgt separat. Bei Bedarf die vorgeschlagenen `ideas` ändern, eine Projektkennung wählen und mit `plan_creative_job` den späteren Bildauftrag prüfen. Auch ein Vorschlag ohne neue Bilder ist vollständig. Für Bildbestellungen gilt eine separate Freigabe.
+
 ## Optionale Bildrunde
 
 1. Nach der Klärung eine stabile Projektkennung und `ideas` ergänzen. Standardmäßig ist ein Bild vorgesehen, in Explore zwei. `limits.maxImages` erlaubt null bis drei Bilder pro Runde. Für eine neue Richtung kann der Agent mit `plan_research` selbst recherchieren. Nur gezielt ausgewählte Anweisungen und Referenzbilder gehen an das Bildmodell. Interne Angaben aus Antworten und Projekt bleiben außerhalb der Bildanweisung, solange der Agent sie dort nicht selbst einfügt.

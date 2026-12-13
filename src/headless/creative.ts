@@ -114,7 +114,9 @@ export class CreativeDirection {
         if (!a || a.approval !== "approved") issue(l.id, "asset", "Freigabe der angegebenen Asset-ID fehlt.");
         continue;
       }
-      const font = kit.fonts[l.role];
+      const families = [kit.fonts[l.role], ...(kit.additionalFonts ?? [])]
+        .filter(f => f.family.toLowerCase() === l.family.toLowerCase());
+      const font = families.find(f => f.weights.includes(l.weight)) ?? families[0] ?? kit.fonts[l.role];
       if (l.family.toLowerCase() !== font.family.toLowerCase()) issue(l.id, "font", "Vorgesehene Familie · " + font.family);
       if (font.weights.length && !font.weights.includes(l.weight)) issue(l.id, "weight", "Verfügbare Schnitte · " + font.weights.join(", "));
       if (!colors.has(l.color.toUpperCase())) issue(l.id, "color", "Textfarbe liegt außerhalb der aktiven Markenpalette.");
