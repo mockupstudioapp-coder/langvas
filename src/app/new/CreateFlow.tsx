@@ -397,6 +397,7 @@ function Sidebar({ recent, kits, onOpen }: { recent: Recent[]; kits: KitInfo[]; 
     <aside className="lv-side">
       <div className="lv-side-brand"><span className="lv-logo-dot" /> Open Canvas</div>
       <a className="lv-side-item is-active" href="/new"><Icon name="compose" size={15} /> Neues Design</a>
+      <a className="lv-side-item" href="/import"><Icon name="upload" size={15} /> Markenmaterial</a>
       <a className="lv-side-item" href="/probe"><Icon name="flask" size={15} /> Werkstatt</a>
       <a className="lv-side-item" href="/abnahme"><Icon name="check" size={15} /> Abnahme</a>
       <a className="lv-side-item" href="/blindtest"><Icon name="eye" size={15} /> Blindtest</a>
