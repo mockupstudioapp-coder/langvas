@@ -1,3 +1,4 @@
+import {batchSize,readBatch,roles} from './review.js';
 import {hints} from './sources.js';
 import {relatedAssets} from './palettes.js';
 import {inspectFile,filesFromDrop} from './asset-tools.js';
@@ -16,7 +17,7 @@ const names={image:'Bild',vector:'Vektorgrafik',font:'Schrift',pdf:'PDF',design:
 const glyph={image:'Image',vector:'Shapes',font:'Type',pdf:'FileText',design:'Layers2',other:'File',web:'Globe',figma:'Figma'}
 const sizes=x=>x>1048576?(x/1048576).toLocaleString('de-DE',{maximumFractionDigits:1})+' MB':Math.max(1,Math.round(x/1024))+' KB'
 const date=x=>new Date(x).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})
-const roleList=['Original','Referenz','Entwurf','Archiv','Unklar']
+const roleList=roles
 const count=n=>n===1?'1 Element':n+' Elemente'
 let sourceFilter=''
 let draft=[],historyList=[],screen='home',current=null,chosen=new Set(),lastSaved='',filter='',term='',busy=false,interrupted=false,toastTimer,viewVersion=0,volatile=false,polling=false
@@ -103,7 +104,7 @@ function material(){
   const pics=items.filter(a=>a.preview)
   return `<div class="item"><button data-a="inspect" data-id="${html(first.id)}" class="item-main"><span class="symbol">${icon(folder?'Folder':glyph[first.kind],23)}</span><span class="grow"><span class="name">${html(fileName)}</span><span class="sub">${html(label)}</span></span><span class="minis">${pics.slice(0,4).map(a=>`<span class="mini">${preview(a)}</span>`).join('')}${pics.length>4?`<span class="mini">+${pics.length-4}</span>`:''}</span></button>${ico('remove','Entfernen','X',key)}</div>`
  }).join('')
- page('material',title('Dein Markenmaterial','Prüfe die Vorschauen und ergänze bei Bedarf weitere Quellen.')+`<div class="between"><div class="label"><h3>Quellen</h3><span class="count">${groups.size}</span></div>${btn('clear','Alle entfernen','','ghost small muted')}</div><div class="sources">${rows}</div><div class="spread"><div class="btnrow">${btn('files','Dateien','Paperclip','outline small')}${btn('folder','Ordner','Folder','outline small')}${btn('figma','Figma','Figma','outline small')}${btn('web','Website','Globe','outline small')}</div>${btn('commit','Import speichern','','solid')}</div><p class="meta chapter">${offline?'Deine Dateien bleiben in diesem Browser. Für ChatGPT kannst du anschließend ein Prüfpaket herunterladen.':'Die Originale werden privat gespeichert. Starte die Auswertung anschließend in ChatGPT.'}</p>`,'',false)
+ page('material',title('Dein Markenmaterial','Prüfe die Vorschauen und ergänze bei Bedarf weitere Quellen.')+`<div class="between"><div class="label"><h3>Quellen</h3><span class="count">${groups.size}</span></div>${btn('clear','Alle entfernen','','ghost small muted')}</div><div class="sources">${rows}</div><div class="spread"><div class="btnrow">${btn('files','Dateien','Paperclip','outline small')}${btn('folder','Ordner','Folder','outline small')}${btn('figma','Figma','Figma','outline small')}${btn('web','Website','Globe','outline small')}</div>${btn('commit','Import speichern','','solid')}</div><p class="meta chapter">${offline?'Die Originale bleiben in diesem Browser. Nach dem Import kannst du ChatGPT mit der Auswertung beauftragen.':'Die Originale werden privat gespeichert. Starte die Auswertung anschließend in ChatGPT.'}</p>`,'',false)
 }
 const original=(id,a,p='original')=>`/api/file/${id}/${a.id}/${p}`
 async function saveImport(){
@@ -148,8 +149,8 @@ const getReview=id=>current?.analysis?.assets?.find(a=>a.id===id)
 function review(scroll=true){
  const {assets,analysis}=current;const signals=[...new Set(assets.flatMap(hints))].sort();const all=analysis?.assets?.length||0
  const heading=analysis?.brand&&analysis.brand!=='Unklar'?'Was ist typisch für '+analysis.brand+'?':'Markenmaterial prüfen'
- const caption=analysis?'Wähle die Motive aus, an denen sich dein Team orientieren soll.':'Wähle die Motive aus, die für deine Marke stehen. Unter „Ähnliche Farben“ findest du weitere Vorschläge.'
- page('review',title(heading,caption)+`<div class="notice"><div class="between responsive"><div class="grow"><h3>${analysis?'Markenanalyse · '+all+' von '+assets.length:offline?'Auswertung im Chat':'Auswertung mit ChatGPT'}</h3><p>${html(analysis?.summary||(offline?'Hänge das Prüfpaket in ChatGPT an. Lade anschließend die Auswertung als JSON-Datei hier hinein.':'Kopiere den Auftrag in ChatGPT. Die Auswertung erscheint nach dem Speichern hier.'))}</p></div><div class="barbuttons">${btn('analyze',analysis?'Analyse verwalten':offline?'Prüfpaket':'Auftrag kopieren',offline?'FileArchive':'Copy','outline small')}${offline?btn('report','JSON laden','Upload','outline small'):ico('refresh','Aktualisieren','RefreshCw')}</div></div></div>
+ const caption=assets.some(a=>a.colors?.length)&&!analysis?'Wähle die Motive aus, die für deine Marke stehen. Unter „Ähnliche Farben“ findest du weitere Vorschläge.':'Wähle die Beispiele aus, an denen sich dein Team orientieren soll.'
+ page('review',title(heading,caption)+`<div class="notice"><div class="between responsive"><div class="grow"><h3>${analysis?'Markenanalyse · '+all+' von '+assets.length:'Was gehört zu deiner Marke?'}</h3><p>${html(analysis?.summary||'Lass ChatGPT die sichtbaren Quellen prüfen. Du entscheidest, welche Beispiele dein Team verwenden soll.')}</p></div><div class="barbuttons">${btn('guided',analysis?'Prüfansicht':'Mit ChatGPT prüfen',analysis?'Eye':'Scan','solid small')}${btn('analyze','Prüfpaket','FileArchive','outline small')}${ico('report','JSON laden','Upload')}</div></div></div>
  <div class="between filter"><div id="tabs" class="tabs"></div><div class="lookups">${signals.length?`<select id="hintfilter" aria-label="Nach Quellenhinweis filtern"><option value="">Alle Hinweise</option>${signals.map(s=>`<option ${sourceFilter===s?'selected':''}>${html(s)}</option>`).join('')}</select>`:''}<label class="field">${icon('Search',17)}<input type="search" aria-label="Material durchsuchen" id="search" placeholder="Material durchsuchen" value="${html(term)}"></label></div></div>
  <p id="rankNote" class="meta" hidden></p><div id="grid" class="grid"></div><div class="between reviewbar">${btn('history','Importe','History','ghost')}<div class="barbuttons"><span class="meta" id="total"></span>${btn('save','Auswahl speichern','','solid')}</div></div>`,'review',scroll)
  if($('#hintfilter'))$('#hintfilter').onchange=e=>{sourceFilter=e.target.value;grid()}
@@ -228,6 +229,50 @@ function removeDraft(id){
  const match=a=>a.id===id||(id.startsWith('folder:')&&a.path.startsWith(id.slice(7)+'/'))
  draft=draft.filter(a=>!match(a));modal.close();home()
 }
+let batchStart=0
+function reviewOrder(){
+ return 'Prüfe in meinem bereits geöffneten Browser-Tab '+location.origin+location.pathname+' den lokalen Open-Canvas-Import '+current.id.slice(0,8)+'. Nutze nur die sichtbare Oberfläche in diesem Tab. '+instructions+' Gehe jede Gruppe durch. Betrachte die Bilder im Browser, vergrößere sie bei Bedarf. Trage mit „Auswertung eintragen“ die Ergebnisse für die sichtbaren Nummern im dort gezeigten JSON-Format ein. Die Zusammenfassung soll am Ende für alle Gruppen gelten. Prüfe danach die Anzahl. Ändere meine Auswahl nicht. Falls der Tab nicht zugänglich ist, bitte mich um das Prüfpaket.'
+}
+function guided(start=0){
+ const doc=current
+ batchStart=start
+ const group=doc.assets.slice(start,start+batchSize), end=start+group.length
+ const reviewed=doc.analysis?.assets?.length||0
+ const cards=group.map((a,i)=>{
+   const labels=[names[a.kind],...hints(a),chosen.has(a.id)?'Vom Team ausgewählt':''].filter(Boolean).join(' · ')
+   const source=a.url||(a.name===a.path?'':a.path)
+   return '<article class="card"><button class="thumb" data-a="enlarge" data-id="'+a.id+'" aria-label="Vorschau '+(start+i+1)+' vergrößern"><span data-img="'+a.id+'" style="display:contents">'+preview(a)+'</span></button><h3>'+(start+i+1)+' · '+html(a.name)+'</h3><div class="meta">'+html(labels)+'</div>'+(source?'<p>'+html(source)+'</p>':'')+(a.note?'<p>'+html(a.note)+'</p>':'')+(a.colors?.length?'<div class="sampleRow">'+a.colors.map(c=>'<span><i style="background:'+html(c)+'"></i>'+html(c)+'</span>').join('')+'</div>':'')+(getReview(a.id)?'<p>Erfasst · '+html(getReview(a.id).category)+' · '+html(getReview(a.id).role)+'</p>':'')+'</article>'
+ }).join('')
+ const handoff='<div class="notice"><div class="between responsive"><div class="grow"><h3>Mit ChatGPT prüfen</h3><p>Kopiere den Auftrag in ChatGPT mit Browserzugriff. Lass diesen Tab offen. ChatGPT kann die sichtbaren Vorschauen und Hinweise prüfen und die Auswertung hier eintragen.</p></div>'+btn('order','Auftrag kopieren','Copy','solid small')+'</div><details><summary>Auftrag anzeigen</summary><p class="prompt">'+html(reviewOrder())+'</p></details></div>'
+ const heading='<div class="between responsive">'+btn('returnGrid','Zur Übersicht','ArrowLeft','ghost small')+'<span class="meta">Import '+doc.id.slice(0,8)+' · '+reviewed+' von '+doc.assets.length+' erfasst</span>'+btn('analyze','Prüfpaket','FileArchive','outline small')+'</div>'
+ const controls='<div class="between responsive reviewbar"><span class="meta">Elemente '+(start+1)+'–'+end+' von '+doc.assets.length+'</span><div class="barbuttons">'+(start?btn('prev','Zurück','ChevronLeft','outline small'):'')+btn('enter','Auswertung eintragen','PencilLine','solid small')+(end<doc.assets.length?btn('next','Weiter','ChevronRight','outline small'):'')+'</div></div>'
+ page('guided',heading+handoff+'<div class="grid">'+cards+'</div>'+controls,'review guided')
+}
+function enterReview(){
+ const doc=current
+ const rows=doc.assets.slice(batchStart,batchStart+batchSize).map((a,i)=>{
+   const known=getReview(a.id)
+   return {nr:batchStart+i+1,category:known?.category||'',role:known?.role||'Unklar',reason:known?.reason||'',tags:known?.tags||[]}
+ })
+ const previous=doc.analysis
+ const sample=JSON.stringify({brand:'Name oder Unklar',summary:'Gesamteinschätzung',assets:[{nr:batchStart+1,category:'Wortmarke',role:'Original',reason:'Sichtbarer Beleg',tags:['Logo']}]})
+ const existing=rows.some(x=>x.category)?JSON.stringify({brand:previous.brand,summary:previous.summary,assets:rows},null,2):''
+ dialog('Auswertung eintragen','<p>Füge die Auswertung für die Nummern '+rows.map(a=>a.nr).join(', ')+' ein. Die Zusammenfassung gilt für den gesamten Import.</p><div class="notice prompt">'+html(sample)+'</div><p class="meta">Zulässige Rollen sind '+roles.join(', ')+'.</p><label for="reviewText" class="noteField">Auswertung als JSON</label><textarea id="reviewText" spellcheck="false" maxlength="100000" placeholder="JSON hier einfügen">'+html(existing)+'</textarea><div class="actions">'+btn('close','Abbrechen')+btn('record','Auswertung speichern','Check','solid')+'</div>')
+ $('#reviewText').focus()
+}
+async function recordReview(){
+ const doc=current
+ const value=readBatch($('#reviewText').value,batchStart,doc.assets)
+ await request('/api/imports/'+doc.id+'/analysis','POST',value)
+ const updated=await request('/api/imports/'+doc.id)
+ if(current?.id!==doc.id)return
+ current=updated
+ modal.close()
+ if(batchStart+batchSize<current.assets.length)guided(batchStart+batchSize)
+ else review()
+ await loadList()
+ show('Auswertung gespeichert · '+updated.analysis.assets.length+' von '+updated.assets.length+' erfasst.')
+}
 async function handle(action,id,b){
  if(action==='stop'){interrupted=true;return}
  if(busy)return
@@ -250,6 +295,25 @@ async function handle(action,id,b){
  case 'save':await saveChoices(true);break
  case 'delete':dialog('Import löschen?',`<p>Die gespeicherten Dateien, Vorschauen, Auswertung und Auswahl dieses Imports werden dauerhaft entfernt.</p><div class="actions">${btn('close','Abbrechen')}${btn('confirmDelete','Löschen','Trash2','solid',id)}</div>`);break
  case 'confirmDelete':await request('/api/imports/'+id,'DELETE');if(current?.id===id)current=null;modal.close();release(draft.map(a=>a.id));await historyView();show('Import gelöscht.');break
+ case 'guided':{
+   if(lastSaved!==JSON.stringify([...chosen]))await saveChoices(false)
+   const start=current.assets.findIndex(a=>!getReview(a.id))
+   guided(start>0?Math.floor(start/batchSize)*batchSize:0);break}
+ case 'order':{
+   const ok=await copyText(reviewOrder())
+   b.textContent=ok?'Auftrag kopiert':'Auftrag markieren'
+   if(!ok)$('.guided details').open=true
+   else show('Füge den Auftrag jetzt in ChatGPT ein und lass diesen Tab offen.')
+   break}
+ case 'returnGrid':review();break
+ case 'enlarge':{
+   const a=current.assets.find(asset=>asset.id===id)
+   if(a)dialog(a.name,'<div class="detail-media large">'+preview(a)+'</div><p>'+html(a.url||a.path)+'</p><div class="actions">'+btn('close','Schließen','','solid small')+'</div>')
+   break}
+ case 'prev':if(batchStart>=batchSize)guided(batchStart-batchSize);break
+ case 'next':if(batchStart+batchSize<current.assets.length)guided(batchStart+batchSize);break
+ case 'enter':enterReview();break
+ case 'record':await recordReview();break
  case 'analyze':await handoff();break
  case 'copy':{const ok=await copyText(agentPrompt());b.textContent=ok?'Kopiert':'Text oben markieren';break}
  case 'package':await pack(b);break
@@ -277,7 +341,7 @@ $('#report').onchange=async e=>{
  if(data.importId&&data.importId!==current.id)throw Error('Die Analyse gehört zu einem anderen Import.')
  if(!Array.isArray(data.assets)||!data.assets.length||!data.assets.every(a=>current.assets.some(x=>x.id===a.id)&&roleList.includes(a.role)))throw Error('Prüfe die IDs und Rollen der Analyse.')
  await request('/api/imports/'+current.id+'/analysis','POST',data)
- await refresh(true);show('Analyse übernommen.')
+ if(screen==='guided')await openImport(current.id);else await refresh(true);await loadList();show('Analyse übernommen.')
  }catch(err){alertError(err instanceof SyntaxError?Error('Die Analyse muss eine gültige JSON-Datei sein.'):err)}
 }
 function mayDrop(){return !busy&&!modal.open&&['home','material','link'].includes(screen)}
