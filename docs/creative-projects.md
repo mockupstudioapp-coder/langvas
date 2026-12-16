@@ -36,7 +36,7 @@ Der verbundene Agent entwickelt die Idee, sichtet Bilder, fragt bei Bedarf nach 
 }
 ```
 
-Der Agent übersetzt die Markenrichtung in die öffentlich verwendbare Bildidee. An fal gehen die angezeigten Einstellungen einschließlich der Idee, kreative Teile mit `interpret` oder `invent` und ausgewählte Bildausschnitte. Interne Angaben aus dem Briefing, Original- und Faktenfelder werden nicht automatisch in den Prompt kopiert. Bei `free` entfallen Markenbezug, Markenreferenzen und Projektzugriffe. Der Bildausschnitt bezieht sich auf das ausgerichtete Vorbild. Die Bildproportionen gelten nur für das Modell.
+Der Agent übersetzt die Markenrichtung in die öffentlich verwendbare Bildidee. An fal gehen die angezeigten Einstellungen einschließlich der Idee, optional ausgewählte `brandCues`, kreative Teile mit `interpret` oder `invent` und ausgewählte Bildausschnitte. Interne Angaben aus dem Briefing, Original- und Faktenfelder werden nicht automatisch in den Prompt kopiert. Bei `free` entfallen Markenbezug, Markenreferenzen und Projektzugriffe. Der Bildausschnitt bezieht sich auf das ausgerichtete Vorbild. Die Bildproportionen gelten nur für das Modell.
 
 Standardmäßig ist ausschließlich eine Vorschau verfügbar. Lokal mit `LANGVAS_MCP_VISUALS=mock npm run mcp` den Ablauf ohne Kosten prüfen. Für fal sind `LANGVAS_MCP_VISUALS=fal`, ein serverseitiger `FAL_KEY` und ausdrückliche Kostenfreigabe erforderlich. `generate_concept` erhält exakt `request` und `jobId` aus der Vorschau sowie für fal `allowPaid: true`. Der Server prüft den Hash erneut und verwendet die bestehende Queue. Über `get_visual` mit jobId und gegebenenfalls brandId abholen. Pro Auftrag wird ein Bild angefordert. Es gibt keine automatische Budgetverwaltung über mehrere Aufträge.
 

@@ -151,3 +151,31 @@ it("übernimmt bei Explore nur die nicht geöffneten Eigenschaften derselben Ref
   expect(ref.borrow).toEqual(["Farbe"]);
   expect(ref.translate).toEqual(["Aufbau"]);
 });
+
+it("stellt je Bildidee nur gewählte Bausteine bereit und bindet die Auswahl an den Modellauftrag", async () => {
+  const core = await localCore(root);
+  const kit = await core.brand("kiosk");
+  const catalog = structuredClone(kit);
+  catalog.colorContexts = [{ id: "edition", name: "Sommer", colors: { accent: "#EE1290" } }];
+  catalog.directionProfile!.worlds.find(w => w.id === "object")!.prompt = "Markanter Schatten";
+  catalog.directionProfile!.worlds.find(w => w.id === "night")!.prompt = "Licht in der Nacht";
+  vi.spyOn(core.catalog, "get").mockResolvedValue(catalog);
+  const idea = { ...input, references: [] };
+  const plain = await planConcept(core, idea, "preview");
+  expect(plain.payload.prompt).toBe(input.idea);
+  const base = await planConcept(core, { ...idea, brandCues: ["palette"] }, "preview");
+  expect(base.payload.prompt).toContain("#D9FF4F");
+  expect(base.payload.prompt).not.toMatch(/EE1290|Archivo|Markanter/);
+  const request = { ...idea, brandCues: ["palette:edition", "type:display", "world:object"] };
+  const result = await planConcept(core, request, "preview");
+  expect(result.payload.prompt).toContain("#EE1290");
+  expect(result.payload.prompt).toContain("Archivo Black");
+  expect(result.payload.prompt).toContain("Markanter Schatten");
+  expect(result.payload.prompt).not.toMatch(/D9FF4F|Licht in der Nacht|Personalkosten|Geheimes|Kiosk|Inter/);
+  expect(result.preview.jobId).not.toBe(base.preview.jobId);
+  expect((await planConcept(core, result.preview.request, "preview")).preview.jobId).toBe(result.preview.jobId);
+  catalog.colorContexts[0].colors.accent = "#BB1222";
+  expect((await planConcept(core, request, "preview")).preview.jobId).not.toBe(result.preview.jobId);
+  await expect(planConcept(core, { ...idea, brandCues: ["world:night"] }, "preview")).rejects.toThrow("Markenbaustein");
+  await expect(planConcept(core, { ...request, briefing: { brief: "Freie Idee", mode: "free" } }, "preview")).rejects.toThrow("Free");
+});

@@ -91,3 +91,38 @@ it("erklärt ohne Client-Bildmodell die Quellen und verwechselt die Vorschau nic
  const standalone=await call("plan_creative_job",{briefing:{mode:"free",brief:"Ein Plakat"}});
  expect(standalone).not.toHaveProperty("guide.sources.brand");
 });
+
+it("liefert eine kompakte Auswahl mit Bildern und erhält die Nutzerreferenz als eigene Vorlage", async () => {
+  const net = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network not expected"));
+  const ref = { use: "template", note: "Die Aufteilung aus dem Kundendokument", url: "https://example.test/privat" };
+  const briefing = {
+    ...brief, context: { application: "Retail" }, deliverable: { medium: "Plakat" },
+    content: { mandatory: ["Freitag"] }, references: [ref],
+  };
+  const args = { ...briefing, view: "components" };
+  const out = await client.callTool({ name: "get_creative_direction", arguments: args });
+  expect(out.structuredContent).toMatchObject({
+    schema: "langvas.creative-components/v1",
+    task: { references: [{ ...ref, attachedToModel: false }], content: { mandatory: ["Freitag"] } },
+    brand: {
+      identity: { colors: profile.colors, fonts: profile.fonts },
+      patterns: expect.arrayContaining([expect.objectContaining({ id: "b-world-object" })]),
+      brandCues: expect.arrayContaining([expect.objectContaining({ id: "palette" })]),
+    },
+    previews: { delivered: expect.arrayContaining(["limonade"]) },
+  });
+  expect(out.content).toContainEqual(expect.objectContaining({ type: "image" }));
+  const full = await call("get_creative_direction", briefing);
+  expect(JSON.stringify(out.structuredContent).length).toBeLessThan(JSON.stringify(full).length);
+  expect(out.structuredContent).not.toHaveProperty("evaluation");
+  const plan = await call("plan_creative_job", {
+    task: "adapt", source: { external: "Kundendokument" }, briefing, project: "poster",
+    ideas: [{ idea: "Eine Limette auf der Bühne", ratio: "2:3", brandCues: ["palette"] }],
+  });
+  expect(plan).toMatchObject({
+    status: "preview", direction: { mandatory: ["Freitag"], projectReferences: [{ ...ref, attachedToModel: false }] },
+    previews: [{ sources: [], settings: { prompt: expect.stringContaining("#D9FF4F") } }],
+  });
+  expect(JSON.stringify((plan as { previews: unknown }).previews)).not.toMatch(/Freitag|Kundendokument|example.test/);
+  expect(net).not.toHaveBeenCalled();
+});

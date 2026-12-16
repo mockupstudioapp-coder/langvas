@@ -14,7 +14,7 @@ export function agentGuide(mode: ImageMode, projects: boolean, free = false) {
         ? {}
         : {
             brand:
-              "list_brands → get_creative_direction mit brandId, konkretem brief und includeImages=true. Betrachte die Bilder selbst, einschließlich der Beziehungen zwischen den Elementen.",
+              "list_brands → get_creative_direction mit brandId, konkretem brief, view=components und includeImages=true. Nutze die passenden Bausteine und Bilder. Bei einer Vorlage legt der Nutzer fest, welche Aspekte du übernimmst.",
             learning:
               "get_brand_memory ergänzt das Profil. Leere Listen bedeuten kein fehlendes Kit. Nur passende bestätigte Einträge übernehmen.",
             ...(projects

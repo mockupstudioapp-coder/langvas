@@ -306,7 +306,13 @@ export function applicableLearnings(entries: Entry[], brand: string, b: Briefing
       layer: s.level === "brand" && !s.productId ? "brand" : "context",
       strength: e.review ? "lean" : ins ? ins.strength ?? (ins.kind === "fixed-value" ? "fixed" : ins.kind === "exception" ? "option" : "lean") : fact ? fact.strength ?? "option" : "strong", transfer,
       significance: e.review ? "supporting" : ins ? ins.significance ?? "supporting" : fact?.significance ?? "core",
-      significanceReason: fact || ins ? e.why : "Von einem Menschen freigegeben.", confidence:"high",
+      significanceReason: fact || ins ? e.why : "Von einem Menschen freigegeben.",
+      // Approval permits reuse. It does not increase the certainty of an observation.
+      confidence: ins?.confidence ?? "high",
+      ...(ins ? { insight: {
+        kind: ins.kind, subject: ins.subject, role: ins.role, contexts: ins.contexts, relation: ins.relation,
+        basis: ins.basis, confidence: ins.confidence, frequency: ins.frequency, roleConsistency: ins.roleConsistency,
+      } } : {}),
       ...(fact ? {frequency:fact.frequency.observed+" von "+fact.frequency.measured+" gemessenen Beispielen",
         learning:fact} : {}),
       ...(ins?.frequency ? {frequency:ins.frequency.observed+" von "+ins.frequency.measured+" Beispielen im Onboarding"} : {}),

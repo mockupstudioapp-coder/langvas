@@ -87,7 +87,8 @@ export async function researchPlan(core: CreativeDirection, input: unknown) {
   const queries = search && topic ? [...new Set([topic, ...explore.map((k) => topic + " " + dimensions[k])])] : [];
   return {
     intent: d.intent,
-    anchors: d.concept.mustCarry,
+    anchors: d.concept.anchors,
+    mandatory: d.concept.mustCarry,
     fixed: d.decisions.filter((a) => a.strength === "fixed"),
     explore,
     queries,

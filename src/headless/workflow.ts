@@ -4,10 +4,11 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { listAssets } from "@/contract/brand-kit";
 import { reviewBriefing } from "@/direction/briefing";
+import { projectReferences } from "@/direction/components";
 import { composeDirection } from "@/direction/compose";
 import { briefingSchema } from "@/direction/schema";
 import { brandProfile } from "./brand-profile";
-import { ideaSpec, planIdeas } from "./concept";
+import { ideaSpec, planIdeas, referenceHint } from "./concept";
 import type { CreativeDirection } from "./creative";
 import { brandId, DirectionError } from "./memory";
 import { projectKey } from "./projects";
@@ -76,7 +77,7 @@ export const jobSpec = z.strictObject({
     .max(3)
     .default([])
     .describe(
-      "Nur für gewünschte Bildstudien. Erst nach Klärung befüllen. Liegt eine passende Vorlage vor, direkt weiterverwenden.",
+      "Nur für gewünschte Bildstudien. Auch für die Vorschau project angeben. Vorhandene Vorlagen im Client direkt weiterverwenden.",
     ),
   limits: z
     .strictObject({
@@ -238,10 +239,12 @@ function clarify(job: Job, context: Awaited<ReturnType<typeof resolveContext>>, 
   const creative = job.task === "create" || job.task === "adapt";
   if (creative) {
     const objective = b.objective;
-    // A keyword match or an earlier project's intent cannot confirm a new commission.
+    // A supplied template can be adapted without a new strategy brief. Never infer
+    // answers from the original project. Specific dependencies belong in requirements.
+    const adapting = job.task === "adapt" && (source !== undefined || typeof job.source === "object");
     if (!objective?.goal && !objective?.action && !objective?.success) {
       if (job.delegated.includes("objective")) decide.push("briefing.objective");
-      else
+      else if (!adapting)
         questions.push({
           field: "briefing.objective",
           by: "concept",
@@ -251,7 +254,7 @@ function clarify(job: Job, context: Awaited<ReturnType<typeof resolveContext>>, 
     }
     if (!b.audience?.who) {
       if (job.delegated.includes("audience")) decide.push("briefing.audience.who");
-      else
+      else if (!adapting)
         questions.push({
           field: "briefing.audience.who",
           by: "concept",
@@ -372,7 +375,9 @@ async function buildJob(core: CreativeDirection, raw: unknown, visuals?: VisualQ
     brand: d.brand,
     intent: d.intent,
     medium: d.medium.label,
-    anchors: d.concept.mustCarry,
+    anchors: d.concept.anchors,
+    mandatory: d.concept.mustCarry,
+    projectReferences: projectReferences(d),
     avoid: d.concept.avoid,
     fixed: d.decisions.filter((a) => a.strength === "fixed").map((a) => a.statement),
     freedom: d.freedom.summary,
@@ -388,17 +393,17 @@ async function buildJob(core: CreativeDirection, raw: unknown, visuals?: VisualQ
         ]
       : ["Frage anhand der Markenbelege beantworten."]
     : [
+        ...(job.task === "adapt"
+          ? ["Vorlage ansehen und die gewünschten Merkmale beim Übertragen erhalten."]
+          : []),
         ...(job.briefing.mode === "free"
           ? []
-          : [
-              "Mit get_creative_direction und includeImages=true die Vorbilder zum konkreten Auftrag ansehen.",
-            ]),
-        "Benötigte Bilder mit vorhandenen Originalen und verfügbaren Werkzeugen abgleichen. Siehe guide.images.",
-        ...(job.briefing.mode === "explore"
-          ? ["Mit plan_research unterschiedliche Ansätze untersuchen."]
+          : ["Passende Markenvorbilder mit get_creative_direction, view=components und includeImages=true ansehen."]),
+        "Vorhandene Originale verwenden. Nur fehlende Motive entwickeln.",
+        ...(job.task === "create" && job.briefing.mode === "explore"
+          ? ["Bei Bedarf mit plan_research weitere Ideen suchen."]
           : []),
-        "Zweck und verfügbare Originale prüfen. Nur fehlende kreative Bestandteile neu entwickeln.",
-        "Ersten brauchbaren Stand direkt zeigen. Visuell prüfen, bei Alternativen compare_explorations verwenden.",
+        "Entwurf zeigen. Bei Bedarf Alternativen mit compare_explorations vergleichen.",
         ...(job.stage === "concept"
           ? []
           : [
@@ -426,7 +431,9 @@ async function buildJob(core: CreativeDirection, raw: unknown, visuals?: VisualQ
     throw new DirectionError("Doppelte Bildanweisung. Erst eine eigenständige Idee entwickeln.");
   const previews = plans.map((p) => {
     const { jobId, endpoint, settings, sources, handoff } = p.preview;
-    return { jobId, endpoint, settings, sources, warnings: handoff.warnings };
+    const warnings = job.source && !job.briefing.references.length
+      ? [...handoff.warnings, referenceHint] : handoff.warnings;
+    return { jobId, endpoint, settings, sources, warnings };
   });
   const diversityWarnings = d.mode === "explore" ? similarIdeas(job.ideas) : [];
   const roundId = digest([jobSpec.parse(job), context?.revision, d.memory.revision, direction, previews]);

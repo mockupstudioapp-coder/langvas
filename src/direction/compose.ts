@@ -98,14 +98,14 @@ export async function composeDirection(core: Core, raw: unknown) {
   kept.sort((a, z) => dimensionOrder.indexOf(a.dimension) - dimensionOrder.indexOf(z.dimension) || strengthRank[a.strength] - strengthRank[z.strength]);
 
   // Anker: was die Marke trägt. Farbwerte und Schriften stehen ohnehin fest in den Entscheidungen.
-  const anchors = kept.filter(d => d.strength !== "avoid" && (d.significance === "signature" || d.id === "b-logo" || (d.layer === "context" && d.strength === "strong")));
+  const anchors = kept.filter(d => d.strength !== "avoid" && (d.significance === "signature" || (d.layer === "context" && d.strength === "strong")));
   const avoid = kept.filter(d => d.strength === "avoid");
-  const leadsWithProduct = kept.some(d => d.dimension === "product" && d.layer !== "universal");
-  const firstImpression = leadsWithProduct ? "Das Produkt und seine Erkennungsmerkmale"
+  const leadsWithProduct = kept.some(d => d.dimension === "product" && d.layer !== "universal" && d.strength !== "avoid");
+  const firstImpression = b.objective?.keyMessage ?? b.objective?.action ?? (leadsWithProduct ? "Das Produkt und seine Erkennungsmerkmale"
     : goal === "conversion" ? "Der Nutzen und die nächste Handlung"
     : medium.traits.attention === "read" ? "Ein Titel, der zum Lesen einlädt"
     : medium.traits.space !== "flat" ? "Eine Form oder Atmosphäre, die aus der Ferne wirkt"
-    : "Ein einziges starkes Bild oder Wort";
+    : "Ein einziges starkes Bild oder Wort");
   const stance = kept.find(d => d.id === "b-stance" || d.id === "b-essence");
 
   const evaluation = [
@@ -115,9 +115,9 @@ export async function composeDirection(core: Core, raw: unknown) {
     ...(medium.traits.attention === "glance" ? [{ criterion: "Kann jemand nach drei Sekunden die Kernaussage wiedergeben?", how: "Kurz zeigen, abdecken, nachfragen.", from: "trait:attention" }] : []),
     ...(brand ? [
       { criterion: "Würde man den Entwurf ohne Logo " + brand.name + " zuordnen? Woran?", how: "Logo abdecken und Personen fragen.", from: "brand" },
-      { criterion: "Sind alle festen Werte exakt übernommen (Farben, Schriften, Logo)?", how: "Werte im Werkzeug prüfen.", from: "brand:fixed" },
+      { criterion: "Stimmen die verwendeten Farben, Schriften und Originale mit dem gewählten Markenkontext überein?", how: "Werte im Werkzeug prüfen.", from: "brand:fixed" },
     ] : []),
-    ...(anchors.some(a => a.significance === "signature") ? [{ criterion: "Ist mindestens ein Signaturmerkmal sichtbar?", how: "Anker-Liste abhaken.", from: "brand:signature" }] : []),
+    ...(anchors.some(a => a.significance === "signature") ? [{ criterion: "Welche Merkmale tragen die Wiedererkennung?", how: "Mit passenden Vorbildern vergleichen.", from: "brand:signature" }] : []),
     ...(avoid.length ? [{ criterion: "Kommt nichts aus der Vermeiden-Liste vor?", how: "Entwurf gegen die Liste prüfen.", from: "brand:avoid" }] : []),
     ...(b.mode === "explore" ? [{ criterion: "Was genau wurde neu interpretiert, und bleibt die Marke über die Anker erkennbar?", how: "Getrennt bewerten: Markentreue und gestalterische Qualität.", from: "mode:explore" }] : []),
     ...((b.content?.mandatory.length ?? 0) ? [{ criterion: "Sind alle Pflichtinhalte vollständig und unverändert enthalten?", how: "Mit dem Briefing abgleichen.", from: "content" }] : []),
@@ -137,8 +137,9 @@ export async function composeDirection(core: Core, raw: unknown) {
     },
     concept: {
       task: "Entwickle eine Idee, die " + (stance ? "die Haltung („" + stance.statement.replace(/^Haltung: /, "") + "“)" : "das Briefing") +
-        " im Medium „" + medium.label + "“ sichtbar macht. Die Idee ist Aufgabe des ausführenden Agenten. Begründe sie mit den IDs der Entscheidungen.",
-      mustCarry: [...anchors.map(a => a.statement), ...(b.content?.mandatory ?? [])],
+        " im Medium „" + medium.label + "“ sichtbar macht. Eine gewünschte Vorlage darf die Komposition bestimmen.",
+      mustCarry: b.content?.mandatory ?? [],
+      anchors: anchors.map(a => a.statement),
       opportunities: [
         medium.traits.space === "environment" ? "Der Raum selbst kann die Idee sein: Wege, Zonen, Licht." : null,
         medium.traits.time === "timed" ? "Die Dramaturgie kann die Idee sein: Anfang, Wendung, Auflösung." : null,
@@ -156,7 +157,7 @@ export async function composeDirection(core: Core, raw: unknown) {
       explore: explored,
       summary: b.mode === "free" ? "Alles frei außer Briefing und Produktion."
         : b.mode === "explore" ? "Feste Werte und Signaturen bleiben. " + explored.map(d => dimensions[d]).join(" und ") + " sind bewusst offen."
-        : "Feste Werte exakt, starke Entscheidungen einhalten, Tendenzen nach Urteil anwenden.",
+        : "Bei Verwendung feste Werte exakt übernehmen. Wähle die zum Auftrag passenden Merkmale.",
     },
     references, visualMemory,
     questions: review.questions,
@@ -167,8 +168,8 @@ export async function composeDirection(core: Core, raw: unknown) {
     handoff: {
       precedence: ["Produktionsvorgaben aus dem Briefing", "feste Markenwerte (fixed)", "freigegebene Hinweise für Kampagne oder Einsatzort", "starke Markenentscheidungen (strong)", "Tendenzen von Marke, Medium und universellen Prinzipien (lean, option)"],
       instructions: [
-        "Behandle die Richtung als Entscheidungsgrundlage, nicht als Vorlage. Entscheidungen mit strength open oder option sind Einladungen.",
-        "Nenne bei Abweichungen von strong oder fixed die ID und den Grund.",
+        "Eine Nutzerreferenz nach Wunsch als Vorlage oder Inspiration verwenden. Signaturen unterstützen die Wiedererkennung, ihr Einsatz hängt vom Auftrag ab.",
+        "Belege und Alternativen bei Bedarf erläutern.",
         "Kennzeichne eigene Annahmen. Erfinde keine Fakten, Preise oder Termine.",
         "Freigegebene Markenassets als Original einsetzen. Fehlende Originale kennzeichnen. Neue Assets dürfen als ausdrücklich vorläufiger Projektentwurf entstehen.",
         "Offene Bildstudien und Gesamtkompositionen dürfen der Layoutentscheidung vorausgehen. In der Übergabe Originale und Texte als eigene Ebenen.",
